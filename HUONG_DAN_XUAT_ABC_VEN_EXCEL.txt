@@ -1,0 +1,2 @@
+Vào Báo cáo ABC/VEN -> chọn tháng/năm, nhập 4 file -> mục 4 bấm Xuất dữ liệu ABC/VEN tháng (.xlsx) -> Tải Excel.
+File gồm Du_lieu_ABC_VEN, Tong_hop, Canh_bao_can_kiem_tra. Nút này độc lập với tạo báo cáo Word.

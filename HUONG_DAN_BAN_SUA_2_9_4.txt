@@ -1,0 +1,33 @@
+PHARMADESK 2.9.4 – BẢN ĐÃ SỬA LỖI
+
+CÁCH DÙNG
+1. Đóng phiên PharmaDesk đang chạy.
+2. Giải nén gói mới vào một thư mục riêng có quyền ghi.
+3. Dùng Python 3.11 trở lên. Chạy Cai_dat_thu_vien.bat để cài đúng phiên bản thư viện.
+4. Mở Mo_phan_mem.bat. Token phiên được trình duyệt gửi tự động, không cần nhập mật khẩu.
+5. Trong ABC/VEN, chọn kỳ báo cáo và nhập Excel hoặc bốn file nguồn như trước.
+
+MẪU WORD
+ABC_VEN/Mau_bao_cao_ABC_VEN.docx là bản tháng 10/2026 do người dùng cung cấp.
+Số liệu trong mẫu được thay bằng dữ liệu đầu vào khi xuất báo cáo.
+Nếu các tỷ lệ ABC ngoài ngưỡng, báo cáo ghi rõ cần kiểm tra.
+Thuốc chưa rõ quy cách hoặc có VEN xung đột được giữ riêng; xem bảng cảnh báo.
+
+DỮ LIỆU
+Lịch sử và bản nháp tiếp tục dùng vị trí LOCALAPPDATA như bản cũ.
+Bản nháp ADR cũ vẫn mở được; bản mới dùng UUID để tránh trùng tên.
+Nút làm sạch chỉ xóa bản sao tạm trong ứng dụng, giữ nguyên file nguồn.
+Nếu có Excel lỗi, phần mềm dừng gộp; sửa hoặc loại file lỗi rồi chạy lại.
+Đầu vào số không hợp lệ được báo lỗi thay vì tự tính thành 0.
+
+KIỂM THỬ
+Chạy: python -m unittest discover -s tests -v
+Đã chạy 23 kiểm thử hồi quy, gồm 150 bộ dữ liệu đối chiếu phân hạng ABC.
+Đã thử Chromium: XSS, kiểm tra Excel, token phiên, tạo và tải Word qua HTTP.
+Đã đối chiếu AUC với tích phân số của mô hình nồng độ.
+Kiểm tra dùng Python 3.12/Linux. Chưa chạy COM Crystal Reports 10 hoặc build EXE trên Windows.
+Gói này gồm mã nguồn và file chạy BAT; không chứa EXE mới.
+
+TDM
+AUC được tính riêng cho cửa sổ 0–24 và 24–48 giờ, gồm phần thuốc còn lại.
+Kiểm thử xác nhận tính nhất quán toán học; đơn vị cần thẩm định lâm sàng trước khi dùng kết quả TDM.

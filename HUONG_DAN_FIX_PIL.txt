@@ -1,0 +1,17 @@
+SỬA LỖI No module named PIL – V2.9.4
+
+Nguyên nhân: Build_exe.bat loại PIL khỏi bản đóng gói, nhưng ReportLab cần Pillow để xuất PDF ADR.
+Đã bỏ loại trừ PIL, thêm --collect-all PIL, cài Pillow và kiểm tra import trước khi build.
+Đã bổ sung Pillow cho trình cài đặt và trình khởi chạy mã nguồn.
+
+CÁCH DÙNG:
+1. Giải nén ZIP vào một thư mục mới.
+2. Chạy Build_exe.bat trên Windows, có Internet để cài thư viện.
+3. Khi báo XONG, mở dist\PharmaDesk_V2_9_4\PharmaDesk_V2_9_4.exe.
+4. Sao chép TOÀN BỘ thư mục PharmaDesk_V2_9_4 khi chuyển máy, gồm _internal.
+5. Thử xuất một báo cáo ADR ra PDF.
+
+Nếu chạy mã nguồn: chạy Cai_dat_thu_vien.bat rồi Mo_phan_mem.bat.
+Cài Pillow ngoài máy không sửa được EXE cũ: cần build lại và dùng bản EXE mới.
+Bản ZIP chứa mã nguồn và cấu hình đã sửa; không chứa EXE Windows đã build.
+Bản sửa này chỉ xử lý lỗi PIL, không xác nhận tương thích Windows 8.

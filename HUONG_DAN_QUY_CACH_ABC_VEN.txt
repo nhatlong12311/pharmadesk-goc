@@ -1,0 +1,9 @@
+CẬP NHẬT ABC/VEN – PHÂN BIỆT QUY CÁCH ĐÓNG GÓI
+
+- Tự lấy Quy cách từ cột K (QUY CÁCH ĐÓNG GÓI) của file danh muc.xlsx.
+- Gộp thuốc theo Tên thuốc + Hàm lượng + Quy cách; giữ mã dược đầu tiên trong mỗi nhóm.
+- File Excel tháng có cột Quy cách và bảng các dòng cần kiểm tra.
+- So sánh hai tháng cũng theo Tên thuốc + Hàm lượng + Quy cách.
+- File Excel tháng cũ xuất bằng phiên bản trước không có Quy cách: phần mềm cảnh báo và đánh dấu các cặp không thể đối chiếu chính xác; nên tạo lại Excel tháng trước từ 4 file gốc bằng bản cập nhật này.
+- Thuốc thiếu quy cách không được tự suy đoán; kiểm tra sheet Canh_bao_can_kiem_tra.
+- Không thay đổi công thức tính số lượng, đơn giá hoặc tiêu chí ABC đã thống nhất.

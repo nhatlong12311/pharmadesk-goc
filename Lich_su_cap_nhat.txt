@@ -1,0 +1,954 @@
+=== V2.9.4 - SUA LOI VA DOI MAU ABC/VEN ===
+- Đổi mẫu ABC/VEN sang file tháng 10/2026 người dùng cung cấp.
+- Sửa lỗi số thập phân, danh mục một thuốc, kiểm tra Excel và đối chiếu hàm lượng.
+- Giữ riêng thuốc thiếu quy cách hoặc VEN xung đột; bảo toàn lịch sử sau xuất Word.
+- Tối ưu ABC, đối chiếu bằng 150 bộ dữ liệu tham chiếu.
+- Sửa XSS; thêm token phiên và kiểm tra nguồn yêu cầu API.
+- Làm sạch giữ file nguồn; không xóa dữ liệu khi mở thêm ứng dụng.
+- Không xuất báo cáo gộp thiếu file; giữ báo cáo cũ khi có lỗi.
+- Bản nháp ADR dùng UUID; lưu dữ liệu và báo cáo qua file tạm.
+- Sửa AUC theo cửa sổ 24 giờ và ngày/lượt điều trị trong báo cáo tương tác.
+- Khóa phiên bản thư viện; bổ sung kiểm thử hồi quy.
+
+LICH SU CAP NHAT PHARMA DESK
+(Gop cac ghi chu phien ban cu thanh mot file; noi dung giu nguyen, sap xep theo phien ban.)
+
+=== V2.9.3 - DON GON MA (moi nhat) ===
+- Gop ma dung chung (doc Excel, tai file tam, luu/tai bao cao, ham Word) vao common.py; xoa ~600 dong lap lai o ABC/VEN, tuong tac thuoc, ADR.
+- File Excel tai len duoc xoa ngay sau khi xu ly (truoc day nam lai trong thu muc tmp, co the chua du lieu benh nhan).
+- Tuong tac thuoc: mo tab nhanh hon (bang co che va danh muc ma hoat chat chi doc lai khi file thay doi: 1.6s -> 0.02s tu lan 2).
+- TDM: mo phong so lieu truoc do vua du (khong con 300 lieu co dinh); duong cong aminoglycosid khong con diem thoi gian am.
+- Xoa ma chet (read_rows, _audit_local, CSS cua tinh nang AI cu), import thua; giao dien/ket qua khong doi.
+- Khong dong goi file ket qua Tong_hop_boi_hoan_tu_truc.xlsx (do phan mem tu tao khi chay).
+
+=== DOC_AN_CUA_SO_DEN.txt ===
+CAP NHAT v11.1 - AN CUA SO CONSOLE
+
+1. EXE duoc dong goi voi tham so PyInstaller --noconsole, nen khi mo phan mem
+   se khong hien cua so CMD den chua log Flask/Python.
+2. Nhat ky van duoc ghi vao:
+   Logs\PhanMemBoiHoan.log
+3. Giao dien web va cac chuc nang nghiep vu duoc giu nguyen.
+4. Da tang VERSION tu v11 len v11.1 de tranh nhan nham tien trinh v11 cu dang chay.
+
+CACH TAO EXE:
+- Dong phan mem cu truoc khi build.
+- Chay Build_exe.bat tren may Windows co Python va cac thu vien can thiet.
+- EXE moi nam trong dist\PhanMemBoiHoan\PhanMemBoiHoan.exe.
+- Copy ca thu muc dist\PhanMemBoiHoan, khong chi copy rieng file EXE.
+
+LUU Y:
+- Cua so Build_exe.bat van hien trong luc dong goi; day la cua so build.
+- Chi cua so Console khi mo PhanMemBoiHoan.exe duoc an.
+- Neu can gui loi, gui them file Logs\PhanMemBoiHoan.log.
+
+=== DOC_BOI_HOAN_TU_TRUC.txt ===
+BO TONG HOP BOI HOAN TU TRUC
+
+1. Dat Mau tong.xlsx vao thu muc goc (giu nguyen Sheet2 de cap nhat phan nhom).
+2. Dat cac file RPT can tong hop vao thu muc RPT.
+3. Chay Chay_tu_dong.bat.
+4. Mo Tong_hop_boi_hoan_tu_truc.xlsx, sheet In.
+
+Tat ca phieu duoc gom chung, KHONG tach theo Kho nhan. Sheet In hien 3 so cuoi cua cac so phieu doc duoc.
+Luu y: logic cot so luong va don gia giu nhu bo tong hop goc da thong nhat. Nen thu voi vai phieu va doi chieu truoc khi su dung chinh thuc.
+
+=== DOC_CAP_NHAT_TUONG_TAC_20261111.txt ===
+PHARMA DESK V2.9.2 – NHẬP FILE XUẤT PHẦN MỀM
+Cập nhật ngày 11/11/2026
+
+CÁCH DÙNG
+1. Đóng Pharma Desk đang chạy, giải nén toàn bộ ZIP vào thư mục mới.
+2. Chạy Mo_phan_mem.bat trong Quy_trinh_gop_RPT_khong_PDF.
+3. Vào Tương tác thuốc, chọn trực tiếp file xuất dạng mauxuatphanmem.xlsx.
+4. Phần mềm tự đọc tiêu đề ở dòng 6 và dữ liệu từ dòng 9 của mẫu đã gửi.
+   Vị trí cột được dò theo tên, không cố định theo số cột.
+5. Kiểm tra thông báo gán mã, chọn tháng/năm, chạy tạo báo cáo Word.
+
+ÁNH XẠ
+MaBN             <- Mã y tế
+ngaychidinh      <- Ngày Y Lệnh (bỏ giờ, giữ ngày)
+Số bệnh án       <- Số bệnh án
+Tên bệnh nhân    <- Tên bệnh nhân
+Năm sinh         <- Năm sinh
+Tên thuốc        <- Tên dược
+Khoa lâm sàng    <- Tên khoa/trại
+mahoatchat       <- tra Mã dược với cột MÃ trong mahoatchat.xlsx,
+                   lấy giá trị cột MÃ HOẠT CHẤT.
+
+Không dùng ID Y lệnh, Ngày chỉ định hoặc tên bệnh nhân thay cho Mã y tế.
+Bảng kê mẫu có định dạng kéo dài tới hơn 16.000 cột; code chỉ đọc vùng
+128 cột đầu (mẫu có 26 cột dữ liệu), tránh tốn RAM và treo phần mềm.
+Ngày Y Lệnh dạng chuỗi mặc định hiểu ngày/tháng/năm; ngày Excel giữ đúng ngày.
+Định dạng cũ MaBN/ngaychidinh/mahoatchat vẫn được hỗ trợ.
+
+DANH MỤC MÃ HOẠT CHẤT
+TUONG_TAC/mahoatchat.xlsx là bản sao nguyên vẹn danh mục bạn gửi.
+Tra cứu theo Mã dược, không đoán theo tên thuốc. Nếu danh mục không có mã,
+mã hoạt chất trống hoặc một mã dược có nhiều mã hoạt chất khác nhau,
+code để trống mã hoạt chất và thông báo số dòng cần kiểm tra.
+Khi bảng kê có cả Mã dược và mahoatchat, ưu tiên tra lại theo danh mục.
+Không tự thay đổi các mã trong bộ quy tắc SQL.
+
+KẾT QUẢ KIỂM TRA FILE MẪU
+- 7.632 dòng dữ liệu thuốc, 1.204 mã bệnh nhân, 34 khoa/trại.
+- Ngày y lệnh: 10/10/2026.
+- Gán mã hoạt chất thành công: 7.259 dòng.
+- Mã dược không có trong danh mục: 347 dòng.
+- Mã hoạt chất trống trong danh mục: 26 dòng.
+- Không có trường hợp mã dược khớp nhiều mã hoạt chất trong mẫu này.
+Đây là số dòng kê thuốc, không phải số thuốc khác nhau hoặc số bệnh nhân.
+Các dòng chưa gán mã không được dò tương tác theo mã, nên cần bổ sung
+đúng danh mục để hoàn thiện kết quả. Không kết luận không có tương tác
+chỉ vì không tra được mã.
+
+DỮ LIỆU TƯƠNG TÁC
+Giữ cập nhật trước: 191 dòng Excel cơ chế/hậu quả/xử trí; 252 hoạt chất,
+368 cặp quy tắc TXT. Có 102 cặp khớp đủ nội dung và 266 cặp còn thiếu.
+Xem TUONG_TAC/DOI_CHIEU_TUONG_TAC.txt để rà soát các cặp thiếu và mã dùng chung.
+Nội dung chuyên môn giữ nguyên Excel năm 2022 được cung cấp.
+Bảng nguồn có nội dung cần rà soát: dòng 10 (atorvastatin + ciclosporin)
+ghi simvastatin ở Hậu quả; dòng 194 (tamoxifen + warfarin) ghi acenocoumarol
+trong Xử trí. Không tự thay nội dung nguồn.
+
+DỮ LIỆU ĐANG DÙNG VÀ SAO LƯU
+Khi có bản danh mục/quy tắc kèm gói mới, lần mở đầu tiên sẽ cập nhật bản
+đang dùng. Dữ liệu cũ khác nội dung được sao lưu vào Sao_luu_truoc_cap_nhat
+trong thư mục dữ liệu TuongTac. Sửa đổi sau đó không bị ghi đè mỗi lần mở.
+Để cập nhật danh mục mã ở lần sau, đóng ứng dụng, thay file
+TUONG_TAC/mahoatchat.xlsx rồi mở lại.
+
+CODE TXT
+File ttt_cap_nhat.txt là mã Python, giống hệt ttt.py. Không nạp file này
+vào nút SQL. Bộ SQL gốc nằm tại TUONG_TAC/Quy_tac_SQL.txt.
+Nên dùng toàn bộ ZIP để có đủ mã nguồn, giao diện, danh mục và quy tắc.
+
+KIỂM THỬ
+11 kiểm thử đạt, gồm đối chiếu từng dòng file mẫu với nguồn và phép tra
+mã độc lập, giữ tương thích dữ liệu cũ, trường hợp không tìm thấy/trống/
+trùng mã, ưu tiên Mã y tế và Ngày Y Lệnh, sao lưu, API và xuất báo cáo Word.
+Đã kiểm tra cú pháp Python và JavaScript. Chưa chạy trực tiếp trên Windows.
+File bảng kê bệnh nhân và báo cáo thử nghiệm không được đóng trong gói ZIP.
+
+=== DOC_DATA_ONLY.txt ===
+BAN DATA-ONLY
+=============
+Ban nay doi Crystal Reports export format sang Excel Data-Only (FormatType 31), va Python tu tim dong tieu de trong file xls.
+
+Cach dung:
+1. Giai nen vao thu muc moi.
+2. Dat Mau tong.xlsx vao thu muc goc.
+3. Dat cac file .rpt vao RPT.
+4. Chay Cai_dat_thu_vien.bat mot lan.
+5. Chay Chay_tu_dong.bat.
+
+Neu buoc xuat bao loi, gui anh thong bao. Neu xuat thanh cong nhung Python van bo qua file, phan man hinh se in ra cac dong dau de minh dieu chinh tiep.
+
+
+PHIEN BAN NAY TU DONG CHIA PHIEU THEO KHO NHAN: moi Kho nhan tao mot file Ket_qua_in_[TenKho].xlsx rieng. Ban co the de tat ca RPT trong cung thu muc RPT.
+
+=== DOC_DATA_ONLY_FIX.txt ===
+BAN DATA-ONLY - DA SUA MA EXPORT FORMAT
+========================================
+Crystal Reports 10: FormatType 31 la PDF, khong phai Excel Data-Only.
+Ban nay da doi sang FormatType 30 (Excel 97-2000 Tabular/Data-Only).
+
+Cach dung:
+1. Giai nen vao thu muc moi.
+2. Dat Mau tong.xlsx vao thu muc goc.
+3. Dat cac file .rpt vao RPT.
+4. Chay Chay_tu_dong.bat.
+
+Kiem tra: file trong Excel_xuat phai mo ra du lieu bang Excel, khong duoc co dong dau %PDF-1.3.
+
+=== DOC_FIX2.txt ===
+BAN SUA LAN 2 - CRYSTAL REPORTS 10
+===================================
+Loi truoc do xuat hien vi script goi ProgID chung. Crystal Reports 10 RDC thuong dung:
+CrystalRuntime.Application.10
+
+1. Giai nen vao thu muc MOI.
+2. Dat Mau tong.xlsx vao thu muc goc.
+3. Dat cac file .rpt vao thu muc RPT.
+4. Chay Cai_dat_thu_vien.bat mot lan.
+5. Chay Chay_tu_dong.bat.
+
+Script uu tien cscript 32-bit (SysWOW64) neu co, vi Crystal Reports 10/RDC thuong la thanh phan 32-bit.
+Neu van bao ActiveX component can't create object, RDC co the chua duoc cai/dang ky hoac phien ban ban cai khong co RDC. Khi do gui lai anh loi moi.
+
+=== DOC_KHO_PHIEU.txt ===
+TU DONG CHIA PHIEU THEO KHO NHAN
+================================
+
+Chuong trinh tu dong doc truong Kho nhan trong tung file Excel Data-Only, sau do:
+- Cac phieu cung Kho nhan duoc gop chung vao mot file.
+- Moi Kho nhan khac nhau tao mot file Ket_qua_in_[TenKho].xlsx rieng.
+- Moi file co tieu de ten khoa va danh sach 3 so cuoi cua cac so PL tuong ung.
+- Cac ma thuoc duoc tong hop va sap xep theo nhom A-Z nhu truoc.
+- Phieu khong doc duoc Kho nhan se duoc dua rieng vao file Ket_qua_in_CHUA_XAC_DINH.xlsx, khong gop chung voi khoa da xac dinh.
+
+Cach dung:
+1. Dat Mau tong.xlsx vao thu muc goc.
+2. Dat tat ca file RPT vao thu muc RPT (khong can tu chia theo khoa).
+3. Chay Chay_tu_dong.bat.
+4. Mo cac file Ket_qua_in_*.xlsx trong thu muc goc, kiem tra sheet In truoc khi in.
+
+Luu y: Neu ten Kho nhan trong Excel Data-Only khong duoc doc dung, hay gui lai file Excel xuat tu RPT de dieu chinh cach nhan dien.
+
+=== DOC_TRUOC.txt ===
+HUONG DAN - TU DONG XUAT RPT -> XLS -> GOP EXCEL
+=================================================
+
+1. Cai dat
+- Can may Windows co Crystal Reports va Python 3.
+- Copy file "Mau tong.xlsx" vao thu muc nay.
+- Chay "Cai_dat_thu_vien.bat" mot lan de cai thu vien Python.
+- Chep cac file .rpt can xu ly vao thu muc con "RPT".
+
+2. Chay
+- Bam dup "Chay_tu_dong.bat".
+- Buoc 1: script VBS thu mo cac file .rpt bang Crystal COM va xuat thanh .xls vao thu muc "Excel_xuat".
+- Buoc 2: Python doc cac file .xls, gop, tong hop theo ma thuoc, tra nhom tu Sheet2 cot O, sort phan nhom A-Z va tao "Ket_qua_in.xlsx".
+- Sheet "In" duoc tao dua tren Mau tong.xlsx.
+
+3. QUAN TRONG - phu thuoc phien ban Crystal Reports
+Script VBS su dung COM "CrystalRuntime.Application" (thuong co o mot so ban Crystal Reports cu). Neu bao loi khong tao duoc CrystalRuntime.Application, nghia la ban Crystal tren may khong dang ky COM nay/khong tuong thich. Khi do, van co the dung phan Python voi cac file .xls da xuat, nhung buoc tu dong xuat .rpt can dieu chinh theo phien ban Crystal cu the.
+Neu mo duoc report nhung loi nguon du lieu, hay mo report trong Crystal Reports, Refresh/Log On lai database va luu lai; viec xuat hang loat khong the tu bo qua quyen truy cap database.
+
+4. Logic so lieu
+Giu theo quy uoc trong file Mau tong.xlsx va yeu cau truoc do:
+- Tong cot "Don gia" trong file xls nguon -> cot "Thuc xuat" tren sheet In.
+- Cot "Thanh tien" nguon -> cot "Don gia" tren sheet In.
+Neu ban muon dung cot "Thuc xuat" that su tu bao cao thay vi cot "Don gia", can sua logic sau khi xac nhan file xls co du lieu cot do.
+
+5. Luu y
+- Khong doi ten file .rpt thanh .xls; phai export.
+- Chay thu voi 2-3 phieu truoc, doi chieu tong so lieu truoc khi dung cho bao cao chinh thuc.
+
+
+PHIEN BAN NAY TU DONG CHIA PHIEU THEO KHO NHAN: moi Kho nhan tao mot file Ket_qua_in_[TenKho].xlsx rieng. Ban co the de tat ca RPT trong cung thu muc RPT.
+
+=== DOC_XOA_FILE_CU.txt ===
+DA THEM CHUC NANG XOA FILE EXCEL CU
+====================================
+Moi lan chay, chuong trinh se xoa cac file .xls va .xlsx cu trong thu muc Excel_xuat truoc khi xuat cac file RPT moi.
+Khong xoa file Mau tong.xlsx va khong xoa Ket_qua_in.xlsx trong thu muc goc; file Ket_qua_in.xlsx se duoc ghi de khi tao ket qua moi.
+Neu file cu dang mo trong Excel, Windows co the khong xoa duoc; hay dong file Excel do truoc khi chay.
+
+=== HUONG_DAN_BOI_HOAN_TOI_UU.txt ===
+BOI HOAN TU TRUC - XUAT RPT VA GOP DU LIEU
+
+Tong hop phieu ngay thuong va Boi hoan tu truc dung chung mot chuong trinh Xuat_RPT_sang_XLS.vbs.
+Moi lan chay, chuong trinh khoi tao mot CrystalRuntime.Application.10 cho ca lo RPT va xu ly lan luot tung file.
+
+Neu thay buoc xuat RPT cham:
+- Mo Logs\\Xuat_RPT_sang_XLS.log.
+- Doi chieu FILE START, STAGE OPEN_REPORT, STAGE EXPORT_OPTIONS, STAGE EXPORT va FILE OK.
+- Timeout tung RPT mac dinh 300 giay; chinh trong RPT_TIMEOUT_SECONDS.txt.
+
+Phan gop Excel ghi log tai Logs\\Tong_hop_toc_do.log.
+Quy tac tinh so luong theo cot Don gia, sap xep A-Z, va cau truc workbook dau ra duoc giu nguyen.
+
+=== HUONG_DAN_CANH_BAO_LOI.txt ===
+PharmaDesk V2.5 - CANH BAO LOI XUAT RPT VA EXCEL
+
+1. RESULT_FILE_OPEN: dong file Tong_hop_*.xlsx dang mo trong Excel.
+2. EXCEL_TEMP_OPEN: dong cac file Excel trong thu muc Excel_xuat.
+3. RPT_OPEN_ERROR: mo file RPT loi bang Crystal Reports 10; kiem tra file/nguon du lieu.
+4. RPT_TIMEOUT: xem giai doan cuoi trong Logs\\Xuat_RPT_sang_XLS.log.
+5. CRYSTAL_RUNTIME_ERROR: kiem tra Crystal Reports 10 RDC/COM va bitness.
+Timeout moi file mac dinh 300 giay, chinh trong RPT_TIMEOUT_SECONDS.txt.
+
+=== HUONG_DAN_KHAC_PHUC_TREO.txt ===
+Phien ban nay da bo watchdog va timeout. VBS xu ly mot tien trinh cscript, mot Crystal Runtime cho ca lo RPT. Neu Crystal Reports bi treo, cscript co the phai dong thu cong. Neu file RPT loi, VBS tra ma loi de dung truoc buoc gop.
+
+=== HUONG_DAN_KIEM_TRA_TOC_DO.txt ===
+THEO DOI TOC DO PHARMA DESK V2.5
+
+Sau khi bam Bat dau tong hop, xem:
+- Logs\Xuat_RPT_sang_XLS.log: thoi gian tung file RPT trong Crystal Reports.
+- Logs\Tong_hop_toc_do.log: thoi gian doc tung Excel, phan tich, concat, groupby, ghi sheet In/Dulieu/Pivot va luu ket qua.
+
+Neu DOC_XLS_XONG lau: cham o doc Excel.
+Neu GHI_SHEET_DULIEU_XONG lau: nhieu dong du lieu.
+Neu LUU_FILE_KET_QUA_XONG lau: cham o ghi workbook.
+Neu log Xuat_RPT chiem phan lon tong thoi gian: cham o Crystal Reports.
+
+Da toi uu an toan: mo mau tong mot lan; iterrows -> itertuples; bo sort trung gian trong GroupBy nhung van sap xep A-Z o buoc cuoi. Quy tac tinh va cot dau ra khong thay doi.
+
+=== HUONG_DAN_NHAN_DIEN_SO_PL.txt ===
+NHAN DIEN SO PHIEU LINH - PHARMA DESK V2.5
+
+Nhan dien:
+- Dang cu co nhan 'So PL: ...'
+- Dang ma khoa viet lien: K17PL2608333
+- Dang ma khoa co dau cham: K47.1PL2605521
+
+Quy uoc hien thi:
+- Preview/API giu ma PL day du de doi chieu (o ban source sau khi build lai EXE).
+- Tren phan in cua sheet In chi hien 3 chu so cuoi:
+  K17PL2608333 -> 333
+  K47.1PL2605521 -> 521
+- Nhieu so PL khac nhau se duoc liet ke, tach nhau bang dau phay; trung lap duoc loai bo.
+- Khong thay doi so PX, so lieu thuoc, quy tac tinh so luong theo cot Don gia hay tong thanh tien.
+
+=== HUONG_DAN_PHAN_MEM.txt ===
+PHAN MEM TONG HOP PHIEU BOI HOAN TU TRUC
+1. Bam dup Mo_phan_mem.bat (lan dau se tu cai thu vien). Trinh duyet tu mo http://127.0.0.1:5173
+2. Buoc 1: keo tha file .rpt vao khung (hoac de san trong thu muc RPT).
+3. Buoc 2: bam "Bat dau tong hop". Neu may khong co Crystal Reports, bat "Chi gop" va dung file .xls da xuat.
+4. Buoc 3: xem ket qua, tim kiem, bam In hoac Tai Excel (Tong_hop_boi_hoan_tu_truc.xlsx).
+Logic gop giu nguyen Gop_va_sort_AZ.py. Giu nguyen Mau tong.xlsx o thu muc goc.
+
+=== HUONG_DAN_TOI_UU_XUAT_RPT.txt ===
+PHARMA DESK V2.5 - XUAT RPT NHANH VA CHONG TREO
+
+Cach xu ly hien tai:
+1. Moi lo chi tao mot tien trinh worker va mot doi tuong CrystalRuntime.Application.10.
+2. Crystal Runtime duoc khoi tao mot lan cho ca lo; cac file RPT duoc mo/xuat lan luot.
+3. Sau moi file, doi tuong report duoc Set Nothing; doi tuong Application duoc giu den het lo.
+4. Watchdog giam sat tung file qua Logs\\Xuat_RPT_sang_XLS.log.
+5. Timeout mac dinh 300 giay/RPT (co the chinh trong RPT_TIMEOUT_SECONDS.txt, cho phep 30-3600 giay).
+6. Neu mot RPT bi treo, watchdog dung worker, xoa XLS dang xuat do va khong cho buoc gop chay tiep.
+7. Cung mot VBS duoc dung cho ca Tong hop phieu va Boi hoan tu truc; ten workbook lay tu bien GOP_OUT.
+
+Cach doc log:
+- FILE START: bat dau xu ly mot RPT.
+- STAGE OPEN_REPORT: dang mo bao cao.
+- STAGE EXPORT_OPTIONS: dang dat tuy chon xuat Excel.
+- STAGE EXPORT: dang xuat sang XLS.
+- FILE OK: xuat thanh cong.
+- RPT_TIMEOUT: file qua thoi gian cho phep; xem Stage de biet cong doan ket.
+
+Nhat ky: Logs\\Xuat_RPT_sang_XLS.log
+
+Luu y:
+- Neu co bat ky RPT loi/timeout, Pharma Desk khong chay buoc gop de tranh ket qua thieu phieu.
+- Chi thao tac tren cac ban sao noi bo trong RPT va Excel_xuat; khong xoa file nguon da chon.
+- Can kiem thu voi Crystal Reports 10 RDC tren Windows thuc te.
+
+=== HUONG_DAN_XUAT_RPT_CACH_CU.txt ===
+PHARMA DESK V2.5 - XUAT RPT THEO CACH CU (KHONG WATCHDOG)
+
+Da quay lai VBS theo cach V2.4:
+- Mot tien trinh cscript cho ca lo.
+- Mot CrystalRuntime.Application.10 duoc khoi tao mot lan.
+- Mo, xuat va dong tung report tuan tu.
+- Khong tao worker con cho tung RPT.
+- Khong co watchdog, khong timeout tung file, khong timeout tong trong ma nguon.
+
+Luu y:
+- Neu Crystal Reports bi treo ben trong OpenReport/Export, tien trinh se cho den khi Crystal tra ket qua; can tu dong tien trinh thu cong neu bi treo.
+- Neu co RPT xuat loi, VBS tra ma loi khac 0 de PharmaDesk khong chay buoc gop voi bo file thieu.
+- Bao loi co ban van duoc hien thi tren giao dien.
+
+Nhat ky:
+- VBS theo cach cu khong tao log watchdog Xuat_RPT_sang_XLS.log.
+- Thong tin loi/ket qua duoc tra ve cho PharmaDesk qua stdout.
+
+Ca hai tac vu Tong hop phieu va Boi hoan tu truc dung chung mot VBS.
+Cac quy tac gop du lieu, cong so luong theo cot Don gia, nhan dien so PL va in 3 so cuoi duoc giu nguyen.
+
+=== PHARMA_DESK_V2_0_GHI_CHU.txt ===
+PHARMA DESK V2.0
+
+- Đổi số phiên bản hiển thị/backend từ v13.22 thành V2.0 theo yêu cầu.
+- Build_exe.bat tạo thư mục dist\PharmaDesk_V2_0 và file PharmaDesk_V2_0.exe.
+- Giữ chế độ PyInstaller --onedir (không dùng --onefile): tránh giải nén toàn bộ thư viện vào thư mục tạm mỗi lần mở.
+- Tắt UPX bằng --noupx để tránh chi phí giải nén mã nhị phân.
+- Không thay đổi tác vụ gộp, kiểm tra file, số liệu, hay chức năng làm sạch.
+Lưu ý về tốc độ:
+Bản build đã là onedir từ trước; thời gian mở 10 giây có thể do Windows Defender/antivirus quét thư viện hoặc tốc độ ổ đĩa. Không thể xác nhận tốc độ thực tế nếu chưa build/chạy trên máy Windows của bạn. Sau khi build, chạy EXE trong thư mục dist\PharmaDesk_V2_0 (không copy riêng file EXE ra ngoài thư mục).
+
+=== PHARMA_DESK_V2_1_TOI_UU_KHOI_DONG.txt ===
+PHARMA DESK V2.1 - TỐI ƯU KHỞI ĐỘNG EXE
+
+Các thay đổi:
+1. Giữ tkinter/tkinter.filedialog vì app.py sử dụng hộp thoại chọn thư mục.
+2. Loại trừ các thư viện tùy chọn/không dùng: matplotlib, scipy, IPython, notebook, jupyter, pytest, seaborn, torch, tensorflow.
+3. Giữ --onedir, --noupx và các thư viện Excel cần thiết (pandas, openpyxl, xlrd).
+4. Thêm mốc thời gian vào Logs/PhanMemBoiHoan.log để đo thời gian import Python/Flask và kiểm tra cổng/instance.
+5. Giảm độ trễ mở trình duyệt từ 0,7 xuống 0,35 giây.
+6. Đổi tên build thành PharmaDesk_V2_1.
+
+Cách build:
+- Chạy Build_exe.bat trên Windows.
+- Mở dist\PharmaDesk_V2_1\PharmaDesk_V2_1.exe.
+- Giữ nguyên toàn bộ thư mục onedir khi di chuyển/copy.
+
+Lưu ý: Đây là tối ưu cấu hình đóng gói và bổ sung đo thời gian; chưa build/chạy EXE thực tế trên Windows trong môi trường hiện tại.
+
+=== PHARMA_DESK_V2_2_TOI_UU_KHOI_DONG.txt ===
+PHARMA DESK V2.2 - TOI UU KHOI DONG EXE (PHAN 2)
+
+Nguyen nhan cham: khi chon thu muc, phan Xem truoc goi pandas/numpy lan dau. Trong EXE hai thu vien
+nay co hang tram file nen nap rat cham (cang cham neu antivirus quet), giao dien bi dung vai giay.
+
+Thay doi:
+1. Xem truoc Excel doc bang xlrd/openpyxl truc tiep (ham read_rows), KHONG nap pandas/numpy.
+   Ket qua xem truoc giu nguyen nhu ban cu (da doi chieu tren file mau, ca nhanh dem dong khi thieu "Cong khoan").
+2. Pandas chi con can cho buoc Gop; duoc nap san o nen sau khi app mo xong 1,5 giay.
+3. Mo trinh duyet ngay khi may chu da lang nghe (make_server), bo do tre co dinh 0,7 giay va het loi ket noi som.
+4. Build_exe.bat: loai them cac thu vien tuy chon (pyarrow, numba, sqlalchemy, PIL, lxml, ...) va thu muc test
+   cua pandas/numpy de thu muc EXE nhe hon, it file hon.
+5. Log Logs/PhanMemBoiHoan.log ghi "san sang sau X giay" de do thoi gian khoi dong that tren may.
+
+Khong thay doi: Gop_va_sort_AZ.py, nghiep vu, mau Excel, giao dien.
+Neu EXE van cham o lan mo dau: them thu muc PharmaDesk_V2_2 vao ngoai le cua Windows Defender
+(antivirus quet tung file la nguyen nhan pho bien nhat); cac lan sau se nhanh hon.
+
+=== PHARMA_DESK_V2_3_GIAO_DIEN_DAU_TRANG.txt ===
+PHARMA DESK V2.3 - DAU TRANG DE NHIN HON
+
+- Nhan trang thai (SAN SANG / DA BAT DAU LAI / ...) va nut "Bat dau lai", "Thoat" doi thanh o trang noi:
+  nen trang, vien nhat, do bong, chu dam mau toi; cham mau xanh co vong sang.
+- Trang thai dang xu ly: vien/cham mau cam; loi: vien/cham mau do. Re chuot vao nut: nut noi len, vien xanh (Thoat: do).
+- Tu dong theo che do toi. Khong doi nghiep vu. VERSION V2.3 de ban moi thay ban cu dang chay.
+
+=== PHARMA_DESK_V2_4_DAU_TRANG_HAI_HOA.txt ===
+PHARMA DESK V2.4 - DAU TRANG HAI HOA
+
+- Bo kieu o trang noi manh cua V2.3. Nhan trang thai va nut "Bat dau lai", "Thoat" doi sang cung phong cach the
+  "Gop phieu ngay thuong": vien manh 1,5px, do bong nhe, khong nhac len khi re chuot.
+- Nhan trang thai: nen gradient xanh nhat + vien xanh (giong the dang chon); dang xu ly: cam; loi: do.
+- Nut: nen trang, vien nhat, re chuot vien xanh (Thoat: do). Tu dong theo che do toi.
+- Chi sua giao dien. VERSION V2.4.
+
+=== PHARMA_DESK_V2_5_EXE_MO_CHAM.txt ===
+PHARMA DESK V2.5 - EXE MO CHAM SO VOI MO_PHAN_MEM.BAT
+
+Da sua:
+1. Bo nap san pandas luc khoi dong (de tranh lam nghen giao dien ngay sau khi mo). Pandas gio nap trong luc
+   Crystal dang xuat RPT (buoc xuat chay ngoai tien trinh nen khong ton them thoi gian cho nguoi dung).
+2. Thay ham platform bang os.name: Python 3.12 tren Windows co the goi WMI (cham) o lan dau.
+3. Nap urllib cham (chi khi phat hien ban cu dang chay).
+4. Log Logs\PhanMemBoiHoan.log nay ghi:
+   "san sang sau X s | TU LUC MO EXE: Y s (Python/exe khoi dong truoc app.py: Z s)"
+   - Y la thoi gian thuc ban phai cho. Z lon (vai giay) => cham o bootloader/antivirus, khong phai do code.
+   - Z nho ma Y lon => cham trong nap app; hay gui dong log nay de kiem tra tiep.
+5. Them Mo_phan_mem_an.vbs: mo bang Python da cai (nhanh nhu .bat) va khong hien cua so den.
+
+Neu Z lon (exe moi build cham): Windows Defender/SmartScreen quet exe va thu muc _internal, nhat la ngay sau khi build.
+Them thu muc PharmaDesk_V2_5 vao ngoai le Windows Security (Virus & threat protection > Exclusions) roi mo lai.
+
+=== PHARMA_DESK_V2_6_BAO_CAO_ABC_VEN.txt ===
+PHARMA DESK V2.6 - BAO CAO PHAN TICH ABC/VEN (Excel -> Word theo mau)
+
+CACH DUNG
+1. Mo phan mem, bam tab "Bao cao ABC/VEN" (tren dau trang).
+2. Chon thang/nam bao cao, chon file Excel ABC/VEN cua thang do.
+   - Phan mem tu tim sheet co cot Ten thuoc, VEN, Thanh tien (hoac Don gia x So luong).
+   - Neu file co cot "Phan hang" thi dung luon; neu khong, tu phan hang theo gia tri luy ke (A den 75%, B den 92%, chinh duoc).
+3. File thang truoc: chon file ABC/VEN thang truoc de co cau so sanh (tang/giam). Thang nao da lam bang phan mem thi duoc luu
+   trong Lich su, thang sau khong can chon lai.
+4. (Tuy chon) chon "Bang so sanh kinh phi thuoc" de nap so lieu noi tru/ngoai tru/Dong y; co the sua tay tung o.
+5. Kiem tra danh sach "Hoat chat theo doi" (Colistin, Meropenem, Albumin, Rivaroxaban, Sevofluran, Ticagrelor...): bat/tat,
+   sua tu khoa, them hoat chat moi. Moi dong tro thanh mot muc danh so trong phan Ket luan.
+6. Bam "Tao bao cao ABC/VEN (.docx)" -> tai file Word, mo ra soat va bo sung nhan xet truoc khi trinh ky.
+
+QUY TAC TINH (khop voi bao cao thang 8, 9/2026)
+- VEN: dem theo cot VEN. ABC: theo cot Phan hang. Ma tran: Nhom I = hang A + BV + CV; Nhom II = BE + BN + CE; Nhom III = CN.
+- AN = thuoc hang A co VEN = N; AV = thuoc hang A co VEN = V (liet ke trong bang, sap xep theo thanh tien giam dan).
+- So sanh thang truoc ghep thuoc theo ma duoc bo 3 so cuoi (vi ma doi duoi moi thang, vd MERONT201 -> MERONT203) + ham luong.
+- Muc 2/3 Ket luan: tong tien nhom N (khong thiet yeu) va nhom V (quan trong) so voi thang truoc.
+
+LUU Y
+- Mau Word nam o ABC_VEN\Mau_bao_cao_ABC_VEN.docx (lay tu bao cao thang 9). Co the sua chu/dinh dang trong mau nhung giu nguyen
+  cau truc: 6 bang theo thu tu, cac doan tieu de, 'Ket luan va kien nghi' va dong chu ky.
+- Du lieu lich su + bao cao luu tai %LOCALAPPDATA%\PharmaDesk\ABCVEN (Lich_su, Bao_cao).
+- Can thu vien python-docx: Cai_dat_thu_vien.bat hoac start_pharmadesk.py se tu cai. Build_exe.bat da them python-docx
+  va BO loai tru lxml (python-docx can lxml).
+
+=== PHARMA_DESK_V2_7_TUONG_TAC_THUOC.txt ===
+PHARMA DESK V2.7 - CHAY TUONG TAC THUOC (xls -> Word theo mau)
+
+CACH DUNG
+1. Mo tab "Tuong tac thuoc". Chon file .xls/.xlsx (sheet tuongtacthuoc, cot MaBN, ngaychidinh, mahoatchat... nhu file 1-9_4.xls).
+2. Thang/nam tu dat theo ngay chi dinh nhieu nhat trong file, co the sua.
+3. Bam "Chay tuong tac thuoc & tao bao cao" -> tai file Word, mo ra soat truoc khi trinh ky.
+
+LOGIC (chuyen tu code SQL TgTT_CCD.txt)
+- Moi hoat chat = danh sach ma hoat chat (hoac ten) trong cot mahoatchat. 252 hoat chat, 368 cap lay tu mệnh de data_kiemtra.
+- Mot cap xay ra khi cung MaBN + cung ngay chi dinh co thuoc cua ca 2 hoat chat (o 2 dong thuoc khac nhau).
+  (khac SQL: 1 dong thuoc khong the tu "tuong tac voi chinh no" khi ma duoc dung chung cho nhieu hoat chat.)
+- Cac thong tin con lai (so benh an, ten, nam sinh, khoa) lay thang tu file, khong can vlookup.
+- Noi tru = dong co "So Benh An"; ngoai tru = khong co. Khoa lam sang / phong kham = "Noi chi dinh" (neu trong thi "Khoa ra").
+- Phu luc II/III: moi dong = 1 benh nhan + 1 cap + 1 khoa; ngay lien tiep gop thanh khoang (01-09/06/2026).
+- Cot "Cap tuong tac" o bang tom tat dem so benh nhan khac nhau. Cau "co N benh an noi tru" dem benh an khac nhau
+  (Word thang 6 cong don theo cap nen co the lon hon).
+
+CO CHE / XU TRI (Phu luc I)
+- Doc tu Co_che_tuong_tac.xlsx (mo bang nut "Mo bang co che / xu tri" trong tab; luu tai %LOCALAPPDATA%\PharmaDesk\TuongTac).
+  Moi dong: Thuoc 1 | Thuoc 2 | Co che | Hau qua | Xu tri; thu tu 2 thuoc khong quan trong.
+- Hien co 7 cap lay tu Phu luc I Word thang 6. Cap chua co se ghi "(chua co trong bang co che)" va hien canh bao.
+
+CAP NHAT QUY TAC
+- Sua code SQL roi nap lai bang nut "Nap lai quy tac tu file SQL" (khong can build lai).
+- Phan mem canh bao cac ma dung chung cho nhieu hoat chat (vd 40.451 cho acid tranexamic & acitretin, 40.334 cho
+  dihydroergotamin/ergotamin/erythromycin): nhieu kha nang la nhap nham ma trong SQL.
+- Mau Word: TUONG_TAC\Mau_tuong_tac_thuoc.docx (giu nguyen cau truc 6 bang).
+
+=== PHARMA_DESK_V2_8_TDM.txt ===
+PHARMA DESK V2.8 - TDM VANCOMYCIN & AMINOGLYCOSID
+
+Tab "TDM" (dau trang). Ket qua + bieu do tu cap nhat khi sua so lieu. Bieu do: re chuot de xem gia tri, bam chu thich de an/hien duong, "Tai PNG" de luu hinh.
+
+VANCOMYCIN (theo file Chinh-lieu-Vancomycin)
+- Lieu khoi dau: thong so dan so (IBW/%IBW, CrCl Cockcroft-Gault, CL=(CrCl*0.689+3.66)*0.06, Vd theo L/kg), goi y khoang cach lieu,
+  lieu duy tri lam tron 250 mg, lieu nap toi da 3000 mg; co lieu nap / khong lieu nap / phac do thu cong; AUC24h on dinh, AUC 0-24 va 24-48h.
+- Chinh lieu theo 2 nong do: da on dinh hoac chua on dinh (1 hoac 2 lieu truoc khi lay mau); Ke, T1/2, CL, Vd; du doan dinh/day/AUC;
+  phac do dieu chinh (lieu, thoi gian truyen, khoang cach, tre so voi lieu ke tiep) co bieu do hien tai va dieu chinh.
+- Phac do dieu chinh co o "Lieu moi bat dau sau lieu cuoi (gio)": tinh tu LIEU CUOI CUNG (lieu lay dinh/day). Neu nhap (vd 24)
+  thi khong tu them lieu cu nao, nong do giam dan, het so gio da nhap moi dung lieu moi (phai >= thoi diem lay mau 2).
+  De trong = lieu moi bat dau vao lieu ke tiep theo lich cu.
+- Khong lam phan "chi co 1 nong do" theo yeu cau.
+
+BO CUC 2 COT (Vancomycin chinh lieu, Aminoglycosid): moi cot co o AUC24h + bieu do minh hoa ngay duoi.
+- Vancomycin / Aminoglycosid 2 nong do: cot 1 = lieu dang dung & nong do do, cot 2 = lieu moi.
+- Aminoglycosid lieu khoi dau: cot 1 = Gentamicin, cot 2 = Amikacin.
+
+AMINOGLYCOSID (theo file Aminoglycosid_BvTN)
+- Lieu khoi dau: Gentamicin & Amikacin; goi y khoang cach lieu + lieu (lam tron), Cmax/Cmin du doan, AUC/MIC, Cmax/MIC, khoang khong thuoc.
+- Lieu 1 lan/ngay - 2 nong do (do tren lieu dau); Lieu truyen thong - 2 nong do (do khi on dinh); chon thuoc/muc do nhiem khuan de danh gia dat/cao/thap.
+- Muc tieu TDM: bang tham chieu.
+
+SO VOI FILE EXCEL
+- Da doi chieu cac con so voi gia tri luu trong Excel: khop (empiric, 2 nong do on dinh, khoi dau aminoglycosid, 1 lan/ngay, truyen thong).
+- Khac co chu y: (1) khoang khong thuoc cua LIEU MOI dung thoi gian truyen cua lieu moi (Excel dung cua lieu hien tai);
+  (2) AUC24h cho khoang >24h tinh = Lieu*24/(tau*CL) (Excel nhan doi); (3) "Dinh/day on dinh" la gia tri on dinh that su,
+  khong phai lieu thu 4-5 nhu o cac cot mo phong cua Excel; (4) nhan "Bolus Model" o sheet Empiric cua Excel co loi hien thi, phan mem hien dung mo hinh theo 6xTinf <= T1/2.
+- Chi dung ho tro quyet dinh; duoc si lam sang can doi chieu lam sang truoc khi chinh lieu.
+
+=== PHARMA_DESK_V2_9_BAO_CAO_ADR.txt ===
+PHARMA DESK V2.9 - BAO CAO ADR (phan ung co hai cua thuoc)
+
+CACH DUNG
+1. Tab "Bao cao ADR". Dien cac muc theo dung thu tu mau: thong tin don vi, A (benh nhan), B (phan ung), C (thuoc nghi ngo, toi da 4),
+   muc 16 (thuoc dung dong thoi, toi da 10), D (tham dinh don vi), E (nguoi bao cao). Chi can dien phan co thong tin.
+2. Bam "Tao bao cao ADR (PDF + Word)": phan mem in thang vao MAU PDF CHINH THUC (ADR\Mau_bao_cao_ADR.pdf) va xuat them ban Word chinh sua duoc.
+   Ben duoi co khung xem truoc PDF; bam "Tai PDF" / "Tai Word" de lay file.
+3. "Luu ban nhap" / "Mo": luu dang dien do va mo lai sau. "Bao cao moi": xoa form (thong tin don vi/nguoi bao cao duoc giu va dien san lan sau).
+
+LUU Y
+- Chu nhap in bang font Unicode (ADR\fonts\LiberationSans) len dung o cua mau => hien dung dau tieng Viet. O tick ve dung vi tri o trong mau.
+- Muc 11 (muc do nghiem trong) chon duoc nhieu o; cac muc con lai chon 1 (bam lai de bo chon).
+- Noi dung qua dai so tu thu nho chu, neu van qua dai se bi cat va phan mem canh bao: khi do ghi gon hoac dinh kem trang phu.
+- PDF dau ra duoc khoa (chi doc) de tranh chen chu trung; muon sua thi chinh trong phan mem roi tao lai, hoac dung ban Word.
+- Phan "Danh cho Trung tam DI & ADR Quoc gia" va ma so bao cao do Trung tam cap de trong theo dung mau.
+- File luu tai %LOCALAPPDATA%\PharmaDesk\ADR (Bao_cao, Ban_nhap).
+- Can thu vien pypdf, reportlab, python-docx (Cai_dat_thu_vien.bat / start_pharmadesk.py tu cai).
+
+=== DOC_CAP_NHAT_v11_2.txt ===
+CAP NHAT v11.2 - SUA LOI MAT SO DONG TRONG XEM TRUOC
+
+- Uu tien doc so dong tu truong "Cong khoan" trong file Excel.
+- Neu file khong co truong nay, tu dong tim dong tieu de co cot Ma va Ten thuoc/duoc.
+- Dem so dong chi tiet theo cot STT neu co; neu khong co STT thi dem ma thuoc khong rong.
+- Khong thay doi cach tinh so luong, thanh tien, mau in hay nghiep vu gop.
+- Giu che do an Console va ghi log trong thu muc Logs.
+- Tang VERSION len v11.2 de tu dong phan biet tien trinh cu.
+
+=== DOC_CAP_NHAT_v11_3.txt ===
+CAP NHAT v11.3 - CHON NGUYEN THU MUC VA LAM MOI
+
+- Them nut "Chon nguyen thu muc" tai buoc 1. Trinh duyet Chromium/Edge cho phep
+  chon folder; phan mem tu loc file .rpt, .xls, .xlsx va nap vao dung thu muc RPT/Excel_xuat.
+- Them nut "Lam moi danh sach" de doc lai danh sach file tren may va cap nhat bang xem truoc.
+- Van giu keo tha/chon tung file.
+- Khong thay doi logic gop, mau Excel, cach tinh so luong hoac canh bao khac khoa.
+- Tang phien ban len v11.3.
+Luu y: Neu trong cac thu muc con co cac file trung ten, ten file trung nhau co the ghi de
+len nhau vi he thong luu file theo ten goc.
+
+=== DOC_FIX_v11_3_1.txt ===
+SUA LOI v11.3.1 - LOC DUOI FILE KHI CHON THU MUC
+
+Nguyen nhan:
+- Bieu thuc loc phan mo rong file trong JavaScript bi escape thua mot dau gach cheo.
+- Vi vay ten file .rpt/.xls/.xlsx khong khop, phan mem bao khong co file hop le.
+
+Da sua:
+- Sua regex loc ten file thanh dung dinh dang .rpt, .xls, .xlsx.
+- Tang VERSION len v11.3.1 de tien trinh v11.3 cu duoc thay the.
+- Cac chuc nang khac giu nguyen.
+
+=== DOC_CAP_NHAT_v11_3_2.txt ===
+CAP NHAT v11.3.2 - CHON THU MUC WINDOWS NATIVE
+
+- Bo chon thu muc qua webkitdirectory cua trinh duyet.
+- Nut "Chon nguyen thu muc" goi hop thoai chon thu muc native cua Windows (tkinter).
+- Sau khi chon, phan mem tu quet thu muc va cac thu muc con, nap .rpt vao RPT,
+  .xls/.xlsx vao Excel_xuat.
+- Neu trung ten file, tu dong them hau to _2, _3... de khong ghi de file da co.
+- Nut lam moi danh sach va cac chuc nang cu duoc giu nguyen.
+- Tang VERSION len v11.3.2.
+- Can build lai EXE tren Windows; ban nay chua duoc chay thu EXE thuc te tai moi truong hien tai.
+
+=== DOC_CAP_NHAT_v11_5.txt ===
+CAP NHAT v11.5 - THU GON NHAT KY VA MO CUA SO NOI
+
+- Khung nhat ky tren giao dien chinh rut gon con 76px, de tiet kiem dien tich.
+- Them nut "Mo rong nhat ky".
+- Khi bam nut, nhat ky hien trong cua so noi (modal) lon, co the cuon doc.
+- Dong cua so noi bang nut Dong, click nen toi, hoac phim Escape.
+- Noi dung nhat ky tren khung chinh va cua so noi duoc dong bo.
+- Khong thay doi logic gop phieu, du lieu, mau Excel hay cach tinh so luong.
+- Tang phien ban len v11.5.
+
+=== DOC_CAP_NHAT_v11_5_1.txt ===
+CAP NHAT v11.5.1 - GIU CO DINH DO RONG KHUNG NHAT KY
+
+- Giu khung nhat ky gon 76px nhu thiet ke ban dau.
+- Khong cho dong log dai (duong dan file, ten file) lam tang do rong card/grid khi bat dau xu ly.
+- Them min-width:0/max-width:100%, overflow-wrap:anywhere va grid minmax(0,1fr).
+- Nut "Mo rong nhat ky" van mo cua so noi lon nhu v11.5.
+- Khong thay doi nghiep vu xu ly/gop phieu.
+
+=== DOC_CAP_NHAT_v11_6.txt ===
+CAP NHAT v11.6 - THEM NUT LAM SACH THU MUC RPT
+
+- Them nut "Lam sach RPT" tai khu vuc chon thu muc.
+- Khi bam, hien hop thoai xac nhan truoc khi xoa.
+- Chi xoa cac file .rpt trong thu muc RPT lam viec noi bo cua phan mem.
+- KHONG xoa file goc trong thu muc nguon da chon.
+- Cap nhat danh sach file dang duoc quan ly boi dong bo thu muc.
+- Khong xoa file Excel da xuat, khong thay doi mau in hay logic gop phieu.
+
+=== DOC_CAP_NHAT_v11_6_1.txt ===
+CAP NHAT v11.6.1 - LAM SACH TOAN BO THU MUC RPT NGUON
+
+- Nut "Lam sach RPT" xoa tat ca tep tin trong thu muc nguon da chon, khong chi file .rpt.
+- Quet ca cac thu muc con; xoa tep trong cac thu muc con va don cac thu muc con rong.
+- Giu lai thu muc goc ma nguoi dung da chon.
+- Dong bo xoa cac ban sao RPT da nap vao thu muc lam viec noi bo cua phan mem.
+- Khong xoa cac ban Excel da xuat trong thu muc Excel_xuat.
+- Hien canh bao ro duong dan va yeu cau xac nhan truoc khi xoa.
+- Tang VERSION len v11.6.1.
+CANH BAO: Du lieu trong thu muc nguon se bi xoa truc tiep va khong tu dong khoi phuc.
+
+=== DOC_CAP_NHAT_v11_6_2.txt ===
+CAP NHAT v11.6.2 - SUA LOI PERMISSION DENIED KHI LUU THU MUC
+
+Nguyen nhan:
+- Ung dung luu SelectedFolder.json ngay canh file EXE.
+- Mot so thu muc EXE/du lieu duoc giai nen co the khong cho phep ghi.
+
+Da sua:
+- Chuyen SelectedFolder.json vao thu muc du lieu rieng cua nguoi dung:
+  %LOCALAPPDATA%\PharmaDesk\PhanMemBoiHoan\SelectedFolder.json
+- Tu tao thu muc cau hinh neu chua ton tai.
+- Thong bao loi ro hon neu chon/lưu thu muc that bai.
+- Tang VERSION len v11.6.2.
+- Khong thay doi nghiep vu gop phieu va chuc nang lam sach.
+
+=== DOC_CAP_NHAT_v12_0.txt ===
+CAP NHAT v12.0 - GIAO DIEN MOI VA TOI UU TOC DO
+
+Giao dien: bang mau xanh moi, thanh dau trang co hieu ung kinh mo, the chon nghiep vu co dau tich,
+icon SVG thay emoji, thanh tien trinh khi dang xu ly, thong bao dang toast thay hop thoai alert,
+bang ket qua co hover/hieu ung, che do toi tu dong theo may.
+
+Toc do:
+- /api/result: doc file Excel o che do read-only va cache theo thoi gian sua file (truoc day ~1.4s/lan).
+- /api/preview: cache theo (ten file, thoi gian sua, dung luong), khong doc lai file khong doi.
+- Nap pandas/openpyxl muon va nap san nen -> mo phan mem nhanh hon.
+- Dong bo thu muc nguon tang dan: chi chep file moi/da doi, khong xoa roi chep lai toan bo.
+- Giao dien goi state + preview song song, chi tai lai khi thu muc nguon thuc su thay doi.
+- Giam ghi log tung request.
+
+Khong thay doi: logic gop phieu, mau Excel, Gop_va_sort_AZ.py, Xuat_RPT_sang_XLS.vbs.
+
+=== DOC_CAP_NHAT_v12_1.txt ===
+CAP NHAT v12.1 - AN CUA SO XUAT RPT
+
+- Cua so den cscript.exe: an hoan toan khi chay Crystal xuat RPT (CREATE_NO_WINDOW + SW_HIDE).
+- Hop thoai "Exporting Records" cua Crystal Reports: tat bang report.DisplayProgressDialog = False
+  trong Xuat_RPT_sang_XLS.vbs (loi duoc bo qua neu ban Crystal khong ho tro thuoc tinh).
+- Khong thay doi logic xuat/gop phieu.
+
+=== DOC_CAP_NHAT_v12_2_AI_AUDIT.txt ===
+PHARMA DESK v12.2 - AI AUDIT (PHAT TRIEN TREN BO v12.1 NGUOI DUNG CUNG CAP)
+
+1. Nen tang
+- Dung truc tiep bo ma nguon v12.1 lam nen.
+- Giu nguyen quy trinh chon thu muc, lam moi, lam sach, xem truoc, xuat RPT -> XLS, gop ngay thuong, boi hoan tu truc va xuat Excel.
+- Khong sua Gop_va_sort_AZ.py va khong thay doi quy tac so luong lay tu cot 'Don gia'.
+
+2. AI Audit
+- Kiem tra metadata cua cac file Excel da nap: loi doc file, thieu so PX/PL/kho nhan/ngay, trung so PX/PL.
+- Neu nghiep vu ngay thuong co nhieu khoa nhan: canh bao. Nghiep vu boi hoan tu truc khong ap dung canh bao nhieu khoa.
+- Dem so file va so dong thuoc theo metadata preview hien co.
+- OpenAI chi nhan metadata toi thieu va danh sach canh bao; khong gui file RPT/XLS goc, ten benh nhan hay chi tiet dong thuoc.
+- OpenAI khong duoc tu sua du lieu. Ket qua la giai thich/tham khao, nguoi dung tu quyet dinh.
+
+3. API Key
+- Nguoi dung tu nhap OpenAI API Key tai muc AI Audit.
+- Khoa chi nam trong bo nho cua tien trinh Python, khong ghi vao file cau hinh, log hay frontend sau khi luu.
+- Khi thoat va mo lai phan mem, can nhap lai khoa.
+- Nut Xoa khoa xoa khoa khoi bo nho.
+- Can Internet va tai khoan OpenAI API co billing/quyen truy cap phu hop.
+
+4. Chay va dong goi
+- Chay Mo_phan_mem.bat de thu tren Python hoac Build_exe.bat de dong goi EXE tren Windows.
+- Neu da co ban cu dang chay, thoat ban cu truoc khi kiem thu.
+- Khong su dung du lieu benh nhan that de thu nghiem. Hay dung bo du lieu da an danh.
+
+5. Gioi han ban nay
+- Audit hien tai la audit metadata cap phieu, chua phai kiem tra du lieu tung dong thuoc hay tham dinh su dung thuoc lam sang.
+- Chua xac nhan build/runtime tren Windows trong moi truong phat trien nay.
+
+=== DOC_CAP_NHAT_v12_3_GEMINI.txt ===
+PHARMA DESK v12.3 - GEMINI AI AUDIT
+Phat trien tren bo Pharma Desk v12.2 AI Audit.
+
+1. Nha cung cap
+- Google Gemini API.
+- Model mac dinh: gemini-3.6-flash (kiem tra tinh nang va bang gia tai thoi diem phat hanh).
+- Tao API Key tai https://aistudio.google.com/api-keys
+- API Key chi duoc giu trong RAM cua tien trinh Python; dong phan mem se mat khoa va can nhap lai.
+- Khong ghi khoa vao file cau hinh, log hay frontend.
+
+2. AI Audit
+- Giu nguyen cac quy tac audit cuc bo va cac chuc nang co tu v12.2.
+- Gemini chi nhan metadata toi thieu va danh sach canh bao; khong gui file RPT/XLS goc hay chi tiet dong thuoc.
+- Gemini chi giai thich canh bao; khong tu sua du lieu.
+
+3. Luu y ve goi mien phi va du lieu
+- Google co Free Tier cho mot so model va gioi han quota co the thay doi theo tai khoan, khu vuc va model.
+- Noi dung gui qua Free Tier co the duoc Google su dung de cai thien san pham theo dieu khoan hien hanh.
+- Khong dua du lieu benh nhan, thong tin dinh danh hoac du lieu benh vien nhay cam len Free Tier. Hay thu nghiem bang du lieu gia lap/an danh.
+- Khi cham quota (HTTP 429), AI se thong bao; audit cuc bo van chay.
+
+4. Chay va dong goi
+- Giai nen va chay Build_exe.bat tren Windows de tao EXE.
+- Can Internet va Gemini API Key hop le.
+- Chua xac nhan build/runtime tren Windows trong moi truong phat trien nay.
+
+=== DOC_CAP_NHAT_v12_4_TRO_LY_HUONG_DAN.txt ===
+PHARMA DESK v12.4 - GEMINI TRO LY HUONG DAN
+
+Muc dich duy nhat cua AI:
+- Huong dan nguoi dung mo va cai dat phan mem.
+- Huong dan chon thu muc, lam moi, chuan bi file RPT/XLS.
+- Huong dan gop phieu ngay thuong va boi hoan tu truc.
+- Huong dan xem truoc, xuat Excel, in va xu ly loi thao tac.
+- Khong con chuc nang AI Audit, phan tich du lieu, thong ke, kiem tra thuoc hay tu dong sua du lieu.
+
+Cach su dung:
+1. Tao Gemini API Key tai https://aistudio.google.com/api-keys
+2. Mo Pharma Desk, nhap khoa trong muc Tro ly huong dan va bam Luu phien nay.
+3. Nhap cau hoi vao khung chat va bam Gui cau hoi.
+4. Khi dong phan mem, API Key se mat khoi bo nho; lan sau can nhap lai.
+
+Bao mat va gioi han:
+- Chi gui noi dung cau hoi va mot so luot hoi gan nhat den Gemini; khong gui file RPT/XLS, khong doc du lieu phieu de tra loi.
+- Khong nhap thong tin benh nhan, thong tin dinh danh hoac du lieu benh vien nhay cam.
+- Goi mien phi co the co quota va dieu kien su dung rieng.
+- Neu khong co Internet/API Key hoac het quota, cac chuc nang gop phieu cu van hoat dong binh thuong; chi tro ly AI khong tra loi.
+- Tro ly chi huong dan su dung theo tai lieu phan mem; neu khong ro loi, hay gui anh man hinh va thong bao loi da an danh.
+
+Bao toan nghiep vu:
+- Khong sua Gop_va_sort_AZ.py.
+- Khong sua cac chuc nang RPT, Excel, chon thu muc, lam moi, lam sach, xem truoc, gop phieu va boi hoan tu truc.
+- So luong tong hop van lay tu cot 'Don gia' theo quy tac da thong nhat.
+
+=== HUONG_DAN_v12_5_AI_GUIDED.txt ===
+PHARMA DESK v12.5 - AI GUIDED WORKFLOW
+
+Bản này phát triển từ v12.4. Bổ sung bảng hướng dẫn 7 bước ngay trong giao diện:
+1. Chọn tác vụ; 2. Chọn thư mục; 3. Kiểm tra phiếu; 4. Tổng hợp;
+5. Kiểm tra kết quả; 6. In/xuất Excel. Thiết lập cách xử lý được hướng dẫn ngay trong bước tổng hợp.
+
+Các bước chuyển trạng thái dựa trên thao tác và trạng thái phần mềm, không phụ thuộc Gemini.
+Nút Hỏi trợ lý Gemini gửi câu hỏi hướng dẫn đến Gemini nếu người dùng đã nhập API Key.
+Phần mềm không tự xóa dữ liệu, không tự chạy tổng hợp khi chưa bấm xác nhận, và không tự gửi lệnh in.
+Giao diện và các chức năng cũ vẫn được giữ lại; hướng dẫn có thể ẩn/hiện.
+
+Lưu ý: Build_exe.bat cần chạy trên Windows có môi trường phù hợp. Bản ZIP này chưa được kiểm thử runtime trên Windows.
+
+
+PHARMA DESK v12.8: Khôi phục bảng hướng dẫn 6 bước sau khi tạm ẩn hộp thoại AI. Tự chuyển bước khi người dùng chọn tác vụ, chọn thư mục, cập nhật danh sách và tổng hợp thành công. Không còn hộp thoại hỏi đáp Gemini/API Key. Không tự động in hoặc xóa dữ liệu.
+
+
+PHARMA DESK v12.9: Ở bước 5, nút hành động là In kết quả và gọi hộp thoại in; bước 6 là Mở bằng Excel. Đã bỏ nút Hỏi trợ lý Gemini khỏi bảng hướng dẫn. Tiến độ hiển thị đúng 6 bước.
+
+=== HUONG_DAN_v13_1.txt ===
+PHARMA DESK v13.1
+- Bổ sung checkbox nhỏ “Chỉ gộp” ngay trong bước 3, đồng bộ với lựa chọn xử lý gốc.
+- Mặc định bỏ chọn: xử lý RPT qua bước xuất Excel rồi gộp.
+- Chọn “Chỉ gộp”: dùng các file Excel đã xuất sẵn, bỏ qua bước xuất RPT.
+- Bổ sung giải thích chi tiết hơn cho 4 bước: chọn tác vụ, chọn thư mục, tổng hợp dữ liệu, kiểm tra các phiếu gộp.
+- Giữ nguyên logic xử lý và các chức năng tác vụ hiện có.
+
+=== HUONG_DAN_v13_2.txt ===
+PHARMA DESK v13.2
+Bổ sung nút “Hiện khu vực làm thủ công” ở đầu bảng hướng dẫn.
+Khi bấm, các khu vực thao tác cũ (chọn tác vụ, chọn thư mục, xử lý, xem trước Excel và kết quả) sẽ hiện lại. Bấm “Ẩn khu vực làm thủ công” để thu gọn.
+Mặc định các khu vực thủ công vẫn được ẩn để giao diện hướng dẫn dễ sử dụng.
+
+=== HUONG_DAN_v13_3.txt ===
+PHARMA DESK v13.3
+- Bỏ nút “In kết quả” khỏi khu vực hướng dẫn.
+- Khi bấm “Kiểm tra các phiếu gộp”, phần xem trước Excel đã xuất và bảng kết quả sẽ tự động xổ xuống ngay bên dưới.
+- Bấm lại nút này để thu gọn phần xem trước.
+- Các nút in/mở Excel trong giao diện thao tác thủ công (khi người dùng bật khu vực thủ công) vẫn giữ nguyên.
+
+=== HUONG_DAN_v13_4.txt ===
+PHARMA DESK v13.4
+Sửa nút “Bắt đầu lại”: đưa hướng dẫn về bước 1, bỏ trạng thái tác vụ đã chọn trong hướng dẫn và thu gọn phần xem trước đang mở.
+Sửa lỗi tự nhảy tới bước kiểm tra/in khi chọn tác vụ: việc tải lại dữ liệu kết quả cũ không còn tự thay đổi bước hướng dẫn. Chỉ sau khi người dùng bấm tổng hợp và xử lý thành công, hướng dẫn mới chuyển sang bước 4.
+Không xóa file nguồn, không xóa kết quả đã lưu, không thay đổi engine gộp.
+
+=== HUONG_DAN_v13_5.txt ===
+PHARMA DESK v13.5
+- Bước 1: không hiển thị khu vực thao tác bên dưới.
+- Bước 2: tự hiển thị khu vực chọn thư mục bên dưới hướng dẫn.
+- Bước 3: tự hiển thị khu vực xử lý bên dưới hướng dẫn.
+- Bước 4: phần xem trước Excel và kết quả chỉ xổ xuống sau khi bấm “Kiểm tra các phiếu gộp”.
+- Nút “Hiện khu vực làm thủ công” vẫn cho phép hiện các khu vực thủ công để thao tác độc lập.
+
+=== HUONG_DAN_v13_6.txt ===
+PHARMA DESK v13.6
+Sửa lỗi phần xem trước Excel và kết quả vẫn hiện ở dưới trong các bước 1-3.
+Mặc định ẩn hẳn hai khu vực này. Bước 1 không hiện thao tác dưới; bước 2 chỉ hiện chọn thư mục; bước 3 chỉ hiện khu vực xử lý. Bước 4 chỉ đưa phần xem trước và kết quả ra khi bấm “Kiểm tra các phiếu gộp”. Nút hiện khu vực làm thủ công vẫn mở các khu vực thủ công.
+
+=== HUONG_DAN_v13_7.txt ===
+PHARMA DESK v13.7
+Danh sách Phiếu RPT và Excel đã xuất được tách thành khu vực riêng. Chỉ hiển thị ở bước 2 và bước 3; ẩn ở bước 1 và bước 4. Khu vực thủ công vẫn có thể bật bằng nút riêng.
+
+=== HUONG_DAN_v13_8.txt ===
+PHARMA DESK v13.8 - FIX GIAO DIỆN VÀ VERSION
+
+1. Đã đổi nhãn phiên bản từ v12.4 Gemini thành v13.8; không còn dòng Gemini trong nhãn phiên bản trên đầu.
+2. Tách khu vực danh sách Phiếu RPT và Excel đã xuất thành một panel riêng.
+3. Danh sách file chỉ hiển thị ở bước 2 và bước 3; ẩn ở bước 1 và bước 4.
+4. Xem trước Excel đã xuất và Kết quả mặc định ẩn; chỉ hiện khi bấm “Kiểm tra các phiếu gộp” ở bước 4.
+5. Nút “Hiện khu vực làm thủ công” vẫn mở các khu vực thủ công.
+
+QUAN TRỌNG KHI CẬP NHẬT:
+- Đóng cửa sổ phần mềm và tiến trình Pharma Desk cũ trước khi chạy bản mới.
+- Giải nén ZIP vào một thư mục mới, không chép đè lên thư mục v12.5 cũ.
+- Chạy Mo_phan_mem.bat từ thư mục mới để kiểm tra giao diện; nếu dùng EXE thì build lại bằng Build_exe.bat.
+- Ảnh người dùng gửi đang hiển thị nhãn v12.4 Gemini, chứng tỏ đang mở tiến trình/thư mục cũ chứ không phải gói giao diện mới.
+
+=== HUONG_DAN_v13_9.txt ===
+PHARMA DESK v13.9 - FIX XEM TRƯỚC/KẾT QUẢ
+- Sửa CSS: các thẻ Xem trước Excel và Kết quả có class step-visible nay được phép hiển thị, không còn bị quy tắc display:none!important che khuất.
+- Nút Kiểm tra các phiếu gộp mở phần xổ xuống, tải preview rồi đưa hai thẻ Xem trước Excel và Kết quả vào vùng xổ xuống.
+- Có trạng thái đang tải, chặn nhấn lặp khi đang tải và hiển thị thông báo lỗi cụ thể hơn nếu API gặp lỗi.
+- Bỏ nút In kết quả khỏi hàng nút hướng dẫn; nút in thủ công vẫn giữ.
+- Nhãn phiên bản v13.9.
+
+=== HUONG_DAN_v13_10.txt ===
+PHARMA DESK v13.10
+Khôi phục bố cục cũ: phần Chọn thư mục phiếu và danh sách Phiếu RPT/Excel đã xuất nằm chung trong một thẻ, không tách thành hai khung riêng.
+Trong chế độ hướng dẫn, thẻ chung này chỉ hiển thị ở bước 2 và bước 3; bước 1 và bước 4 ẩn thẻ này. Khu vực xem trước/kết quả vẫn chỉ xổ ra khi bấm Kiểm tra các phiếu gộp.
+
+=== HUONG_DAN_v13_11.txt ===
+PHARMA DESK v13.11\nSửa chức năng Làm sạch RPT: chỉ xóa file có đuôi .rpt trong thư mục nguồn đã chọn và các thư mục con, đồng thời xóa các bản RPT đã staging do Pharma Desk quản lý. Không xóa file Excel .xls/.xlsx, file loại khác hoặc thư mục. Cập nhật cảnh báo xác nhận để nêu rõ phạm vi xóa.\n
+
+=== HUONG_DAN_v13_12.txt ===
+PHARMA DESK v13.12 - FIX NHẤN KIỂM TRA NHIỀU LẦN
+Nguyên nhân: sau lần mở đầu tiên, hai thẻ xem trước/kết quả được chuyển vào vùng reviewContent. Lần bấm tiếp theo, mã cũ xóa innerHTML của reviewContent khiến các thẻ bị xóa khỏi DOM, dẫn tới lỗi null khi thao tác tiếp.
+Đã sửa: giữ nguyên các node đã chuyển vào vùng xem trước, chỉ thêm nếu chưa nằm trong đó; không xóa nội dung chứa các bảng; kiểm tra phần tử tồn tại và khóa thao tác khi đang tải. Có thể mở/đóng nhiều lần.
+
+=== HUONG_DAN_v13_13.txt ===
+PHARMA DESK v13.13
+Sửa nút “Hiện khu vực làm thủ công”: trước đây nút chỉ bật class cho các phần tử .legacy-controls nên các mục 3 (Xem trước Excel) và 4 (Kết quả) không hiện vì không mang class này và đang bị CSS ẩn.
+Phiên bản này bật hiển thị rõ ràng cả 4 khu vực: 1 Chọn thư mục phiếu, 2 Xử lý, 3 Xem trước Excel đã xuất, 4 Kết quả. Nút ẩn sẽ thu gọn lại. Giữ bản sửa lỗi kiểm tra nhiều lần từ v13.12 và chức năng Làm sạch RPT chỉ xóa .rpt.
+
+=== HUONG_DAN_v13_14.txt ===
+PHARMA DESK v13.14
+Ô thống kê đầu tiên đổi nhãn thành “Tổng các phiếu gộp”. Giá trị được tính bằng số phiếu xuất (PX) duy nhất trong danh sách Excel đã xuất; nếu không đọc được mã PX thì dùng số file Excel xem trước. Không còn hiển thị số nhóm thuốc tại ô đầu.
+Giữ các sửa lỗi trước từ v13.13.
+
+=== HUONG_DAN_v13_15.txt ===
+PHARMA DESK v13.15
+Bỏ nút “Kiểm tra các phiếu gộp”. Khi hướng dẫn chuyển sang bước 4, phần mềm tự mở vùng xem trước Excel đã xuất và bảng kết quả tổng hợp, tự tải dữ liệu bằng API preview hiện có. Giữ nút “Mở bằng Excel” ở bước 4. Không thay đổi engine gộp.
+
+=== KIEM_TRA_V13_16.txt ===
+PHARMA DESK v13.16 – RÀ SOÁT VÀ LÀM GỌN
+
+Đã rà soát và sửa:
+1. Bỏ logic tự nhảy đến bước 4 khi tải kết quả cũ. Chọn tác vụ không còn bị ảnh hưởng bởi dữ liệu của lần chạy trước.
+2. Tiến độ 4 bước lấy trực tiếp từ bước hiện tại, không suy luận từ số dòng kết quả cũ.
+3. Bước 4 tự mở xem trước/kết quả sau khi tổng hợp thành công; không còn nút kiểm tra dư thừa.
+4. Gỡ các API và prompt Gemini không còn dùng do hộp thoại hỏi đáp AI đã tạm bỏ.
+5. Cập nhật phiên bản hiển thị/backend thành v13.16.
+
+Kiểm tra kỹ thuật:
+- Python compile: app.py và Gop_va_sort_AZ.py đạt.
+- JavaScript: node --check đạt.
+- HTML: không phát hiện ID trùng.
+- Engine Gop_va_sort_AZ.py giữ nguyên so với v13.15.
+- API Làm sạch RPT vẫn chỉ nhắm file .rpt; không xóa Excel.
+
+Giới hạn: chưa chạy kiểm thử tích hợp trên Windows, Crystal Reports và bộ dữ liệu thật. Nên thử trước với bản sao thư mục phiếu.
+
+=== HUONG_DAN_v13_17_LAM_SACH_DU_LIEU.txt ===
+PHARMA DESK v13.18 - QUẢN LÝ FILE TẠM / TRÁNH HIỆN FILE CŨ
+
+1. Kiểm tra chuyển RPT sang XLS
+- Script Xuat_RPT_sang_XLS.vbs đã có đoạn xóa các file .xls/.xlsx cũ trong thư mục Excel_xuat trước mỗi lượt xuất RPT.
+- Chỉ xóa file Excel trong thư mục xuất nội bộ của Pharma Desk; không xóa file Excel gốc trong thư mục nguồn người dùng.
+
+2. Khi mở phần mềm
+- Tự dọn các file tạm .rpt trong thư mục RPT nội bộ và .xls/.xlsx trong Excel_xuat nội bộ.
+- Không tự quét/nạp lại thư mục nguồn đã chọn ở lần trước.
+- Vẫn ghi nhớ và hiển thị đường dẫn thư mục gần nhất; người dùng bấm Chọn thư mục hoặc Làm mới để nạp file.
+
+3. Khi bấm Bắt đầu lại
+- Xóa các file tạm trong hai thư mục nội bộ RPT và Excel_xuat.
+- Xóa danh sách file đang hiển thị và quay về bước 1.
+- Không xóa file gốc trong thư mục nguồn; không xóa file kết quả tổng hợp đã lưu.
+
+4. Khi bấm Làm sạch RPT
+- Chỉ xóa các bản sao .rpt và .xls/.xlsx tạm đã nạp/xuất trong hai thư mục nội bộ RPT và Excel_xuat.
+- Không truy cập để xóa, di chuyển hoặc sửa bất kỳ file nào trong thư mục nguồn.
+- Tất cả file gốc và cấu trúc thư mục nguồn được giữ nguyên.
+
+5. Chống chọn nhầm thư mục
+- Không cho chọn thư mục RPT/Excel_xuat nội bộ của chính Pharma Desk làm thư mục nguồn.
+- Nếu chọn thư mục cha chứa thư mục phần mềm, bộ quét bỏ qua cây thư mục cài đặt Pharma Desk để tránh tự nạp lại file tạm.
+
+6. Kiểm tra kỹ thuật
+- Python compile: đạt.
+- JavaScript node --check: đạt.
+- Engine Gop_va_sort_AZ.py không thay đổi so với v13.16.
+- VBS có đoạn xóa Excel cũ trước khi xuất.
+- Chưa kiểm thử tích hợp thực tế trên Windows/Crystal Reports; hãy chạy thử với bản sao dữ liệu trước.
+
+=== HUONG_DAN_v13_19.txt ===
+PHARMA DESK v13.19
+Điều chỉnh căn phải các nút điều hướng trong chế độ hướng dẫn: Quay lại, Bắt đầu lại và Mở bằng Excel. Không thay đổi tác vụ xử lý dữ liệu.
+
+=== GHI_CHU_V13_21_TOI_UU_TOC_DO.txt ===
+PHARMA DESK v13.21 – TỐI ƯU TỐC ĐỘ MỞ PHẦN MỀM
+
+Thay đổi:
+1. Trước đây Mo_phan_mem.bat chạy pip install -q flask pandas openpyxl xlrd mỗi lần mở. Lệnh pip có thể kiểm tra mạng và làm chậm đáng kể.
+2. Thêm start_pharmadesk.py: kiểm tra sự tồn tại của thư viện bằng importlib.util.find_spec; chỉ cài những thư viện thật sự thiếu; sau đó chạy app.py trong cùng tiến trình Python.
+3. Bỏ nạp trước pandas/openpyxl lúc khởi động. Các thư viện Excel chỉ được nạp khi cần đọc/xử lý Excel.
+4. Mở trình duyệt sau 0,7 giây thay vì 1 giây.
+5. Không thay đổi engine gộp, quy tắc làm sạch dữ liệu hay quy trình tác vụ.
+
+Kiểm tra:
+- Python compile toàn bộ file .py: đạt.
+- JavaScript node --check: đạt.
+- ZIP kiểm tra toàn vẹn: đạt.
+Giới hạn: không đo được thời gian khởi động thực tế trên máy Windows của người dùng trong môi trường này. Bản này chủ yếu loại bỏ việc pip kiểm tra/cài lại thư viện mỗi lần mở.
+
+=== GHI_CHU_V13_22_SUA_DEM_SO_PHIEU.txt ===
+PHARMA DESK v13.22
+Sửa lỗi ô Tổng các phiếu gộp bị hiển thị 0 do race condition: load() có thể hoàn tất trước loadPreview(), khiến draw() chạy khi PV còn rỗng. loadPreview() nay cập nhật trực tiếp s1 từ số PX duy nhất, nếu không có PX thì dùng tổng số file Excel đã nạp. Không thay đổi logic gộp hoặc dữ liệu nguồn.
+Đã kiểm tra Python compile và JavaScript syntax. Chưa chạy kiểm thử giao diện trên Windows.
+
+
+
+13/11/2026 — Thêm mục test trong Tổng hợp phiếu: chọn RPT trước/sau, trừ số lượng theo mã thuốc, giữ số âm, bỏ số 0; tải Excel và in. Giữ bản sửa đóng gói PIL.
+
+13/11/2026 — Sửa mục test theo quy trình phiếu lĩnh: chuyển 2 RPT sang XLS khi Tổng hợp, nhân cột Đơn giá phiếu trước với -1, giữ phiếu sau, dùng chung Gop_va_sort_AZ.py và Mau tong.xlsx. Bỏ bộ đọc và bộ xuất Excel riêng của test; giữ tải XLS chẩn đoán khi lỗi.
+
+13/11/2026 — Sửa test theo before.xls / after.xls thực tế: nhận diện tiêu đề 3 dòng mẫu Tình hình xuất nội bộ; B=mã, C=tên, G=ĐVT, I=Thực xuất, J=Đơn giá. Trừ Thực xuất, giữ đơn giá phiếu sau. Kiểm tra 26 mã trước, 37 mã sau, 23 mã thay đổi; NUCATT221 tăng 33 ống.
+
+Đổi test thành tab Trừ tổng; giữ phép tính; tiêu đề in tự lấy khoa, bỏ dòng Trước/Sau.

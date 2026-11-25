@@ -1,0 +1,9 @@
+IMPORT BANG SO SANH KINH PHI THUOC
+
+1. Vao Bao cao ABC/VEN va chon thang/nam bao cao.
+2. Nhap 4 file xuat thuoc + danh muc duoc nhu cu.
+3. Tai muc 5, chon Bang so sanh kinh phi thuoc .xlsx do ban tu lap.
+4. Phan mem doc cac cot Thang N, dien so lieu vao muc 2 va thong bao import thanh cong.
+5. Nhan Tao bao cao Word khi can.
+
+Luu y: File bang so sanh kinh phi thuoc KHAC voi file ABC/VEN thang truoc (muc 6).

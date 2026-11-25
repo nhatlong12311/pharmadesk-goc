@@ -1,0 +1,12 @@
+SO SÁNH ABC/VEN THÁNG HIỆN TẠI VỚI THÁNG TRƯỚC
+
+1. Mở mục ABC/VEN, chọn tháng và năm của tháng hiện tại.
+2. Nhập đủ 4 file tháng hiện tại: Ngoại trú khu C, Ngoại trú BHYT, Nội trú, Danh mục dược.
+3. Tại ô "5. File Excel ABC/VEN tháng trước", chọn file Du_lieu_ABC_VEN_thang_...xlsx do chính PharmaDesk đã xuất kỳ trước.
+4. Nhấn "So sánh với tháng trước (.xlsx)".
+5. Xem tổng chênh lệch, thuốc mới, thuốc không còn sử dụng, thuốc chuyển nhóm ABC; tải file So_sanh_ABC_VEN_thang_...xlsx.
+6. Nút "Tạo báo cáo ABC/VEN (.docx)" cũng sẽ dùng file tháng trước đã chọn để so sánh trong Word.
+
+Cách đối chiếu: Tên thuốc + Hàm lượng (chuẩn hoá chữ hoa/thường và dấu tiếng Việt), không chỉ dựa vào Mã dược. Không tự ghép thuốc tên gần giống.
+File Excel so sánh có 2 sheet: Tong_hop_so_sanh và So_sanh_hai_thang.
+Nếu không chọn file tháng trước vẫn có thể xuất dữ liệu tháng hiện tại và tạo báo cáo Word như cũ.
