@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pharmadesk-build-*/
+/build/
+/dist/
+/*.spec
+
+# Phiếu đã nhập, file trung gian, báo cáo và nhật ký trên máy đang chạy.
+/RPT/
+/Excel_xuat/
+/Logs/
+/Tong_hop_boi_hoan_tu_truc.xlsx
+/Tong_hop_phieu_linh_khoa.xlsx
+/Ket_qua_in.xlsx
+~$*

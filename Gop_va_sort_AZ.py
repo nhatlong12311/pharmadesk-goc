@@ -450,31 +450,14 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
     profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {TEMPLATE.name}")
     ws_lookup = wb["Sheet2"]
-    lookup = {}
-    groups_by_name = defaultdict(set)
-    groups_by_ingredient = defaultdict(set)
-    for r in range(2, ws_lookup.max_row + 1):
-        code = ws_lookup.cell(r, 2).value
-        if is_blank(code):
-            continue
-        name_cell = ws_lookup.cell(r, 3)
-        name = name_cell.value
-        ingredient = ws_lookup.cell(r, 5).value
-        strength_cell = ws_lookup.cell(r, 6)
-        strength = strength_cell.value
-        group = ws_lookup.cell(r, 15).value
-        lookup[str(code).strip()] = {
-            "name": name,
-            "display_name": catalog_display_name(name_cell, strength_cell) if not is_blank(name) and not IS_TEST else None,
-            "unit": ws_lookup.cell(r, 9).value,
-            "group": group,
-        }
-        if not is_blank(group):
-            if not is_blank(name):
-                for key in drug_name_variants(name, strength):
-                    groups_by_name[key].add(str(group).strip())
-            if not is_blank(ingredient):
-                groups_by_ingredient[drug_key(ingredient)].add(str(group).strip())
+    # Giữ thứ tự của các dòng trùng mã để tra nhóm theo toàn bộ danh mục
+    # khi cần. Tra trực tiếp theo mã dùng dòng cuối như trong mẫu gốc.
+    catalog_rows = [
+        (str(cell.value).strip(), cell.row)
+        for (cell,) in ws_lookup.iter_rows(min_row=2, min_col=2, max_col=2)
+        if not is_blank(cell.value)
+    ]
+    row_by_code = dict(catalog_rows)
 
     ws_in = wb["In"]
     header_height = ws_in.row_dimensions[1].height
@@ -512,8 +495,22 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
     profile_event("GROUP_BY_XONG", f"{len(grouped)} ma thuoc | {time.perf_counter()-group_t0:.2f}s")
 
     new_drugs = {}
-    if not IS_TEST:
-        unknown = merged.loc[~merged["Mã"].isin(lookup)]
+    if not IS_TEST and not set(grouped["Mã"]).issubset(row_by_code):
+        groups_by_name = defaultdict(set)
+        groups_by_ingredient = defaultdict(set)
+        for _, r in catalog_rows:
+            group = ws_lookup.cell(r, 15).value
+            if is_blank(group):
+                continue
+            group = str(group).strip()
+            name = ws_lookup.cell(r, 3).value
+            if not is_blank(name):
+                for key in drug_name_variants(name, ws_lookup.cell(r, 6).value):
+                    groups_by_name[key].add(group)
+            ingredient = ws_lookup.cell(r, 5).value
+            if not is_blank(ingredient):
+                groups_by_ingredient[drug_key(ingredient)].add(group)
+        unknown = merged.loc[~merged["Mã"].isin(row_by_code)]
         for unknown_code, rows in unknown.groupby("Mã", sort=False):
             names = rows["Tên dược, vật tư, hàm lượng"].dropna().unique()
             ingredients = [value for values in rows["_ingredients"] for value in values]
@@ -523,8 +520,8 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
     records = []
     for code_value, qty_value, amount_value, source_name, source_unit in grouped.itertuples(index=False, name=None):
         code = str(code_value).strip()
-        info = lookup.get(code, {})
-        group = info.get("group")
+        catalog_row = row_by_code.get(code)
+        group = ws_lookup.cell(catalog_row, 15).value if catalog_row else None
         if code in new_drugs:
             group, matched_by = new_drugs[code]
             if matched_by:
@@ -534,10 +531,11 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         elif is_blank(group):
             group = "Khác"
         group = str(group).strip()
-        if info.get("display_name") is not None:
-            name = info["display_name"]
+        name_cell = ws_lookup.cell(catalog_row, 3) if catalog_row else None
+        if not IS_TEST and name_cell is not None and not is_blank(name_cell.value):
+            name = catalog_display_name(name_cell, ws_lookup.cell(catalog_row, 6))
         elif is_blank(source_name):
-            name = str(info.get("name") or "")
+            name = str(name_cell.value or "") if name_cell is not None else ""
         else:
             name = str(source_name).strip()
             if "(" in name:
@@ -548,7 +546,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
                 detail = " + ".join(format(value, ".15g").replace(".", ",") for value in parts)
                 suffix = f" ({detail})"
                 name = name + suffix
-        unit = info.get("unit")
+        unit = ws_lookup.cell(catalog_row, 9).value if catalog_row else None
         if is_blank(unit):
             unit = source_unit
         records.append({

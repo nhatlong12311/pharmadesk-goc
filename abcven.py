@@ -7,7 +7,7 @@ Chi dung openpyxl/xlrd/python-docx (khong nap pandas) de mo nhanh.
 import bisect, copy, datetime, json, math, re, threading
 from pathlib import Path
 
-from common import save_document, iter_sheets, atomic_write_json, save_data_workbook, fill_rows, file_routes, find_par, guarded, norm, read_sheets, repl_group, safe, set_cell, set_par, upload
+from common import save_document, iter_sheets, atomic_write_json, save_data_workbook, fill_rows, file_routes, find_par, guarded, norm, repl_group, safe, set_cell, set_par, upload
 
 CFG = {"root": Path("."), "data": Path(".")}
 _LOCK = threading.Lock()
@@ -207,10 +207,14 @@ def _valid_drug_code(code):
                 and code not in ('MA DUOC', 'MA THUOC'))
 
 
+def _largest_sheet_rows(path):
+    # max giữ sheet đầu tiên khi có nhiều sheet dài bằng nhau.
+    return max((rows for _, rows in iter_sheets(path)), key=len)
+
+
 def _load_catalog(path):
     try:
-        sheets=read_sheets(path)
-        data=max((rows for _,rows in sheets),key=len)
+        data = _largest_sheet_rows(path)
     except Exception:
         data=_read_strict_catalog(path)
     found={}; duplicates=[]
@@ -246,11 +250,11 @@ def _volume(text):
 def prepare_four_files(khu,bhyt,noi,dm):
     """Returns current ABC/VEN rows and review list; no silent name-based approval."""
     catalog,duplicates=_load_catalog(dm)
+    by_name = None
     warnings=[]; reviews=[]; raw=[]; stats={}
     if duplicates:warnings.append(f'{len(set(duplicates))} mã lặp có thông tin khác nhau trong danh mục; ưu tiên dòng đầu, cần kiểm tra.')
     for name,path in [('Ngoại trú khu C',khu),('Ngoại trú BHYT',bhyt),('Nội trú',noi)]:
-        sheets=read_sheets(path)
-        data=max((rows for _,rows in sheets),key=len)
+        data = _largest_sheet_rows(path)
         count=0; invalid=0
         for rowno,r in enumerate(data,1):
             g=lambda i: r[i] if i<len(r) else None
@@ -276,9 +280,17 @@ def prepare_four_files(khu,bhyt,noi,dm):
             if item is None:
                 reported=_reported_name(g(2))
                 n=norm(reported)
-                candidates=[x for x in catalog.values() if norm(x['ten'])==n]
+                if by_name is None:
+                    by_name = {}
+                    for drug in catalog.values():
+                        by_name.setdefault(norm(drug['ten']), []).append(drug)
+                candidates = by_name.get(n, [])
                 if not candidates:
-                    candidates=[x for x in catalog.values() if n.startswith(norm(x['ten'])+' ') and len(norm(x['ten']))>=8]
+                    # Giữ mọi tiền tố trùng nguyên từ để nhận biết tên mơ hồ.
+                    candidates = []
+                    for space in re.finditer(' ', n):
+                        if space.start() >= 8:
+                            candidates.extend(by_name.get(n[:space.start()], ()))
                 # Only accept one unique catalog drug name, and compatible volume if volume appears.
                 names={norm(x['ten']) for x in candidates}
                 vols=_volume(reported)
@@ -527,7 +539,7 @@ def _stat_key(label):
 def parse_stats(path, month):
     """Doc bang so sanh kinh phi: cot 'Thang N'. Tra ve {cur, prev, found}."""
     best = {}
-    for _, data in read_sheets(path):
+    for _, data in iter_sheets(path):
         hdr_i, months = None, {}
         for i, row in enumerate(data[:10]):
             m = {}

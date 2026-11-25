@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+import runpy
 from pathlib import Path
 import shutil
 import sys
@@ -31,7 +32,10 @@ class Regressions(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix='pharmadesk_regression_')
         cls.scratch = Path(cls.temp.name)
         cls.root = cls.scratch/'application'
-        shutil.copytree(ROOT, cls.root, ignore=shutil.ignore_patterns('__pycache__'))
+        ignore = shutil.ignore_patterns('.git', '.venv', '.pharmadesk-build-*',
+                                        '__pycache__', 'build', 'dist', 'Logs',
+                                        'Excel_xuat', 'RPT', 'Tong_hop_*.xlsx')
+        shutil.copytree(ROOT, cls.root, ignore=ignore)
         (cls.root/'Excel_xuat').mkdir(exist_ok=True)
         staged = cls.root/'Excel_xuat'/'prior_session.xlsx'
         staged.write_bytes(b'prior session fixture')
@@ -179,6 +183,66 @@ class Regressions(unittest.TestCase):
         rows,info=self.four_files('Hop',('V','V'),concentration=True)
         self.assertEqual(rows[0]['ven'],'V')
         self.assertEqual(rows[0]['hl'],'10mg/1ml')
+
+    def test_name_lookup_preserves_exact_matches_and_ambiguous_prefixes(self):
+        folder = self.scratch / 'catalog_matches'
+        folder.mkdir()
+        catalog = []
+        for code, name in [('DM01', 'Thuốc mẫu'), ('DM02', 'Thuốc mẫu Plus')]:
+            row = [None] * 27
+            row[1:3] = [code, name]
+            row[5], row[10], row[26] = '10mg', 'Hộp', 'V'
+            catalog.append(row)
+        workbook(folder / 'dm.xlsx', catalog)
+        workbook(folder / 'empty.xlsx', [])
+        workbook(folder / 'orders.xlsx', [
+            [None, 'ALT1', 'Thuoc mau Plus', 'Viên', 1, None, 20],
+            [None, 'ALT2', 'Thuoc mau Plus 10mg', 'Viên', 2, None, 20],
+            [None, 'ALT3', 'Thuoc mau 10mg', 'Viên', 3, None, 20],
+        ])
+        rows, info = self.abc.prepare_four_files(
+            folder / 'orders.xlsx', folder / 'empty.xlsx', folder / 'empty.xlsx', folder / 'dm.xlsx')
+        self.assertEqual([(r['ten'], r['ven']) for r in rows],
+                         [('Thuốc mẫu Plus', 'V'), ('Thuoc mau Plus 10mg', 'E'), ('Thuốc mẫu', 'V')])
+        self.assertIn('Chưa đối chiếu', info['reviews'][1]['status'])
+
+    def test_merge_retains_quantity_parts_and_catalog_group_for_new_code(self):
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from openpyxl.cell.text import InlineFont
+
+        folder = self.scratch / 'quantity_parts'
+        source = folder / 'Excel_xuat'
+        source.mkdir(parents=True)
+        template = Workbook()
+        catalog = template.active
+        catalog.title = 'Sheet2'
+        catalog.cell(2, 2, 'TEST01')
+        catalog.cell(2, 3, 'Phenytoin')
+        catalog.cell(2, 6, CellRichText([TextBlock(InlineFont(b=True), '100mg')]))
+        catalog.cell(2, 9, 'Viên')
+        catalog.cell(2, 15, 'Nhóm mẫu')
+        template.create_sheet('In')
+        template.create_sheet('Pivot')
+        template.save(folder / 'Mau tong.xlsx')
+        headers = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+        workbook(source / 'a.xlsx', [headers, [1, 'TEST01', 'Phenytoin', 'Viên', 1.5, 5]])
+        workbook(source / 'b.xlsx', [headers, [1, 'TEST01', 'Phenytoin', 'Viên', 2, 6],
+                                     [2, 'NEW01', 'Phenytoin 100mg', 'Viên', 4, 8]])
+        output = folder / 'result.xlsx'
+        job = {'root': folder, 'output': output, 'mode': 'boi'}
+        with contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(self.root / 'Gop_va_sort_AZ.py'), init_globals={'MERGE_JOB': job})
+        report = load_workbook(output, rich_text=True)
+        try:
+            items = {r[1].value: r for r in report['In'].iter_rows(min_row=4) if r[1].value}
+            known, new = items['TEST01'], items['NEW01']
+            self.assertEqual(str(known[2].value), 'Phenytoin 100mg (1,5 + 2)')
+            self.assertTrue(any(isinstance(part, TextBlock) and part.font.b and '100mg' in part.text
+                                for part in known[2].value))
+            self.assertEqual((known[3].value, known[5].value), (3.5, 11))
+            self.assertEqual((new[0].value, new[3].value), ('Nhóm mẫu', 4))
+        finally:
+            report.close()
 
     @staticmethod
     def drug(**kwargs):
