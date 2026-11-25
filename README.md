@@ -2,7 +2,7 @@
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
-Mốc Git `v3.0-goc-sach` lưu phiên bản đã làm trống các dòng dữ liệu trong mẫu Word tương tác thuốc của `PharmaDesk_3_0_ChiTietSoLuong.zip`. Nhánh `main` dùng để chỉnh sửa tiếp. Xem các thay đổi kể từ bản gốc bằng `git diff v3.0-goc-sach..main`.
+Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn có thể tải về hoặc chỉnh sửa trực tiếp từ nhánh này.
 
 ## Chạy trên Windows
 
