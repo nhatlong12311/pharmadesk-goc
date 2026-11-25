@@ -37,7 +37,7 @@ def out_of():
 for d in (RPT, XLS):
     d.mkdir(exist_ok=True)
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=str(ROOT / 'ui' / 'assets'), static_url_path='/ui/assets')
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()

@@ -27,7 +27,7 @@ py -3.12 -m venv .venv
 
 | Phần cần sửa | Tệp |
 | --- | --- |
-| Giao diện | `ui/index.html` |
+| Giao diện, bố cục và chuyển động | `ui/index.html`, `ui/assets/workspace.css` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
 | So sánh hai phiếu trước và sau | `rpt_test.py` |

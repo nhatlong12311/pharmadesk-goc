@@ -8,23 +8,23 @@
 [hidden]{display:none!important}
 :root {
   color-scheme: light dark;
-  --bg: #f4f6fa;
+  --bg: #f4f7f6;
   --card: #ffffff;
-  --surface-container-low: #f8f9fc;
-  --surface-container: #edf0f6;
-  --surface-container-high: #e5eaf2;
-  --ink: #182236;
-  --mute: #4a566c;
-  --line: #dbe1eb;
-  --outline: #737f95;
-  --pri: #3158a4;
+  --surface-container-low: #f7faf8;
+  --surface-container: #edf4f0;
+  --surface-container-high: #e4eee9;
+  --ink: #172e29;
+  --mute: #516761;
+  --line: #d9e4de;
+  --outline: #798f87;
+  --pri: #096852;
   --pri2: var(--pri);
   --on-primary: #fff;
-  --primary-container: #dce7ff;
-  --on-primary-container: #102858;
-  --chip: #e8eefb;
-  --on-chip: #203d76;
-  --hover: #3158a410;
+  --primary-container: #dcf4e9;
+  --on-primary-container: #064c3b;
+  --chip: #edf5f1;
+  --on-chip: #205b49;
+  --hover: #09685210;
   --ok: #146c42;
   --success-container: #d2f3dd;
   --err: #a32b25;
@@ -37,22 +37,22 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101522;
-    --card: #182031;
-    --surface-container-low: #151d2c;
-    --surface-container: #202a3c;
-    --surface-container-high: #29354a;
-    --ink: #e5ebfb;
-    --mute: #bac6df;
-    --line: #354157;
-    --outline: #8b9ab5;
-    --pri: #adc6ff;
-    --on-primary: #102958;
-    --primary-container: #263f71;
-    --on-primary-container: #dce7ff;
-    --chip: #2b3a57;
-    --on-chip: #d2e1ff;
-    --hover: #adc6ff16;
+    --bg: #111e1b;
+    --card: #192925;
+    --surface-container-low: #172521;
+    --surface-container: #22352e;
+    --surface-container-high: #2c4038;
+    --ink: #e5f2eb;
+    --mute: #afc5bb;
+    --line: #344b41;
+    --outline: #859f92;
+    --pri: #83dbba;
+    --on-primary: #063b2d;
+    --primary-container: #184836;
+    --on-primary-container: #dcf4e9;
+    --chip: #233f34;
+    --on-chip: #c5ebda;
+    --hover: #83dbba16;
     --ok: #9addad;
     --success-container: #143a25;
     --err: #ffb4ab;
@@ -459,178 +459,46 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   .card { border: 0; }
 }
 
-/* Adaptive navigation and workspace */
-.screen-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px 24px;
-  flex-wrap: wrap;
-}
-.screen-heading h1 { font-weight: 650; font-size: clamp(25px, 3.2vw, 38px); }
-.app-exit { background-color: transparent; color: var(--mute); }
-.screen-heading .app-actions { margin-inline-start: auto; }
-.feedback-note { padding-bottom: 18px; color: var(--mute); font-size: 12px; text-align: right; }
-
-.nav-icon { flex: none; }
-.tab { display: flex; align-items: center; justify-content: center; gap: 9px; }
-#guidedPanel { background: var(--card); }
-#guideSteps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-  gap: 8px;
-  margin: 22px 0 16px;
-  padding: 6px;
-  border-radius: 16px;
-  background: var(--surface-container-low);
-}
-.guide-step {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 54px;
-  border-color: transparent;
-  background: transparent;
-  padding: 8px;
-  font-size: 13px;
-}
-.guide-step:disabled { opacity: 1; color: var(--mute); }
-.guide-step.active { border-color: transparent; background: var(--primary-container); }
-.step-number {
-  flex: 0 0 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--surface-container-high);
-  color: var(--mute);
-  font-variant-numeric: tabular-nums;
-}
-.guide-step.active .step-number { background: var(--pri); color: var(--on-primary); }
-.guide-step.done .step-number { color: var(--pri); background: var(--card); }
-#guideInstruction { background: transparent; padding: 0; color: var(--mute); }
-#guideChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-#guideChoices .mode { min-height: 94px; border-color: var(--line); }
-#guideChoices .mode.on { border-color: var(--pri); }
-.choice-icon {
-  width: 42px;
-  height: 42px;
-  padding: 10px;
-  flex: none;
-  color: var(--pri);
-  background: var(--surface-container-high);
-  border-radius: 12px;
-}
-.mode.on .choice-icon { background: var(--primary-container); }
-.sidebar-toggle { display: none; }
-@media screen and (min-width: 960px) {
-  body {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    align-items: start;
-    grid-template-rows: auto 1fr auto;
-    min-height: 100vh;
-  }
-  body:has(.sidebar-toggle[aria-pressed="true"]) {
-    grid-template-columns: 224px minmax(0, 1fr);
-  }
-  header {
-    width: 224px;
-    z-index: 10;
-    grid-column: 1;
-    grid-row: 1 / 4;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow: auto;
-    background: var(--card);
-    border: 0;
-    border-right: 1px solid var(--line);
-    padding: 20px 12px;
-  }
-  .app-bar, .tabs { padding-inline: 0; }
-  .app-bar { flex-wrap: nowrap; padding-inline: 6px; min-height: 58px; margin-bottom: 19px; }
-  .app-brand { flex-wrap: wrap; gap: 4px 8px; }
-  .brand { font-size: 19px; }
-  .app-version { margin-left: 47px; }
-  .tabs { flex-direction: column; gap: 5px; overflow: visible; }
-  .tab { justify-content: flex-start; min-height: 48px; border-radius: 28px; padding: 8px 13px; font-size: 14px; }
-  .tab.on { background: var(--primary-container); color: var(--on-primary-container); }
-  .tab.on::after { display: none; }
-  .sidebar-toggle {
-    display: grid;
-    place-items: center;
-    flex: 0 0 44px;
-    min-height: 44px;
-    padding: 0;
-    color: var(--pri);
-    background: var(--surface-container-high);
-  }
-  .sidebar-toggle[aria-pressed="true"] { background: var(--primary-container); }
-  header .app-bar { gap: 10px; padding-inline: 2px; margin-bottom: 12px; }
-  header .app-brand .logo { display: none; }
-  header .app-brand { display: grid; gap: 1px; }
-  header .app-version { margin: 0; }
-  header:not(:has(.sidebar-toggle[aria-pressed="true"], :focus-visible)) {
-    width: 72px;
-  }
-  header:not(:has(.sidebar-toggle[aria-pressed="true"], :focus-visible)) .app-brand,
-  header:not(:has(.sidebar-toggle[aria-pressed="true"], :focus-visible)) .tab:not(.on),
-  header:not(:has(.sidebar-toggle[aria-pressed="true"], :focus-visible)) .tab > span {
-    display: none;
-  }
-  @media (hover: hover) {
-    header:hover { width: 224px !important; }
-    header:hover .app-brand { display: grid !important; }
-    header:hover .tab { display: flex !important; }
-    header:hover .tab > span { display: inline !important; }
-  }
-  .screen-heading, main { grid-column: 2; }
-  .screen-heading { grid-row: 1; padding-top: 34px; }
-  main { grid-row: 2; }
-  .feedback-note { grid-column: 2; grid-row: 3; }
-}
-@media (max-width: 580px) {
-  #guideChoices { grid-template-columns: minmax(0, 1fr); }
-  .tab { justify-content: flex-start; gap: 6px; font-size: 13px; }
-  .nav-icon { width: 16px; height: 16px; }
-}
-
-@media screen and (max-width: 959px) {
-  body { display: flex; flex-direction: column; min-height: 100vh; }
-  .feedback-note { margin-top: auto; }
-}
-@media print { .screen-heading, .feedback-note { display: none; } }
 </style>
+<link rel="stylesheet" href="/ui/assets/workspace.css">
 </head>
 <body>
-<header>
-  <div class="app-bar">
-    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-controls="sidebarNav" aria-pressed="false" aria-label="Ghim thanh điều hướng" title="Ghim thanh điều hướng">
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
-    <div class="app-brand">
-      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></div>
-      <span class="brand">PharmaDesk</span><span id="ver" class="app-version"></span>
-    </div>
+<header class="sidebar">
+  <div class="app-brand">
+    <span class="logo" aria-hidden="true"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none"/></svg></span>
+    <span class="brand">Pharma<span>Desk</span></span>
+    <button type="button" class="mobile-nav" id="mobileNav" aria-controls="sidebarNav" aria-expanded="false">Phân hệ <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
   </div>
   <nav id="sidebarNav" class="tabs" aria-label="Phân hệ PharmaDesk">
-    <button type="button" class="tab on" id="tabGop" aria-controls="gopMain" aria-current="page" onclick="showTab('gop')" aria-label="Tổng hợp phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tổng hợp phiếu</span></button>
-    <button type="button" class="tab" id="tabTru" aria-controls="truMain" onclick="showTab('tru')" aria-label="Trừ tổng"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M5 5h5v3H5zM14 16h5v3h-5z"/></svg><span>Trừ tổng</span></button>
-    <button type="button" class="tab" id="tabAbc" aria-controls="abcMain" onclick="showTab('abc')" aria-label="Báo cáo ABC/VEN"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4M13 16V8M18 16V5"/></svg><span>Báo cáo ABC/VEN</span></button>
-    <button type="button" class="tab" id="tabTtt" aria-controls="tttMain" onclick="showTab('ttt')" aria-label="Tương tác thuốc"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg><span>Tương tác thuốc</span></button>
-    <button type="button" class="tab" id="tabTdm" aria-controls="tdmMain" onclick="showTab('tdm')" aria-label="TDM"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>TDM</span></button>
-    <button type="button" class="tab" id="tabAdr" aria-controls="adrMain" onclick="showTab('adr')" aria-label="Báo cáo ADR"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg><span>Báo cáo ADR</span></button>
+    <div class="nav-group">Nghiệp vụ dược</div>
+    <button type="button" class="tab on" id="tabGop" aria-controls="gopMain" aria-current="page" onclick="showTab('gop')" aria-label="Tổng hợp phiếu" title="Tổng hợp phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tổng hợp phiếu</span></button>
+    <button type="button" class="tab" id="tabTru" aria-controls="truMain" onclick="showTab('tru')" aria-label="Trừ tổng" title="Trừ tổng"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M5 5h5v3H5zM14 16h5v3h-5z"/></svg><span>Trừ tổng</span></button>
+    <button type="button" class="tab" id="tabAbc" aria-controls="abcMain" onclick="showTab('abc')" aria-label="Báo cáo ABC/VEN" title="Báo cáo ABC/VEN"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4M13 16V8M18 16V5"/></svg><span>Báo cáo ABC/VEN</span></button>
+    <div class="nav-group">Dược lâm sàng</div>
+    <button type="button" class="tab" id="tabTtt" aria-controls="tttMain" onclick="showTab('ttt')" aria-label="Tương tác thuốc" title="Tương tác thuốc"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg><span>Tương tác thuốc</span></button>
+    <button type="button" class="tab" id="tabTdm" aria-controls="tdmMain" onclick="showTab('tdm')" aria-label="TDM" title="TDM"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>TDM</span></button>
+    <button type="button" class="tab" id="tabAdr" aria-controls="adrMain" onclick="showTab('adr')" aria-label="Báo cáo ADR" title="Báo cáo ADR"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg><span>Báo cáo ADR</span></button>
   </nav>
+  <div class="sidebar-foot">
+    <span class="version-label"><span>Phiên bản</span> <b id="ver"></b></span>
+    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-controls="sidebarNav" aria-expanded="true" aria-label="Thu gọn thanh điều hướng" title="Thu gọn thanh điều hướng"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+  </div>
 </header>
 
 <div class="screen-heading">
-  <h1 id="screenTitle">Tổng hợp phiếu thuốc</h1>
+  <div class="workspace-bar">
+    <div class="breadcrumb"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></svg><span>Không gian làm việc</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg><b id="moduleGroup">Nghiệp vụ dược</b></div>
     <div class="app-actions">
       <span class="status" id="status" role="status">SẴN SÀNG</span>
-      <button class="ghost" id="headerRestartBtn" onclick="guideRestart()">Bắt đầu lại</button>
-      <button class="ghost app-exit" onclick="quitApp()">Thoát</button>
+      <button class="app-exit" type="button" onclick="quitApp()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4"/></svg>Thoát</button>
     </div>
+  </div>
+  <div class="module-banner" id="moduleBanner" data-module="gop">
+    <div class="banner-text">
+      <h1 id="screenTitle">Tổng hợp phiếu thuốc</h1>
+      <p id="screenDescription">Gộp phiếu lĩnh theo khoa hoặc bồi hoàn tủ trực, kiểm tra số lượng và xuất Excel.</p>
+    </div>
+  </div>
 </div>
 
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
@@ -651,22 +519,26 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 
 <section class="card wide" id="guidedPanel">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-    <div><h2 style="margin:0 0 5px">Quy trình tổng hợp</h2>
-    <div id="guideSummary" style="color:var(--mute);font-size:13px">Chọn tác vụ để bắt đầu.</div></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button class="ghost" type="button" id="manualToggle" onclick="toggleManualArea()">Hiện khu vực làm thủ công</button>
-      <button class="ghost" type="button" onclick="toggleGuide()">Ẩn / hiện hướng dẫn</button>
+  <div class="workflow-head">
+    <div class="workflow-title"><h2>Quy trình tổng hợp</h2><span id="guideSummary">Bước 1/4</span></div>
+    <div class="workflow-tools">
+      <button class="ghost" type="button" id="manualToggle" aria-pressed="false" onclick="toggleManualArea()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h10m4 0h4M3 12h3m4 0h11M3 18h8m4 0h6"/><circle cx="15" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>Thủ công</button>
+      <button class="ghost" type="button" id="guideToggle" aria-expanded="true" aria-controls="guideBody" onclick="toggleGuide()"><span>Thu gọn</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
     </div>
   </div>
-  <div id="guideBody" style="margin-top:14px">
-    <div id="guideSteps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:12px 0"></div>
-    <div id="guideInstruction"></div>
+  <div id="guideBody">
+    <div id="guideSteps" role="group" aria-label="Các bước tổng hợp">
+      <button type="button" class="guide-step" onclick="guideGo(0)"><span class="step-number" aria-hidden="true">1</span><span>Chọn tác vụ</span></button>
+      <button type="button" class="guide-step" onclick="guideGo(1)" disabled><span class="step-number" aria-hidden="true">2</span><span>Chọn thư mục</span></button>
+      <button type="button" class="guide-step" onclick="guideGo(2)" disabled><span class="step-number" aria-hidden="true">3</span><span>Tổng hợp dữ liệu</span></button>
+      <button type="button" class="guide-step" onclick="guideGo(3)" disabled><span class="step-number" aria-hidden="true">4</span><span>Kiểm tra kết quả</span></button>
+    </div>
+    <div id="guideInstruction" tabindex="-1"></div>
     <div class="guide-workarea">
       <div class="guide-controls-column">
     <div id="guideChoices">
-      <button class="mode on" id="guideKhoa" aria-pressed="true" onclick="chooseGuideMode('khoa')"><svg class="choice-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5zM14 3v5h5m-10 4h6m-6 4h6"/></svg><span><b>Gộp phiếu ngày thường</b><small>Tổng hợp theo khoa nhận</small></span></button>
-      <button class="mode" id="guideBoi" aria-pressed="false" onclick="chooseGuideMode('boi')"><svg class="choice-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4zM9 7V4h6v3m-3 3v7m-3-3.5h6"/></svg><span><b>Bồi hoàn tủ trực</b><small>Gộp chung các phiếu tủ trực</small></span></button>
+      <button class="mode" id="guideKhoa" aria-pressed="false" onclick="chooseGuideMode('khoa')"><svg class="choice-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5zM14 3v5h5m-10 4h6m-6 4h6"/></svg><span><b>Gộp phiếu ngày thường</b><small>Tổng hợp theo khoa nhận</small></span><svg aria-hidden="true" class="choice-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button class="mode" id="guideBoi" aria-pressed="false" onclick="chooseGuideMode('boi')"><svg class="choice-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4zM9 7V4h6v3m-3 3v7m-3-3.5h6"/></svg><span><b>Bồi hoàn tủ trực</b><small>Gộp chung các phiếu tủ trực</small></span><svg aria-hidden="true" class="choice-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
     </div>
     <div id="guideFolderActions" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
       <button class="go" style="width:auto" onclick="chooseFolder()">Chọn thư mục</button>
@@ -674,14 +546,12 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <span id="guideFolderName" style="align-self:center;color:var(--mute);font-size:13px"></span>
     </div>
     <div id="guideRunActions" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
-      <button class="go" style="width:auto" onclick="run()">Bắt đầu tổng hợp</button>
+      <button class="go" id="guideRunBtn" style="width:auto" onclick="run()">Bắt đầu tổng hợp</button>
     </div>
     <div id="guideReviewActions" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">
       <button class="go" style="width:auto;min-width:170px" onclick="openXl()">Mở bằng Excel</button>
     </div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">
-      <button class="ghost" id="guideBackBtn" onclick="guideBack()">Quay lại</button>
-    </div>
+    <button class="ghost" id="guideBackBtn" hidden onclick="guideBack()">Quay lại</button>
       </div>
       <aside id="guideErrorPanel" class="guide-error-panel" aria-live="assertive" style="display:none"></aside>
     </div>
@@ -691,6 +561,16 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </details>
     
   </div>
+</section>
+
+<section class="session-overview wide" aria-labelledby="sessionTitle">
+  <div class="session-head"><h2 id="sessionTitle">Dữ liệu phiên làm việc</h2>
+    <button class="quiet-action" type="button" id="headerRestartBtn" onclick="guideRestart()"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Bắt đầu lại</button></div>
+  <dl class="session-metrics">
+    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l3 3v13H8zM16 3v4h3M4 7v14h11m-4-11h5m-5 4h5"/></svg></span><dt>Phiếu RPT</dt><dd id="sessionRpt">—</dd></div>
+    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 14h18M10 9v12"/></svg></span><dt>Tệp Excel</dt><dd id="sessionExcel">—</dd></div>
+    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 8 3-3a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7l3-3zm0 0 7 7"/></svg></span><dt>Mã thuốc đã gộp</dt><dd id="sessionDrugs">—</dd></div>
+  </dl>
 </section>
 
 <div class="cap legacy-controls">CHỌN TÁC VỤ</div>
@@ -890,9 +770,26 @@ window.fetch=(input,options={})=>{
  return nativeFetch(input,options);
 };
 const $=id=>document.getElementById(id),f=n=>(+n||0).toLocaleString('vi-VN');
-$('sidebarToggle').addEventListener('click',event=>{
- const button=event.currentTarget;
- button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+const sidebarToggle=$('sidebarToggle'), mobileNav=$('mobileNav');
+function setSidebar(expanded){
+ sidebarToggle.setAttribute('aria-expanded',String(expanded));
+ sidebarToggle.title=expanded?'Thu gọn thanh điều hướng':'Mở rộng thanh điều hướng';
+ sidebarToggle.setAttribute('aria-label',sidebarToggle.title);
+}
+try{setSidebar(localStorage.getItem('pharmadesk-sidebar')!=='compact')}catch{}
+sidebarToggle.addEventListener('click',()=>{
+ const expanded=sidebarToggle.getAttribute('aria-expanded')!=='true';
+ setSidebar(expanded);
+ try{localStorage.setItem('pharmadesk-sidebar',expanded?'expanded':'compact')}catch{}
+});
+mobileNav.addEventListener('click',()=>{
+ mobileNav.setAttribute('aria-expanded',String(mobileNav.getAttribute('aria-expanded')!=='true'));
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
+   mobileNav.setAttribute('aria-expanded','false');
+   mobileNav.focus();
+ }
 });
 
 let items=[],PV=[],mode='khoa';
@@ -911,7 +808,8 @@ function chips(el,list,kind){
  }
  if(!list.length){const empty=document.createElement('span');empty.textContent='Chưa có file';el.append(empty);}
 }
-async function refresh(includePreview=true){const [s]=await Promise.all([api('/api/state'),includePreview?loadPreview():Promise.resolve(null)]);chips($('lr'),s.rpt,'rpt');chips($('lx'),s.xls,'xls');$('nr').textContent=s.rpt.length;$('nx').textContent=s.xls.length;if(s.folder&&!$('folderPath').textContent.includes('Thư mục nguồn:'))$('folderPath').textContent='Thư mục nguồn: '+s.folder;
+async function refresh(includePreview=true){const [s]=await Promise.all([api('/api/state'),includePreview?loadPreview():Promise.resolve(null)]);chips($('lr'),s.rpt,'rpt');chips($('lx'),s.xls,'xls');$('nr').textContent=s.rpt.length;$('nx').textContent=s.xls.length;
+  $('sessionRpt').textContent=f(s.rpt.length);$('sessionExcel').textContent=f(s.xls.length);if(s.folder&&!$('folderPath').textContent.includes('Thư mục nguồn:'))$('folderPath').textContent='Thư mục nguồn: '+s.folder;
   if(!s.windows){$('only').checked=true;$('only').disabled=true}
   if(!s.template)$('note').innerHTML='<div class="msg er">Thiếu file Mau tong.xlsx trong thư mục gốc.</div>'}
 const del=(kind,name)=>post('/api/remove',{kind,name}).then(refresh);
@@ -1087,11 +985,12 @@ function renderRunError(logText){
   }
 }
 async function run(){
+  if($('run').disabled)return;
   if(mode==='khoa'&&khos().length>1&&!confirm('Có '+khos().length+' khoa nhận khác nhau: '+khos().join(', ')+'.\nVẫn tiếp tục gộp thành một phiếu lĩnh?'))return;
   const b=$('run');
   setS('ĐANG XỬ LÝ','busy');
-  b.disabled=true;
-  b.textContent='Đang xử lý...';
+  b.disabled=$('guideRunBtn').disabled=true;
+  b.textContent=$('guideRunBtn').textContent='Đang xử lý…';
   setLog('Đang chạy, vui lòng chờ...');
   clearGuideError();
   let errorToShow='';
@@ -1101,7 +1000,7 @@ async function run(){
     setLog(logText);
     const containsError=/RESULT_FILE_OPEN\||EXCEL_TEMP_OPEN\||OPEN ERROR:|EXCEL EXPORT ERROR:|RPT_OPEN_ERROR\||RPT_EXPORT_ERROR\||CRYSTAL_RUNTIME_ERROR\||PermissionError|Permission denied|ERROR:/i.test(logText);
     const failed=!r.ok||containsError;
-    setS(failed?'CÓ LỖI':'HOÀN TẤT',failed?'':'');
+    setS(failed?'CÓ LỖI':'HOÀN TẤT',failed?'err':'');
     if(failed)errorToShow=logText;
     else{
       $('note').innerHTML='<div class="msg ok">Hoàn tất! Kiểm tra kết quả bên dưới.</div>';
@@ -1111,8 +1010,8 @@ async function run(){
     setS('CÓ LỖI','err');
     errorToShow='CONNECTION_ERROR '+(e&&e.message?e.message:'');
   }finally{
-    b.disabled=false;
-    b.textContent='Bắt đầu tổng hợp';
+    b.disabled=$('guideRunBtn').disabled=false;
+    b.textContent=$('guideRunBtn').textContent='Bắt đầu tổng hợp';
     refresh(false);
   }
   if(errorToShow)renderRunError(errorToShow);
@@ -1126,6 +1025,7 @@ function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.c
   const mergedSlips=new Set((PV||[]).map(x=>(x.px||'').trim()).filter(Boolean));
   $('s1').textContent=mergedSlips.size||((PV||[]).length)||0;
   $('s2').textContent=items.length;
+  $('sessionDrugs').textContent=f(items.length);
   $('s3').textContent=f(items.reduce((a,i)=>a+(+i.qty||0),0));$('s4').textContent=f(items.reduce((a,i)=>a+(+i.amount||0),0));
   const body=$('tb');body.replaceChildren();let g=Symbol();
   for(const i of L){if(i.group!==g){g=i.group;const row=document.createElement('tr'),cell=document.createElement('td');row.className='g';cell.colSpan=5;cell.textContent='Nhóm '+String(g??'');row.append(cell);body.append(row);}
@@ -1145,31 +1045,35 @@ const setS=(t,c)=>{$('status').textContent=t;$('status').className='status '+(c|
 
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let guideIndex=0,guideMaxStep=0,guideHidden=false,guideModeChosen=false;
-const guideTitles=['Chọn tác vụ','Chọn thư mục','Tổng hợp dữ liệu','Kiểm tra các phiếu gộp'];
+const guideSteps=Array.from($('guideSteps').children);
 function guideRender(){
  const folder=$('folderPath').textContent.includes('Thư mục nguồn:');
- $('guideSteps').innerHTML=guideTitles.map((t,i)=>{
-   const active=i===guideIndex, completed=i<guideMaxStep, unlocked=i<=guideMaxStep;
-   return `<button type="button" class="guide-step ${completed?'done':''} ${active?'active':''}" ${unlocked?'':'disabled'} onclick="guideGo(${i})" aria-current="${active?'step':'false'}"><span class="step-number" aria-hidden="true">${completed?'✓':i+1}</span><span>${t}</span></button>`;
- }).join('');
+ guideSteps.forEach((step,i)=>{
+   const active=i===guideIndex, completed=i<guideMaxStep;
+   step.classList.toggle('active',active);
+   step.classList.toggle('done',completed);
+   step.disabled=i>guideMaxStep;
+   step.setAttribute('aria-current',active?'step':'false');
+   step.firstElementChild.textContent=completed?'✓':String(i+1);
+ });
  const texts=[
- 'Chọn một trong hai tác vụ bên dưới để bắt đầu.',
+ 'Bạn muốn tổng hợp loại phiếu nào?',
  'Chọn thư mục đang chứa các phiếu RPT hoặc Excel cần tổng hợp.',
  'Nhấn “Bắt đầu tổng hợp”. Phần mềm sẽ xử lý theo tác vụ đã chọn.',
  'Phần mềm đã tự mở xem trước Excel đã xuất và bảng kết quả tổng hợp. Bạn kiểm tra lại dữ liệu trước khi in hoặc mở bằng Excel.'
  ];
  $('guideInstruction').textContent=texts[guideIndex];
- $('guideSummary').textContent='Bước '+(guideIndex+1)+'/4 · '+guideTitles[guideIndex];
+ $('guideSummary').textContent='Bước '+(guideIndex+1)+'/4';
  $('guideChoices').style.display=guideIndex===0?'':'none';
  $('guideFolderActions').style.display=guideIndex===1?'flex':'none';
  $('guideRunActions').style.display=guideIndex===2?'flex':'none';
  $('guideReviewActions').style.display=guideIndex===3?'flex':'none';
  if(guideIndex===3){$('guideReviewActions').style.justifyContent='flex-start';if(!$('mergedReview').open && !reviewLoading) showMergedReview();}
- $('guideBackBtn').style.display=guideIndex===0?'none':'inline-flex';
- $('guideKhoa').classList.toggle('on',mode==='khoa');
- $('guideBoi').classList.toggle('on',mode==='boi');
- $('guideKhoa').setAttribute('aria-pressed',mode==='khoa');
- $('guideBoi').setAttribute('aria-pressed',mode==='boi');
+ $('guideBackBtn').hidden=guideIndex===0;
+ $('guideKhoa').classList.toggle('on',guideModeChosen&&mode==='khoa');
+ $('guideBoi').classList.toggle('on',guideModeChosen&&mode==='boi');
+ $('guideKhoa').setAttribute('aria-pressed',guideModeChosen&&mode==='khoa');
+ $('guideBoi').setAttribute('aria-pressed',guideModeChosen&&mode==='boi');
  $('guideFolderName').textContent=folder?$('folderPath').textContent.replace('Thư mục nguồn: ',''):'';
  const manual=!!manualAreaVisible;
  const reviewPanel=$('mergedReview');
@@ -1193,7 +1097,7 @@ function toggleManualArea(){
    const el=$(id); if(el) el.classList.toggle('manual-visible',manualAreaVisible);
  });
  const fp=$('fileListPanel'); if(fp) fp.classList.toggle('step-visible',manualAreaVisible || guideIndex===1 || guideIndex===2);
- $('manualToggle').textContent=manualAreaVisible?'Ẩn khu vực làm thủ công':'Hiện khu vực làm thủ công';
+ $('manualToggle').setAttribute('aria-pressed',String(manualAreaVisible));
  guideRender();
  if(manualAreaVisible){
    ['legacyFolder','legacyProcess','legacyPreview','legacyResult'].forEach(id=>{
@@ -1207,13 +1111,22 @@ function toggleManualArea(){
    });
  }
 }
-function toggleGuide(){guideHidden=!guideHidden;$('guideBody').style.display=guideHidden?'none':'block'}
+function toggleGuide(){
+ guideHidden=!guideHidden;
+ $('guideBody').hidden=guideHidden;
+ $('guideToggle').setAttribute('aria-expanded',String(!guideHidden));
+ $('guideToggle').querySelector('span').textContent=guideHidden?'Mở rộng':'Thu gọn';
+}
 function guideGo(i){
- if(!Number.isInteger(i) || i<0 || i>=guideTitles.length || i>guideMaxStep)return;
+ if(!Number.isInteger(i) || i<0 || i>=guideSteps.length || i>guideMaxStep)return;
  guideIndex=i;
  guideRender();
 }
-function guideBack(){guideIndex=Math.max(0,guideIndex-1);guideRender()}
+function guideBack(){
+ guideIndex=Math.max(0,guideIndex-1);
+ guideRender();
+ $('guideInstruction').focus({preventScroll:true});
+}
 async function guideRestart(){
  clearGuideError();
  guideIndex=0;guideMaxStep=0;guideModeChosen=false;
@@ -1232,6 +1145,7 @@ function chooseGuideMode(m){
  setMode(m);guideModeChosen=true;guideIndex=1;
  guideMaxStep=Math.max(guideMaxStep,1);
  guideRender();
+ $('guideInstruction').focus({preventScroll:true});
 }
 let reviewLoading=false;
 async function showMergedReview(){
@@ -1286,6 +1200,14 @@ async function abcInspectFour(){
 }
 // ================= Bao cao ABC/VEN (V2.6) =================
 const ABC={fields:[],watch:[],loaded:false};
+const moduleDescriptions={
+ gop:'Gộp phiếu lĩnh theo khoa hoặc bồi hoàn tủ trực, kiểm tra số lượng và xuất Excel.',
+ tru:'Đối chiếu hai phiếu RPT để tìm thuốc tăng, giảm giữa hai lần xuất.',
+ abc:'Phân tích giá trị sử dụng thuốc, phân hạng ABC/VEN và so sánh kinh phí theo tháng.',
+ ttt:'Rà soát các cặp thuốc chống chỉ định từ dữ liệu kê đơn và xuất báo cáo Word.',
+ tdm:'Nhập số liệu bệnh nhân và thời điểm lấy mẫu để theo dõi nồng độ thuốc.',
+ adr:'Ghi nhận phản ứng có hại của thuốc, lưu bản nháp và xuất báo cáo theo mẫu.'
+};
 function showTab(t){
  const panels={gop:'gopMain',tru:'truMain',abc:'abcMain',ttt:'tttMain',tdm:'tdmMain',adr:'adrMain'};
  const tabs={gop:'tabGop',tru:'tabTru',abc:'tabAbc',ttt:'tabTtt',tdm:'tabTdm',adr:'tabAdr'};
@@ -1298,7 +1220,14 @@ function showTab(t){
   else button.removeAttribute('aria-current');
  }
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
- $('headerRestartBtn').style.display=t==='gop'?'':'none';
+ $('moduleBanner').dataset.module=t;
+ $('screenDescription').textContent=moduleDescriptions[t];
+ $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
+ if(mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
+   mobileNav.setAttribute('aria-expanded','false');
+   mobileNav.focus({preventScroll:true});
+ }
+ window.scrollTo({top:0,behavior:'instant'});
  if(t==='abc'&&!ABC.loaded)abcInit();
  if(t==='ttt'&&!TTT.loaded)tttInit();
  if(t==='tdm'&&!TDM.loaded)tdmInit();
@@ -1704,7 +1633,7 @@ async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang t
  let h=`<div class="msg ok">Đã tạo báo cáo: <b>${ei(r.pdf)}</b> và bản Word. Lần sau thông tin đơn vị/người báo cáo được điền sẵn.</div>`+(r.warnings||[]).map(w=>`<div class="tdm-warn">${ei(w)}</div>`).join('');
  h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
  $('adrOut').innerHTML=h;$('adrOut').scrollIntoView({behavior:'smooth'})}
-api('/api/version').then(r=>$('ver').textContent='· '+r.v);
+api('/api/version').then(r=>$('ver').textContent=r.v);
 refresh();load();guideRender();
 // Không tự nạp lại thư mục nguồn khi mở app; người dùng chủ động bấm Chọn thư mục/Làm mới.
 </script>
