@@ -28,5 +28,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo DONE. Open Tong_hop_boi_hoan_tu_truc.xlsx and check the In sheet.
+echo DONE. Open the result file shown above and check the In sheet.
 pause

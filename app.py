@@ -26,14 +26,20 @@ _AGE0 = _proc_age()
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 from common import atomic_write_json
+from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
 RPT, XLS = ROOT / "RPT", ROOT / "Excel_xuat"
-OUTS = {"boi": ROOT / "Tong_hop_boi_hoan_tu_truc.xlsx", "khoa": ROOT / "Tong_hop_phieu_linh_khoa.xlsx"}
+OUTS = {mode: ROOT / name for mode, name in OUTPUT_NAMES.items()}
 
 
-def out_of():
-    return OUTS["khoa" if request.args.get("mode") == "khoa" else "boi"]
+def result_mode():
+    requested = request.args.get("mode")
+    if requested in OUTS:
+        return requested
+    # A new window can reopen the latest successful report, including pre-upgrade files.
+    available = [mode for mode, path in OUTS.items() if path.is_file()]
+    return max(available, key=lambda mode: OUTS[mode].stat().st_mtime_ns, default="khoa")
 for d in (RPT, XLS):
     d.mkdir(exist_ok=True)
 
@@ -112,37 +118,16 @@ def sh(cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
 
-def _windows_lock_error(path):
-    """Return a Windows sharing/access error if an existing workbook is not exclusively writable."""
-    if not IS_WIN or not Path(path).exists():
-        return None
-    try:
-        import ctypes
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.CreateFileW.restype = ctypes.c_void_p
-        kernel32.CreateFileW.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
-            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p
-        ]
-        handle = kernel32.CreateFileW(
-            str(Path(path)), 0x80000000 | 0x40000000, 0, None, 3, 0x80, None
-        )
-        if handle == ctypes.c_void_p(-1).value:
-            return ctypes.get_last_error()
-        kernel32.CloseHandle(ctypes.c_void_p(handle))
-        return None
-    except Exception:
-        return None
-
-def merge(mode):
-    from Gop_va_sort_AZ import merge_reports
+def merge():
+    from Gop_va_sort_AZ import write_merge_report
     buf = io.StringIO()
     try:
-        merge_reports({"root": ROOT, "mode": mode, "output": OUTS[mode]},
-                      log=lambda message: print(message, file=buf))
-        return 0, buf.getvalue()
+        mode, _ = write_merge_report({"root": ROOT}, log=lambda message: print(message, file=buf))
+        return mode, buf.getvalue()
+    except (ValueError, PermissionError) as exc:
+        return None, buf.getvalue() + str(exc)
     except Exception:
-        return 1, buf.getvalue() + traceback.format_exc()
+        return None, buf.getvalue() + traceback.format_exc()
 
 
 def _isnum(v):
@@ -287,7 +272,7 @@ def meta(path):
             "px": px,
             "px3": re.sub(r"\D", "", px)[-3:].zfill(3) if px else "",
             "pl": pl,
-            "kho": g(r"Kho\s*nhận\s*:?\s*(.*?)(?=\s+Kho\s*xuất\s*:|\s+Ghi\s*chú\s*:|\s+Số\s*PX\s*:|\s+Số\s*PL\s*:|$)"),
+            "kho": receiving_ward(row[:20] for row in sample),
             "ngay": f"{int(date_match[1]):02d}/{int(date_match[2]):02d}/{date_match[3]}" if date_match else "",
             "lines": line_count,
         }
@@ -335,7 +320,7 @@ def preview():
         except Exception as e:
             m = {"error": str(e)[:120]}
         out.append({"file": i["name"], **m})
-    return jsonify(files=out)
+    return jsonify(files=out, wards=ward_names(row.get("kho") for row in out))
 
 
 @app.get("/")
@@ -633,19 +618,7 @@ def run():
         return jsonify(ok=False, log="Đang xử lý, vui lòng chờ...")
     try:
         d = request.get_json()
-        mode = "khoa" if d.get("mode") == "khoa" else "boi"
         log = ""
-        lock_error = _windows_lock_error(OUTS[mode])
-        if lock_error in (32, 33):
-            return jsonify(ok=False, log=(
-                "RESULT_FILE_OPEN|" + str(OUTS[mode]) +
-                "\\nFile Excel kết quả đang được mở hoặc bị chương trình khác khóa."
-            ))
-        if lock_error == 5:
-            return jsonify(ok=False, log=(
-                "RESULT_FILE_ACCESS_DENIED|" + str(OUTS[mode]) +
-                "\\nWindows từ chối quyền ghi file kết quả."
-            ))
         if d.get("export", True):
             export_t0 = time.perf_counter()
             if not IS_WIN:
@@ -658,10 +631,10 @@ def run():
             if code:
                 return jsonify(ok=False, log=log)
         merge_t0 = time.perf_counter()
-        code, out = merge(mode)
+        mode, out = merge()
         log += "== BƯỚC 2: GỘP & SẮP XẾP A-Z ==\n" + out
         log += f"\n[TIME] Thoi gian gop Excel: {time.perf_counter()-merge_t0:.2f}s\n"
-        return jsonify(ok=code == 0, log=log)
+        return jsonify(ok=mode is not None, mode=mode, log=log)
     finally:
         LOCK.release()
 
@@ -671,7 +644,8 @@ _RES = {}
 
 @app.get("/api/result")
 def result():
-    fp = out_of()
+    mode = result_mode()
+    fp = OUTS[mode]
     if not fp.exists():
         return jsonify(items=[])
     st = fp.stat()
@@ -685,12 +659,15 @@ def result():
                   "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
         _RES.clear()
         _RES[key] = {"title": rows[0][0], "sub": rows[1][0], "items": items, "mtime": st.st_mtime}
-    return jsonify(_RES[key])
+    return jsonify(mode=mode, **_RES[key])
 
 
 @app.get("/api/download")
 def download():
-    return send_file(out_of(), as_attachment=True)
+    fp = OUTS[result_mode()]
+    if not fp.is_file():
+        return jsonify(ok=False, msg="Chưa có file kết quả."), 404
+    return send_file(fp, as_attachment=True)
 
 
 @app.post("/api/quit")
@@ -701,7 +678,7 @@ def quit_app():
 
 @app.post("/api/open")
 def open_excel():
-    fp = out_of()
+    fp = OUTS[result_mode()]
     if not fp.exists():
         return jsonify(ok=False, msg="Chưa có file kết quả. Hãy bấm Bắt đầu tổng hợp trước.")
     if not IS_WIN:

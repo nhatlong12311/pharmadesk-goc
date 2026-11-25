@@ -17,6 +17,7 @@ import time
 import tempfile
 from PIL import ImageFont
 from datetime import datetime
+from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
 def norm_header(value):
     text = str(value or "").strip().lower().replace("đ", "d")
@@ -207,7 +208,7 @@ def printed_line_count(cell, width):
     return lines
 
 
-def read_report_metadata_from_excel(raw, is_test=False):
+def read_report_metadata_from_excel(raw, header_row):
     """Read Kho nhan and So PL from cells in the top of Excel Data-Only export."""
     meta = {"khoa": "", "px": ""}
     cells = []
@@ -218,10 +219,7 @@ def read_report_metadata_from_excel(raw, is_test=False):
     text = " ".join(cells)
     text = re.sub(r"\s+", " ", text)
 
-    # Labels and values can be in one cell or split into adjacent cells.
-    m = re.search(r"Kho\s*nhận\s*:?\s*(.*?)(?=\s+Kho\s*xuất\s*:|\s+Ghi\s*chú\s*:|\s+Số\s*PX\s*:|\s+Số\s*PL\s*:|\s+Số\s*phiếu\s*:|$)", text, re.I)
-    if m:
-        meta["khoa"] = m.group(1).strip(" :;-")
+    meta["khoa"] = receiving_ward(raw.iloc[:header_row, :20].itertuples(index=False, name=None))
     # Chi nhan chuoi co chu so (tranh bat nham tieu de "PHIEU XUAT KHO"); uu tien "So PX".
     tok = r"([A-Z0-9./-]*\d[A-Z0-9./-]*)"
     for pat in (r"Số\s*PX\s*:?\s*" + tok, r"Số\s*phiếu\s*xuất(?:\s*kho)?\s*:?\s*" + tok):
@@ -232,14 +230,6 @@ def read_report_metadata_from_excel(raw, is_test=False):
             if digits:
                 meta["px"] = digits[-3:].zfill(3)
                 meta["px_full"] = px_full
-                break
-
-    if is_test:
-        # This report labels the receiving ward "Kho Nhập" in its own cell.
-        for value in cells:
-            match = re.match(r"^Kho\s*(?:nhập|nhận)\s*:\s*(.+)", value, re.I)
-            if match:
-                meta["khoa"] = re.split(r"\s+Kho\s*xuất\s*:", match.group(1), flags=re.I)[0].strip()
                 break
 
     # So PL co the theo dang cu "So PL: ..." hoac ma khoa nam lien trong chuoi:
@@ -258,10 +248,32 @@ def read_report_metadata_from_excel(raw, is_test=False):
         meta["pl_full"] = re.sub(r"\s+", "", pl_match.group(1) if pl_match.lastindex else pl_match.group(0)).rstrip(".")
     return meta
 
-def merge_reports(job, log=print):
-    """Merge one isolated job and return the rows used for printing."""
+def _windows_lock_error(path):
+    """Return a Windows sharing/access error if an existing workbook is not exclusively writable."""
+    if os.name != "nt" or not Path(path).exists():
+        return None
+    try:
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.restype = ctypes.c_void_p
+        kernel32.CreateFileW.argtypes = [
+            ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p
+        ]
+        handle = kernel32.CreateFileW(
+            str(Path(path)), 0x80000000 | 0x40000000, 0, None, 3, 0x80, None
+        )
+        if handle == ctypes.c_void_p(-1).value:
+            return ctypes.get_last_error()
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+        return None
+    except Exception:
+        return None
+
+
+def write_merge_report(job, log=print):
+    """Publish a workbook and return its detected mode and print rows."""
     root = Path(job.get("root", Path(__file__).parent))
-    mode = job.get("mode", "boi")
     is_test = bool(job.get("test"))
     profile_dir = Path(job.get("log_dir", root / "Logs"))
     profile_dir.mkdir(exist_ok=True)
@@ -291,7 +303,6 @@ def merge_reports(job, log=print):
 
     # Tim file Excel vua duoc xuat tu cac phieu RPT
     files = sorted([p for p in source_dir.glob("*") if p.is_file() and p.suffix.lower() in (".xls", ".xlsx") and not p.name.startswith("~$")])
-    profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if mode == "boi" else "GOP_PHIEU_NGAY_THUONG")
     profile_event("BAT_DAU_DOC_EXCEL", f"So file={len(files)}")
     if not files:
         raise RuntimeError(f"Khong tim thay file Excel trong thu muc: {source_dir}")
@@ -413,7 +424,7 @@ def merge_reports(job, log=print):
                     data[col] = default
             ingredient_cols = [c for c in data.columns if norm_header(c) in ("hoat chat", "ten hoat chat")]
             data["_ingredients"] = list(data[ingredient_cols].itertuples(index=False, name=None)) if ingredient_cols else [()] * len(data)
-            meta = read_report_metadata_from_excel(raw, is_test)
+            meta = read_report_metadata_from_excel(raw, header_row)
             meta["file"] = path.name
             report_meta.append(meta)
             data["Kho nhận"] = meta.get("khoa", "")
@@ -438,7 +449,19 @@ def merge_reports(job, log=print):
         raise RuntimeError("Khong tim thay file Excel nao co cau truc phieu xuat hop le.")
 
     group_data, group_meta = all_data, report_meta
-    output_path = Path(job.get("output", root / "Tong_hop_boi_hoan_tu_truc.xlsx"))
+    khos = ward_names(m["khoa"] for m in group_meta)
+    if not is_test and len(khos) < 2:
+        missing = [m["file"] for m in group_meta if not m["khoa"]]
+        if missing or not khos:
+            raise ValueError("Chưa xác định được khoa nhận. Kiểm tra Kho nhận / Kho nhập trong: " + ", ".join(missing))
+    mode = "boi" if not is_test and len(khos) > 1 else "khoa"
+    profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if mode == "boi" else "GOP_PHIEU_NGAY_THUONG")
+    output_path = Path(job.get("output", root / OUTPUT_NAMES[mode]))
+    lock_error = _windows_lock_error(output_path)
+    if lock_error in (32, 33):
+        raise PermissionError(f"RESULT_FILE_OPEN|{output_path}")
+    if lock_error == 5:
+        raise PermissionError(f"RESULT_FILE_ACCESS_DENIED|{output_path}")
     stage_t0 = time.perf_counter()
     merged = pd.concat(group_data, ignore_index=True)
     profile_event("CONCAT_XONG", f"{len(merged)} dong | {time.perf_counter()-stage_t0:.2f}s")
@@ -638,13 +661,6 @@ def merge_reports(job, log=print):
     ws_in.merge_cells("A1:F1")
     ws_in.merge_cells("A2:F2")
     if mode == "khoa":
-        khos = []
-        for m in group_meta:
-            k = re.sub(r"^Kho\s+", "", (m.get("khoa") or "").strip(), flags=re.I)
-            if k and k.casefold() not in [x.casefold() for x in khos]:
-                khos.append(k)
-        if len(khos) > 1:
-            log("CANH BAO: co nhieu khoa nhan khac nhau: " + ", ".join(khos))
         title_text = "TỔNG HỢP PHIẾU LĨNH KHOA " + (", ".join(khos).upper() if khos else "KHÔNG XÁC ĐỊNH")
     else:
         title_text = "TỔNG HỢP PHIẾU BỒI HOÀN TỦ TRỰC"
@@ -731,11 +747,17 @@ def merge_reports(job, log=print):
     log(f"So ma thuoc sau khi tong hop: {len(records)}")
     log("Sheet In da sap xep phan nhom A-Z, sau do ma thuoc A-Z.")
     log(f"File ket qua: {output_path}")
+    return mode, records
+
+
+def merge_reports(job, log=print):
+    """Return the print rows for existing callers, including the before/after comparison."""
+    _, records = write_merge_report(job, log)
     return records
 
 
 if __name__ == "__main__":
-    merge_reports({"mode": os.getenv("GOP_MODE", "boi"),
-                   "output": Path(__file__).parent / os.getenv("GOP_OUT", "Tong_hop_boi_hoan_tu_truc.xlsx")})
+    output = os.getenv("GOP_OUT")
+    merge_reports({"output": Path(__file__).parent / output} if output else {})
 elif "MERGE_JOB" in globals():
     records = merge_reports(MERGE_JOB)

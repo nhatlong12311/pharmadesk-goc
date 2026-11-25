@@ -225,8 +225,8 @@ class Regressions(unittest.TestCase):
         template.create_sheet('Pivot')
         template.save(folder / 'Mau tong.xlsx')
         headers = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
-        workbook(source / 'a.xlsx', [headers, [1, 'TEST01', 'Phenytoin', 'Viên', 1.5, 5]])
-        workbook(source / 'b.xlsx', [headers, [1, 'TEST01', 'Phenytoin', 'Viên', 2, 6],
+        workbook(source / 'a.xlsx', [['Kho nhận: Nội'], headers, [1, 'TEST01', 'Phenytoin', 'Viên', 1.5, 5]])
+        workbook(source / 'b.xlsx', [['Kho nhận: Ngoại'], headers, [1, 'TEST01', 'Phenytoin', 'Viên', 2, 6],
                                      [2, 'NEW01', 'Phenytoin 100mg', 'Viên', 4, 8]])
         output = folder / 'result.xlsx'
         job = {'root': folder, 'output': output, 'mode': 'boi'}
@@ -349,9 +349,9 @@ class Regressions(unittest.TestCase):
 
     def test_23_corrupt_input_blocks_partial_merge(self):
         self.appmod.clean_staging()
-        workbook(self.appmod.XLS/'valid.xlsx',[['STT','Mã','Tên thuốc','ĐVT','Đơn giá','Thành tiền'],[1,'REVIEW01','Review drug','Vien',10,1000]])
+        workbook(self.appmod.XLS/'valid.xlsx',[['Kho nhận: Nội'],['STT','Mã','Tên thuốc','ĐVT','Đơn giá','Thành tiền'],[1,'REVIEW01','Review drug','Vien',10,1000]])
         (self.appmod.XLS/'corrupt.xlsx').write_bytes(b'not an Excel file')
-        out=self.appmod.OUTS['boi'];out.write_bytes(b'last good report')
+        out=self.appmod.OUTS['khoa'];out.write_bytes(b'last good report')
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             response=self.post('/api/run',json={'export':False,'mode':'boi'})
         self.assertFalse(response.json['ok'])
@@ -363,6 +363,68 @@ class Regressions(unittest.TestCase):
         self.assertTrue(response.json['ok'],response.json.get('log'))
         wb=load_workbook(out,read_only=True);self.assertIn('In',wb.sheetnames);wb.close()
 
+
+    def test_auto_merge_classifies_wards_and_preserves_slip_numbers(self):
+        self.appmod.clean_staging()
+        headers = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+
+        def slip(name, receiver, pl, px):
+            workbook(self.appmod.XLS / name, [
+                ['Số PX: ' + px, 'Số PL: ' + pl],
+                receiver, headers, [1, 'TEST', 'Thuốc mẫu', 'Viên', 2, 10],
+            ])
+
+        def run_report(expected_mode, title, subtitle, **options):
+            result = self.post('/api/run', json={'export': False, **options}).json
+            self.assertTrue(result['ok'], result['log'])
+            self.assertEqual(result['mode'], expected_mode)
+            latest = self.client.get('/api/result').json
+            self.assertEqual((latest['mode'], latest['title'], latest['sub']), (expected_mode, title, subtitle))
+            response = self.client.get('/api/download?mode=' + expected_mode)
+            try:
+                report = load_workbook(io.BytesIO(response.data), read_only=True)
+                try:
+                    self.assertEqual((report['In']['A1'].value, report['In']['A2'].value), (title, subtitle))
+                finally:
+                    report.close()
+            finally:
+                response.close()
+
+        slip('a.xlsx', ['Kho nhận: Kho Nội'], 'K17PL2600007', 'PX269991')
+        slip('b.xlsx', ['KHO NHẬP', '  khoa   NỘI  '], 'K17PL2600023', 'PX269992')
+        slip('c.xlsx', ['Kho nhận: Nội   Kho xuất: Kho Chính'], 'K17PL2610007', 'PX269991')
+        self.assertEqual(self.client.get('/api/preview').json['wards'], ['Nội'])
+        run_report('khoa', 'TỔNG HỢP PHIẾU LĨNH KHOA NỘI', 'Tổng hợp phiếu lĩnh số: 007, 023', mode='boi')
+
+        slip('d.xlsx', ['Kho nhận:', 'Kho xuất: Kho Chính'], 'K00PL2600888', 'PX269994')
+        old_report = self.appmod.OUTS['khoa'].read_bytes()
+        failed = self.post('/api/run', json={'export': False}).json
+        self.assertFalse(failed['ok'])
+        self.assertIn('d.xlsx', failed['log'])
+        self.assertEqual(self.appmod.OUTS['khoa'].read_bytes(), old_report)
+        slip('d.xlsx', ['Kho nhập: Khoa Ngoại'], 'K02PL2600333', 'PX269994')
+        run_report('boi', 'TỔNG HỢP PHIẾU BỒI HOÀN TỦ TRỰC', 'Số phiếu xuất kho: 991, 992, 994', mode='khoa')
+
+    def test_receiver_fields_stop_before_headings_and_preserve_distinct_names(self):
+        from slip_metadata import receiving_ward, ward_names
+        self.assertEqual(receiving_ward([['Kho', 'nhận:', 'Kho Mắt']]), 'Kho Mắt')
+        self.assertEqual(receiving_ward([['', 'Kho nhập:'], ['', 'Khoa Ngoại']]), 'Khoa Ngoại')
+        self.assertEqual(receiving_ward([['Kho nhận:'], ['STT', 'Mã', 'Tên thuốc']]), '')
+        self.assertEqual(receiving_ward([['Kho xuất: Kho dược', 'Số PX: 123']]), '')
+        self.assertEqual(ward_names(['Kho Mắt', 'KHOA MẮT', '  Mật  ']), ['Mắt', 'Mật'])
+
+    def test_auto_merge_uses_converted_workbooks(self):
+        self.appmod.clean_staging()
+        headers = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+        workbook(self.appmod.XLS/'a.xlsx', [['Kho nhận: Nội'], headers, [1, 'A', 'Mẫu', 'Viên', 1, 10]])
+        def convert(_cmd):
+            workbook(self.appmod.XLS/'b.xlsx', [['Kho nhận: Ngoại', 'Số PX: 125'], headers, [1, 'A', 'Mẫu', 'Viên', 2, 20]])
+            return 0, 'Conversion complete'
+        with patch.object(self.appmod, 'IS_WIN', True), patch.object(self.appmod, 'sh', side_effect=convert):
+            result = self.post('/api/run', json={'export': True}).json
+        self.assertTrue(result['ok'], result['log'])
+        self.assertEqual(result['mode'], 'boi')
+        self.assertEqual(self.client.get('/api/result?mode=boi').json['sub'], 'Số phiếu xuất kho: 125')
 
     def test_template_contains_only_empty_data_prototypes(self):
         doc = Document(self.root / 'TUONG_TAC' / 'Mau_tuong_tac_thuoc.docx')
@@ -380,7 +442,7 @@ class Regressions(unittest.TestCase):
         output = self.scratch / 'checked.xlsx'
         job = {'source_dir': folder, 'output': output, 'root': self.root}
         header = ['STT', 'Mã', 'Tên thuốc', 'ĐƠN GIÁ', 'Thành tiền']
-        workbook(src, [header, [1, 'TEST', 'Thuốc mẫu', '7,5', 20]])
+        workbook(src, [['Kho nhận: Nội'], header, [1, 'TEST', 'Thuốc mẫu', '7,5', 20]])
         self.assertEqual(merge_reports(job, lambda _: None)[0]['qty'], 7.5)
         expected = output.read_bytes()
         for columns, row, message in [
