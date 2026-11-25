@@ -267,15 +267,24 @@ def vanco_two(p):
     if steady or nd == 1:
         last_ts, last_dose, last_tinf = 0.0, d1, t1i
         hist = [(0.0, d1, t1i)]
-        plan = [(j * tau, d1, t1i) for j in range(int(96 // tau) + 2)]
     else:
         d2 = _f(p.get("dose2"), "Liều thứ 2 (mg)", 1, 10000)
         t2i = _f(p.get("tinf2"), "Thời gian truyền liều 2 (h)", 0.1, 24)
         last_ts, last_dose, last_tinf = tau, d2, t2i
         hist = [(0.0, d1, t1i), (tau, d2, t2i)]
-        plan = [(0.0, d1, t1i)] + [(j * tau, d2, t2i) for j in range(1, int(96 // tau) + 2)]
     base = [(-j * tau, d1, t1i) for j in range(n_back(k, tau), 0, -1)] if steady else []
     s_abs1, s_abs2 = last_ts + last_tinf + s1, last_ts + last_tinf + s2
+    late_sample = s_abs2 >= last_ts + tau - 1e-9
+    if late_sample and p.get("intervening_dose") != "held":
+        if p.get("intervening_dose") == "given":
+            raise ValueError("Đã dùng thêm liều trước mẫu 2. Hãy chọn hai mẫu cùng pha thải trừ sau cùng một liều.")
+        raise ValueError("Mẫu 2 ở hoặc sau giờ liều kế tiếp. Hãy xác nhận có dùng thêm liều trước mẫu 2 hay không.")
+    horizon = max(48.0, s_abs2 + tau)
+    plan = list(hist)
+    for j in range(1, math.ceil((horizon - last_ts) / tau) + 1):
+        ts = last_ts + j * tau
+        if not late_sample or ts > s_abs2 + 1e-9:
+            plan.append((ts, last_dose, last_tinf))
     bolus = is_bolus(last_tinf, t12)
     # V tu nong do thu 2 (nong do ty le nghich voi V)
     unit = conc(s_abs2, base + hist, k, 1.0, bolus, t12=t12)
@@ -285,7 +294,6 @@ def vanco_two(p):
     pred1 = conc(s_abs1, base + hist, k, V, bolus, t12=t12)
     pk, tr, auc = ss_values(last_dose, tau, last_tinf, k, V, t12)
     cur_doses = base + plan if steady else plan
-    horizon = max(48.0, s_abs2 + tau)
     cur_doses = [d for d in cur_doses if d[0] <= horizon + 1e-9]
     cur_curve = curve(cur_doses, k, V, t12, horizon)
     iv_cur = intervals([d for d in cur_doses if d[0] >= 0], k, V, t12, horizon + tau) if not steady else None
@@ -349,8 +357,8 @@ def vanco_two(p):
             res["warnings"].append(f"Liều điều chỉnh: tốc độ truyền {mdose / mtinf:.0f} mg/h > 1000 mg/h.")
     if last_dose / last_tinf > 1000:
         res["warnings"].append(f"Liều hiện tại: tốc độ truyền {last_dose / last_tinf:.0f} mg/h > 1000 mg/h.")
-    if s2 > tau + last_tinf and steady:
-        res["warnings"].append("Mẫu 2 lấy sau liều kế tiếp theo lịch - kiểm tra lại thời điểm lấy mẫu.")
+    if late_sample:
+        res["warnings"].append("Đã xác nhận chưa dùng thêm liều trước mẫu 2. Đường dự đoán tiếp tục theo lịch từ mốc kế tiếp sau mẫu.")
     if abs(pred1 - c1) / c1 > 0.10:
         res["warnings"].append(f"Nồng độ mẫu 1 mô hình dự đoán {pred1:.1f} mg/L lệch >10% so với đo {c1:g} mg/L: "
                                "kiểm tra thời điểm lấy mẫu / ghi chép liều.")

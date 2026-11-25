@@ -10,6 +10,8 @@ Mốc Git `v3.0-goc-sach` lưu phiên bản đã làm trống các dòng dữ li
 2. Nhấp đúp vào `Mo_phan_mem.bat`. Lần đầu, ứng dụng có thể cần Internet để cài thư viện.
 3. Giao diện mở trong trình duyệt trên máy, mặc định tại `http://127.0.0.1:5173`. Bạn có thể nhập trực tiếp các phiếu Excel. Để chuyển phiếu `.rpt` sang Excel, máy cần Crystal Reports 10 RDC.
 
+Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu có mã thuốc cần rà soát. Bạn có thể sửa tệp nguồn rồi nhập lại, hoặc xác nhận các gợi ý và các dòng tạm tính VEN E trước khi xuất.
+
 Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk_V3_0`.
 
 ## Chỉnh sửa và kiểm thử

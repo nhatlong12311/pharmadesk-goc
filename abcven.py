@@ -4,10 +4,13 @@ Pharma Desk - Bao cao phan tich ABC/VEN (V2.6)
 Nguon vao: file Excel (danh muc thuoc su dung trong thang) -> phan tich ABC/VEN -> dien vao mau Word.
 Chi dung openpyxl/xlrd/python-docx (khong nap pandas) de mo nhanh.
 """
+import hashlib
+import unicodedata
+from decimal import Decimal
 import bisect, copy, datetime, json, math, re, threading
 from pathlib import Path
 
-from common import save_document, iter_sheets, atomic_write_json, save_data_workbook, fill_rows, file_routes, find_par, guarded, norm, repl_group, safe, set_cell, set_par, upload
+from common import save_document, iter_sheets, sheet_headers, sheet_rows, atomic_write_json, save_data_workbook, fill_rows, file_routes, find_par, guarded, norm, repl_group, safe, set_cell, set_par, upload
 
 CFG = {"root": Path("."), "data": Path(".")}
 _LOCK = threading.Lock()
@@ -111,24 +114,22 @@ def _valid_header(c):
 def read_drug_file(path, sheet=None):
     """Tra ve (rows, info). Tu chon sheet phu hop nhat neu sheet=None."""
     best = None
-    for name, data in iter_sheets(path, sheet):
-        if sheet and name != sheet:
-            continue
-        for hi, row in enumerate(data[:15]):
+    for name, count, headers in sheet_headers(path, 15, sheet):
+        for hi, row in enumerate(headers):
             c = _map_header(row)
             if _valid_header(c):
                 score = len(c) + (3 if "hang" in c else 0) + (2 if "ma" in c else 0)
-                n = len(data) - hi - 1
+                n = count - hi - 1
                 if best is None or (score, n) > (best[0], best[1]):
-                    best = (score, n, name, data, hi, c)
+                    best = (score, n, name, hi, c)
                 break
     if best is None:
         raise ValueError("Không tìm thấy bảng thuốc trong file Excel. Cần có các cột: Tên thuốc, VEN và Thành tiền "
                          "(hoặc Đơn giá + Số lượng).")
-    _, _, sname, data, hi, c = best
+    _, _, sname, hi, c = best
     rows, warn, bad_ven, skipped = [], [], [], 0
     g = lambda r, k: (r[c[k]] if k in c and c[k] < len(r) else None)
-    for r in data[hi + 1:]:
+    for r in sheet_rows(path, sname, hi + 2):
         ten = str(g(r, "ten") or "").strip()
         if not ten or norm(ten) in ("grand total", "total", "tong", "tong cong"):
             continue
@@ -209,7 +210,8 @@ def _valid_drug_code(code):
 
 def _largest_sheet_rows(path):
     # max giữ sheet đầu tiên khi có nhiều sheet dài bằng nhau.
-    return max((rows for _, rows in iter_sheets(path)), key=len)
+    name, _, _ = max(sheet_headers(path, 0), key=lambda sheet: sheet[1])
+    return sheet_rows(path, name)
 
 
 def _load_catalog(path):
@@ -229,7 +231,7 @@ def _load_catalog(path):
         if not item['ten']:continue
         if code in found:
             old=found[code]
-            if (norm(old['ten']),norm(old['hl']),norm(old['qc']),old['ven']) != (norm(item['ten']),norm(item['hl']),norm(item['qc']),item['ven']):
+            if norm(old['ten']) != norm(item['ten']) or _catalog_identity(old) != _catalog_identity(item):
                 duplicates.append(code)
         else:found[code]=item
     if not found: raise ValueError('Danh mục không có mã thuốc hợp lệ ở cột B.')
@@ -242,17 +244,53 @@ def _reported_name(raw):
     return name
 
 
-def _volume(text):
-    m=re.search(r'(\d+(?:[.,]\d+)?)\s*ml\b',norm(text))
-    return m.group(1) if m else ''
+_UNITS = r"(?:mcg|ug|mg|kg|g|ml|l|mmol|mol|meq|iu|ui|%)"
+_NUMBER = r"\d+(?:[.,]\d+)?"
+_STRENGTH = re.compile(
+    rf"({_NUMBER})\s*({_UNITS})(?![a-z])"
+    rf"(?:\s*/\s*({_NUMBER})?\s*({_UNITS})(?![a-z]))?", re.I)
+
+
+def _strengths(value):
+    text = unicodedata.normalize("NFKC", str(value)).casefold().replace("μg", "ug")
+    result = []
+    for amount, unit, divisor, denominator in _STRENGTH.findall(text):
+        result.append((Decimal(amount.replace(",", ".")), unit.replace("mcg", "ug"),
+                       Decimal((divisor or "1").replace(",", ".")), denominator))
+    return tuple(result)
+
+
+def _catalog_identity(drug):
+    strength = unicodedata.normalize("NFKC", drug['hl']).casefold().strip()
+    return (strength, norm(drug['qc']), drug['ven'], norm(drug['hc']), norm(drug['dvt']))
+
+
+def _match_reported(raw, by_name):
+    name = norm(_reported_name(raw))
+    candidates = by_name.get(name, [])
+    if not candidates:
+        candidates = [drug for space in re.finditer(" ", name) if space.start() >= 8
+                      for drug in by_name.get(name[:space.start()], ())]
+    if len({norm(d['ten']) for d in candidates}) != 1:
+        return None
+    doses = _strengths(raw)
+    if doses:
+        candidates = [d for d in candidates if doses == (_strengths(d['hl']) or _strengths(d['ten']))]
+    elif name not in by_name:
+        # An unrecognised suffix may be a strength or another formulation.
+        return None
+    if len({_catalog_identity(d) for d in candidates}) == 1:
+        return candidates[0]
+    return None
 
 
 def prepare_four_files(khu,bhyt,noi,dm):
     """Returns current ABC/VEN rows and review list; no silent name-based approval."""
     catalog,duplicates=_load_catalog(dm)
+    duplicate_codes = set(duplicates)
     by_name = None
     warnings=[]; reviews=[]; raw=[]; stats={}
-    if duplicates:warnings.append(f'{len(set(duplicates))} mã lặp có thông tin khác nhau trong danh mục; ưu tiên dòng đầu, cần kiểm tra.')
+    if duplicates:warnings.append(f'{len(set(duplicates))} mã lặp có thông tin khác nhau trong danh mục; cần đối chiếu trước khi xác định VEN.')
     for name,path in [('Ngoại trú khu C',khu),('Ngoại trú BHYT',bhyt),('Nội trú',noi)]:
         data = _largest_sheet_rows(path)
         count=0; invalid=0
@@ -275,30 +313,18 @@ def prepare_four_files(khu,bhyt,noi,dm):
                 invalid+=1
                 reviews.append({'source':name,'row':rowno,'ma':code,'status':'Đơn giá không hợp lệ','note':'Kiểm tra cột nguồn'})
                 continue
-            item=catalog.get(code)
+            item = None if code in duplicate_codes else catalog.get(code)
             status='Theo mã'; note=''
             if item is None:
-                reported=_reported_name(g(2))
-                n=norm(reported)
                 if by_name is None:
                     by_name = {}
                     for drug in catalog.values():
-                        by_name.setdefault(norm(drug['ten']), []).append(drug)
-                candidates = by_name.get(n, [])
-                if not candidates:
-                    # Giữ mọi tiền tố trùng nguyên từ để nhận biết tên mơ hồ.
-                    candidates = []
-                    for space in re.finditer(' ', n):
-                        if space.start() >= 8:
-                            candidates.extend(by_name.get(n[:space.start()], ()))
-                # Only accept one unique catalog drug name, and compatible volume if volume appears.
-                names={norm(x['ten']) for x in candidates}
-                vols=_volume(reported)
-                candidates=[x for x in candidates if not vols or vols in norm(x['hl']) or vols in norm(x['ten'])]
-                if re.search(r'\d+(?:[.,]\d+)?\s*mg\s*/\s*1\s*ml',str(g(2) or ''),re.I) and not any('mg1ml' in norm(x['hl']).replace(' ','') for x in candidates):
-                    candidates=[]
-                if candidates and len(names)==1 and len({(norm(x['hl']),norm(x['qc'])) for x in candidates})==1:
-                    item=candidates[0];status='Tự tìm theo tên/hàm lượng/quy cách'
+                        if drug['ma'] not in duplicate_codes:
+                            by_name.setdefault(norm(drug['ten']), []).append(drug)
+                if code not in duplicate_codes:
+                    item = _match_reported(g(2), by_name)
+                if item:
+                    status='Tự tìm theo tên/hàm lượng/quy cách'
                     note='Đề xuất '+item['ma']+'; người dùng cần kiểm tra lại trước khi chấp nhận.'
                 else:
                     status='Chưa đối chiếu';note='Giữ tên từ file xuất, VEN tạm E; cần xác minh.'
@@ -333,9 +359,6 @@ def prepare_four_files(khu,bhyt,noi,dm):
         if k not in grouped:grouped[k]=dict(r)
         else:
             dst=grouped[k];dst['sl']+=r['sl'];dst['tt']+=r['tt']
-            if dst['ven'] != r['ven']:
-                reviews.append({'source':'Gộp','row':None,'ma':dst['ma'],'status':'VEN không thống nhất',
-                                'note':f"Cùng tên/hàm lượng/quy cách nhưng VEN khác: {dst['ven']} / {r['ven']}."})
     rows=list(grouped.values())
     for r in rows:r['gia']=r['tt']/r['sl']
     missing_qc=sum(not r['qc'] for r in rows)
@@ -344,6 +367,9 @@ def prepare_four_files(khu,bhyt,noi,dm):
     warnings.append(f'{len(reviews)} cảnh báo cần rà soát. Kết quả tự dò tên/hàm lượng/quy cách chỉ là gợi ý, không phải xác nhận.')
     info={'rows':len(rows),'total':sum(r['tt'] for r in rows),'raw_rows':len(raw),
           'warnings':warnings,'reviews':reviews,'sources':stats,'has_class':False}
+    if any(r['status'].startswith(('Tự tìm', 'Chưa đối chiếu')) for r in reviews):
+        review_data = json.dumps([reviews, rows], ensure_ascii=False, sort_keys=True).encode()
+        info['review_id'] = hashlib.sha256(review_data).hexdigest()
     if not rows:raise ValueError('Không có dòng thuốc hợp lệ trong ba file xuất.')
     return rows,info
 
@@ -954,9 +980,15 @@ def make_report(out_path, m, y, A, P, T, template):
 def generate(cur_path, month, year, prev_path=None, mode="calc", a_pct=78.0, b_pct=95.0,
              stats=None, pstats=None, watch=None, sheet=None, prev_sheet=None):
     """Doc Excel -> phan tich -> luu lich su -> sinh Word. Tra ve dict ket qua."""
+    rows, info = read_drug_file(cur_path, sheet)
+    return generate_from_rows(rows, info, month, year, prev_path, mode, a_pct, b_pct,
+                              stats, pstats, watch, prev_sheet)
+
+
+def generate_from_rows(rows, info, month, year, prev_path=None, mode="calc", a_pct=78.0,
+                       b_pct=95.0, stats=None, pstats=None, watch=None, prev_sheet=None):
     validate_period(month, year)
     pm, py = prev_period(month, year)
-    rows, info = read_drug_file(cur_path, sheet)
     method = classify(rows, mode == "file", a_pct, b_pct)
     A = analyze(rows)
     warnings = list(info["warnings"])
@@ -1196,6 +1228,10 @@ def make_blueprint():
             _, info = read_drug_file(p)
         return jsonify(ok=True, **{k: info[k] for k in ("sheet", "rows", "total", "has_class", "warnings")})
 
+    def require_review(info):
+        if info.get('review_id') and request.form.get('review_id') != info['review_id']:
+            raise ValueError('Hãy xem và xác nhận các dòng đối chiếu của bộ file hiện tại trước khi lập báo cáo.')
+
     @bp.post("/api/abc/inspect-four")
     @safe
     def inspect_four():
@@ -1215,20 +1251,13 @@ def make_blueprint():
             paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
             if any(p is None for p in paths):return jsonify(ok=False,msg='Cần chọn đủ bốn file đầu vào.')
             rows,info=prepare_four_files(*paths)
-            # Existing report generation still expects an Excel workbook.
-            import tempfile,openpyxl
-            with tempfile.TemporaryDirectory(prefix='pd_abc4_') as td:
-                converted=Path(td)/'abc_ven_chuan.xlsx'
-                wb=openpyxl.Workbook();ws=wb.active;ws.title='ABC_VEN'
-                ws.append(['Mã dược','Tên thuốc','Hoạt chất','Hàm lượng','Quy cách','VEN','ĐVT','Đơn giá','Số lượng','Thành tiền'])
-                for r in rows:ws.append([r[k] for k in ('ma','ten','hc','hl','qc','ven','dvt','gia','sl','tt')])
-                save_data_workbook(wb,converted)
-                with upload('prev') as prev:
-                    res=generate(converted,int(o['month']),int(o['year']),prev,o.get('mode','calc'),
-                                 float(o.get('a',78)),float(o.get('b',95)),o.get('stats'),o.get('pstats'),
-                                 watch=(save_watch(o['watch']) if o.get('watch') else None))
+            require_review(info)
+            with upload('prev') as prev:
+                res = generate_from_rows(rows, dict(info, sheet='ABC_VEN'), int(o['month']), int(o['year']),
+                                         prev, o.get('mode','calc'), float(o.get('a',78)), float(o.get('b',95)),
+                                         o.get('stats'), o.get('pstats'),
+                                         watch=(save_watch(o['watch']) if o.get('watch') else None))
         res.pop('path',None)
-        res.setdefault('warnings',[]).extend(info['warnings'])
         res['reviews']=info['reviews']
         return jsonify(res)
 
@@ -1247,6 +1276,7 @@ def make_blueprint():
                 paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
                 if any(p is None for p in paths):return jsonify(ok=False,msg='Hãy chọn đủ 4 file đầu vào.')
                 rows,info=prepare_four_files(*paths)
+                require_review(info)
                 reviews=info.get('reviews',[])
             else:
                 p=stack.enter_context(upload('cur'))
@@ -1273,6 +1303,7 @@ def make_blueprint():
                 paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
                 if any(p is None for p in paths):return jsonify(ok=False,msg='Hãy chọn đủ 4 file của tháng hiện tại.')
                 current,info=prepare_four_files(*paths)
+                require_review(info)
             else:
                 cur=stack.enter_context(upload('cur'))
                 if not cur:return jsonify(ok=False,msg='Hãy chọn Excel tháng hiện tại.')

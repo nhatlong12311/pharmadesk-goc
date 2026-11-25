@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tien ich dung chung cho cac module bao cao (ABC/VEN, tuong tac thuoc, TDM, ADR)."""
+from itertools import islice
 import contextlib, copy, functools, importlib.util, json, os, re, tempfile, unicodedata
 from pathlib import Path
 
@@ -70,44 +71,70 @@ def read_sheets(path):
     return list(iter_sheets(path))
 
 
-def iter_sheets(path, selected=None):
-    """Read one sheet at a time and close the workbook even when parsing fails."""
-    p = Path(path)
-    if p.suffix.lower() == ".xls":
+def _xls_rows(sheet, datemode, start_row):
+    import xlrd
+    for i in range(start_row - 1, sheet.nrows):
+        row = []
+        for j in range(min(sheet.ncols, MAX_COLS)):
+            cell = sheet.cell(i, j)
+            value = cell.value
+            if cell.ctype == xlrd.XL_CELL_DATE:
+                try:
+                    value = xlrd.xldate_as_datetime(value, datemode)
+                except (ValueError, OverflowError, xlrd.XLDateError):
+                    value = None
+            elif cell.ctype in (xlrd.XL_CELL_ERROR, xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+                value = None
+            row.append(value)
+        yield row
+
+
+def _sheet_streams(path, selected=None, start_row=1):
+    """Each row iterator is valid until the caller advances to another sheet."""
+    if Path(path).suffix.lower() == ".xls":
         import xlrd
-        wb = xlrd.open_workbook(str(p))
+        wb = xlrd.open_workbook(str(path), on_demand=True)
         try:
-            for sh in wb.sheets():
-                if selected is not None and sh.name != selected:
-                    continue
-                rows = []
-                for i in range(sh.nrows):
-                    r = []
-                    for j in range(min(sh.ncols, MAX_COLS)):
-                        c = sh.cell(i, j)
-                        if c.ctype == xlrd.XL_CELL_DATE:
-                            try:
-                                r.append(xlrd.xldate_as_datetime(c.value, wb.datemode))
-                            except Exception:
-                                r.append(None)
-                        elif c.ctype in (xlrd.XL_CELL_ERROR, xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
-                            r.append(None)
-                        else:
-                            r.append(c.value)
-                    rows.append(r)
-                yield sh.name, rows
+            for name in wb.sheet_names():
+                if selected is None or selected == name:
+                    sheet = wb.sheet_by_name(name)
+                    yield name, sheet.nrows, _xls_rows(sheet, wb.datemode, start_row)
+                    wb.unload_sheet(name)
         finally:
             wb.release_resources()
     else:
         import openpyxl
-        wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:
             for ws in wb.worksheets:
                 if selected is not None and ws.title != selected:
                     continue
-                yield ws.title, [list(r) for r in ws.iter_rows(max_col=min(ws.max_column or MAX_COLS, MAX_COLS), values_only=True)]
+                cols = min(ws.max_column or MAX_COLS, MAX_COLS)
+                count = ws.max_row
+                if count is None:
+                    count = sum(1 for _ in ws.iter_rows(max_col=1, values_only=True))
+                rows = ws.iter_rows(min_row=start_row, max_col=cols, values_only=True)
+                try:
+                    yield ws.title, count, rows
+                finally:
+                    rows.close()
         finally:
             wb.close()
+
+
+def sheet_headers(path, limit, selected=None):
+    for name, count, rows in _sheet_streams(path, selected):
+        yield name, count, list(islice(rows, limit))
+
+
+def sheet_rows(path, name, start_row=1):
+    for _, _, rows in _sheet_streams(path, name, start_row):
+        yield from rows
+
+
+def iter_sheets(path, selected=None):
+    for name, _, rows in _sheet_streams(path, selected):
+        yield name, [list(row) for row in rows]
 
 
 # ----------------------------------------------------------------------------- Flask
@@ -136,11 +163,11 @@ def upload(field, exts=(".xlsx", ".xlsm", ".xls")):
 def err_json(e):
     import traceback
     from flask import jsonify
-    traceback.print_exc()
     if isinstance(e, (ValueError, TypeError, KeyError)):
         return jsonify(ok=False, msg=str(e)), 400
     if isinstance(e, FileNotFoundError):
         return jsonify(ok=False, msg="Không tìm thấy file cần xử lý."), 404
+    traceback.print_exc()
     return jsonify(ok=False, msg="Không xử lý được dữ liệu. Vui lòng xem nhật ký ứng dụng."), 500
 
 

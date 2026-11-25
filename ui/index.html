@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PharmaDesk</title>
 <style>
+[hidden]{display:none!important}
 :root {
   color-scheme: light dark;
   --bg: #f4f6fa;
@@ -763,6 +764,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div class="abc-file"><label>4. Danh mục dược <input type="file" id="abcDm" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label></div>
     </div>
     <div id="abcFourResult" class="abc-hint">Chọn đủ 4 file để đối chiếu và xem cảnh báo trước khi lập báo cáo. Các kết quả tự tìm tên/hàm lượng đều yêu cầu kiểm tra.</div>
+      <label id="abcReviewLabel" hidden><input type="checkbox" id="abcReviewAck"> Tôi đã rà soát các dòng gợi ý và đồng ý tính tạm VEN E cho các dòng chưa đối chiếu.</label>
   </div>
   <div id="abcSingleInputs" style="display:none">
   <div class="abc-row">
@@ -1264,15 +1266,22 @@ const _guideLoad=load;
 load=async function(){await _guideLoad()};
 
 function abcToggleSource(){const four=$('abcUseFour').checked;$('abcFourInputs').style.display=four?'':'none';$('abcSingleInputs').style.display=four?'none':'';}
-function abcFourFD(){const f=new FormData();for(const [id,key] of [['abcKhu','khu'],['abcBhyt','bhyt'],['abcNoi','noi'],['abcDm','dm']]){const file=$(id).files[0];if(!file)return null;f.append(key,file)}return f;}
+let abcReviewId="", abcInspectSeq=0;
+function abcFourFD(){const f=new FormData();for(const [id,key] of [['abcKhu','khu'],['abcBhyt','bhyt'],['abcNoi','noi'],['abcDm','dm']]){const file=$(id).files[0];if(!file)return null;f.append(key,file)}if($('abcReviewAck').checked)f.append('review_id',abcReviewId);return f;}
 function abcReviewHtml(r){
  let h=`<div class="abc-warn" style="margin-top:8px"><b>⚠ ${r.reviews.length} cảnh báo cần kiểm tra</b> · ${r.raw_rows} dòng xuất → ${r.rows} thuốc sau gộp · Tổng thành tiền: ${f(r.total)} đồng. Mã thuốc gộp giữ dòng đầu tiên.</div>`;
  if(r.reviews.length){h+=`<details style="margin:8px 0"><summary style="cursor:pointer">Xem chi tiết các dòng phần mềm tự đối chiếu / cần kiểm tra</summary><div class="tw" style="max-height:300px;overflow:auto"><table><thead><tr><th>Nguồn / dòng</th><th>Mã dược</th><th>Tên thuốc</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>`;
  h+=r.reviews.map(x=>`<tr><td>${escapeHtml(x.source)} / ${escapeHtml(String(x.row??''))}</td><td>${escapeHtml(x.ma)}</td><td>${escapeHtml(x.ten||'')}</td><td>${escapeHtml(x.status)}</td><td>${escapeHtml(x.note||'')}</td></tr>`).join('')+`</tbody></table></div></details>`;}
  return h;
 }
-async function abcInspectFour(){const fd=abcFourFD();if(!fd)return;$('abcFourResult').textContent='Đang kiểm tra đối chiếu...';const r=await fetch('/api/abc/inspect-four',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
+async function abcInspectFour(){
+ const seq=++abcInspectSeq;
+ abcReviewId='';$('abcReviewAck').checked=false;$('abcReviewLabel').hidden=true;
+ const fd=abcFourFD();if(!fd){$('abcFourResult').textContent='Chọn đủ bốn file để đối chiếu.';return}
+ $('abcFourResult').textContent='Đang kiểm tra đối chiếu...';const r=await fetch('/api/abc/inspect-four',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
+ if(seq!==abcInspectSeq)return;
  if(!r.ok){$('abcFourResult').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Lỗi đọc file')}</div>`;return;}
+ abcReviewId=r.review_id||'';$('abcReviewLabel').hidden=!abcReviewId;
  $('abcFourResult').innerHTML=abcReviewHtml(r);document.querySelector('input[name=abcMode][value=calc]').checked=true;
 }
 // ================= Bao cao ABC/VEN (V2.6) =================
@@ -1492,6 +1501,7 @@ const TM={
  {k:'dose2',l:'Liều thứ 2',u:'mg',d:1000,s:v=>v.steady==='N'&&v.ndose==='2'},{k:'tinf2',l:'Thời gian truyền liều 2',u:'giờ',d:1,s:v=>v.steady==='N'&&v.ndose==='2'},
  {k:'tau',l:'Khoảng cách liều',u:'giờ',d:12},{k:'weight',l:'Cân nặng thực',u:'kg',d:70},
  ['sec','Nồng độ đo được (giờ tính từ lúc kết thúc truyền của liều gần nhất)'],{k:'t1',l:'Mẫu 1 – thời điểm',u:'giờ sau khi truyền xong',d:1.5,step:.25},{k:'c1',l:'Mẫu 1 – nồng độ',u:'mg/L',d:30},{k:'t2',l:'Mẫu 2 – thời điểm',u:'giờ sau khi truyền xong',d:9,step:.25},{k:'c2',l:'Mẫu 2 – nồng độ',u:'mg/L',d:14},
+ {k:'intervening_dose',l:'Có dùng thêm liều sau liều đang xét và trước mẫu 2?',t:'sel',o:[['','Chọn để xác nhận'],['held','Chưa dùng thêm liều'],['given','Đã dùng thêm liều']],d:''},
  ['col',1],['sec','Liều mới (nhập liều để xem dự đoán)'],{k:'man_dose',l:'Liều mới',u:'mg',d:''},{k:'man_tinf',l:'Thời gian truyền mới',u:'giờ',d:''},{k:'man_tau',l:'Khoảng cách liều mới',u:'giờ',d:''},{k:'man_gap',l:'Liều mới bắt đầu sau liều cuối',u:'giờ, tính từ liều cuối cùng (liều lấy đỉnh/đáy); để trống = theo lịch cũ',d:''}],
  hint:'Mẫu 1 thường lấy ≥ 1–2 giờ sau khi truyền xong (liều thứ 4–5); mẫu 2 trong vòng 1 giờ trước liều kế tiếp. Chỉ có 1 nồng độ thì chưa dùng được mục này. Mô hình 1 ngăn; bolus khi 6×T truyền ≤ T½, ngược lại truyền ngắn. Mục tiêu: AUC24h 400–600 mg·h/L, đáy 5–20 mg/L, đỉnh < 40–50 mg/L.'},
 'a-start':{url:'/api/tdm/amg/start',t:'Aminoglycosid · Liều khởi đầu & dự đoán Cmax/Cmin',re:[],render:rAStart,two:['Gentamicin','Amikacin'],
@@ -1530,7 +1540,18 @@ function tdmForm(){const m=TM[TDM.mode];if(m.ref){$('tdmForm').innerHTML='';retu
   parts[side]+=x.t==='sel'?`<label>${lab}<select data-k="${x.k}">${x.o.map(o=>`<option value="${o[0]}" ${String(v[x.k])===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>`:`<label>${lab}<input data-k="${x.k}" type="number" inputmode="decimal" step="${x.step||'any'}" value="${v[x.k]}"></label>`});
  const hint=`<div class="tdm-hint">${m.hint||''}</div>`;
  $('tdmForm').innerHTML=m.two?(parts[2]?`<div class="tdm-grid tdm-top">${parts[2]}</div>`:'')+`<div class="tdm-2col">${[0,1].map(i=>`<div class="tdm-colbox c${i}"><div class="tdm-coltitle">${m.two[i]}</div><div class="tdm-grid">${parts[i]}</div><div class="tdm-colres" id="v2r${i+1}"></div></div>`).join('')}</div>`+hint:`<div class="tdm-grid">${parts[0]}</div>`+hint;
- $('tdmForm').querySelectorAll('[data-k]').forEach(e=>{e.addEventListener('input',()=>{v[e.dataset.k]=e.value;if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}clearTimeout(TDM.timer);TDM.timer=setTimeout(tdmCalc,320)})})}
+ function updateDoseQuestion(){
+  const input=$('tdmForm').querySelector('[data-k="intervening_dose"]');if(!input)return;
+  const infusion=v.steady==='N'&&String(v.ndose)==='2'?v.tinf2:v.tinf1;
+  input.closest('label').hidden=!(Number(infusion)+Number(v.t2)>=Number(v.tau)-1e-9);
+ }
+ updateDoseQuestion();
+ $('tdmForm').querySelectorAll('[data-k]').forEach(e=>{e.addEventListener('input',()=>{v[e.dataset.k]=e.value;
+ if(TDM.mode==='v-2'&&['steady','ndose','tinf1','tinf2','t2','tau'].includes(e.dataset.k)){
+  v.intervening_dose='';const q=$('tdmForm').querySelector('[data-k="intervening_dose"]');if(q)q.value='';
+  updateDoseQuestion();
+ }
+ if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}clearTimeout(TDM.timer);TDM.timer=setTimeout(tdmCalc,320)})})}
 async function tdmCalc(){const m=TM[TDM.mode],out=$('tdmOut');if(m.ref){out.innerHTML=refHtml();return}const v={...TDM.vals[TDM.mode]};if(m.mode)v.mode=m.mode;const my=++TDM.seq;
  const r=await post(m.url,v).catch(e=>({ok:false,msg:String(e)}));if(my!==TDM.seq)return;
  if(!r.ok){['v2r1','v2r2'].forEach(id=>{const e=$(id);if(e)e.innerHTML=''});out.innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Không tính được')}</div>`;return}
@@ -1613,7 +1634,7 @@ function refHtml(){const T=(t,head,rows)=>`<div class="reft"><h3>${t}</h3><div s
  +'<div class="tdm-hint">Nguồn: sheet “Mục tiêu TDM” trong file Aminoglycosid_BvTN. Vancomycin: AUC24h 400–600 mg·h/L, đáy 5–20 mg/L, đỉnh < 40–50 mg/L.</div>'}
 
 // ================= Bao cao ADR (V2.9) =================
-const ADR={d:null,loaded:false,defaults:{}};
+const ADR={draftId:null,saving:false,d:null,loaded:false,defaults:{}};
 const AOPT={gioi:[['M','Nam'],['F','Nữ']],
  muc_do:[['1','Tử vong'],['2','Đe dọa tính mạng'],['3','Nhập viện/Kéo dài thời gian nằm viện'],['4','Tàn tật vĩnh viễn/nặng nề'],['5','Dị tật thai nhi'],['6','Không nghiêm trọng']],
  ket_qua:[['1','Tử vong do ADR'],['2','Tử vong không liên quan đến thuốc'],['3','Chưa hồi phục'],['4','Đang hồi phục'],['5','Hồi phục có di chứng'],['6','Hồi phục không có di chứng'],['7','Không rõ']],
@@ -1645,11 +1666,38 @@ function adrForm(){const D=ADR.d,sec=(n,t,b)=>`<section class="card wide"><h2><b
   b.parentElement.querySelectorAll('.adr-chip').forEach(c=>{const on=b.dataset.m==='1'?(aget(p)||[]).includes(c.dataset.v):String(aget(p))===c.dataset.v;c.classList.toggle('on',on)})}))}
 async function adrInit(){const s=await api('/api/adr/state');ADR.loaded=true;ADR.defaults=s.defaults||{};ADR.today=s.today;ADR.d=adrBlank();
  $('adrNoTpl').style.display=s.template&&s.font?'none':'block';adrForm();adrDrafts()}
-async function adrDrafts(){const r=await api('/api/adr/drafts');$('adrDraftSel').innerHTML='<option value="">— Bản nháp đã lưu —</option>'+r.drafts.map(d=>`<option value="${ei(d.name)}">${ei(d.ten_bn||'(chưa đặt tên)')} · ${d.saved}</option>`).join('')}
-async function adrSave(){const r=await post('/api/adr/draft',{data:ADR.d});if(r.ok){toast('Đã lưu bản nháp','ok');adrDrafts()}else toast(r.msg)}
-async function adrLoad(){const n=$('adrDraftSel').value;if(!n)return toast('Chọn một bản nháp để mở.');const r=await api('/api/adr/draft?name='+encodeURIComponent(n));if(!r.ok)return toast(r.msg);ADR.d=Object.assign(adrBlank(),r.data);adrForm();toast('Đã mở bản nháp','ok')}
-async function adrDel(){const n=$('adrDraftSel').value;if(!n)return toast('Chọn một bản nháp để xoá.');if(!confirm('Xoá bản nháp này?'))return;await post('/api/adr/draft/delete',{name:n});adrDrafts()}
-function adrNew(){if(!confirm('Làm mới toàn bộ form? (thông tin người báo cáo giữ lại)'))return;ADR.d=adrBlank();adrForm();$('adrOut').innerHTML=''}
+async function adrDrafts(){
+ const r=await api('/api/adr/drafts'), sel=$('adrDraftSel');
+ const options=[new Option('— Bản nháp đã lưu —','')];
+ for(const d of r.drafts)options.push(new Option((d.ten_bn||'(chưa đặt tên)')+' · '+d.saved,d.name));
+ sel.replaceChildren(...options);sel.value=ADR.draftId||'';
+}
+async function adrSave(){
+ if(ADR.saving)return;
+ const data=ADR.d;ADR.saving=true;
+ try{
+  const r=await post('/api/adr/draft',{name:ADR.draftId,data});
+  if(!r.ok)return toast(r.msg,'er');
+  if(ADR.d===data)ADR.draftId=r.name;
+  toast('Đã lưu bản nháp','ok');await adrDrafts();
+ }catch(e){toast('Không lưu được bản nháp.','er')}finally{ADR.saving=false}
+}
+async function adrLoad(){
+ const name=$('adrDraftSel').value;if(!name)return toast('Chọn một bản nháp để mở.');
+ const r=await api('/api/adr/draft?name='+encodeURIComponent(name));if(!r.ok)return toast(r.msg,'er');
+ ADR.d=Object.assign(adrBlank(),r.data);ADR.draftId=name;adrForm();toast('Đã mở bản nháp','ok');
+}
+async function adrDel(){
+ const name=$('adrDraftSel').value;if(!name)return toast('Chọn một bản nháp để xoá.');
+ if(!confirm('Xoá bản nháp này?'))return;
+ const r=await post('/api/adr/draft/delete',{name});if(!r.ok)return toast(r.msg,'er');
+ if(ADR.draftId===name)ADR.draftId=null;
+ await adrDrafts();
+}
+function adrNew(){
+ if(!confirm('Làm mới toàn bộ form? (thông tin người báo cáo giữ lại)'))return;
+ ADR.draftId=null;ADR.d=adrBlank();$('adrDraftSel').value='';adrForm();$('adrOut').innerHTML='';
+}
 async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang tạo báo cáo...';$('adrOut').innerHTML='';
  const r=await post('/api/adr/generate',ADR.d).catch(e=>({ok:false,msg:String(e)}));$('adrGo').disabled=false;$('adrGo').textContent='Tạo báo cáo ADR (PDF + Word)';
  if(!r.ok){$('adrOut').innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}

@@ -1,6 +1,6 @@
 import time
 _T0 = time.perf_counter()
-import os, sys, io, re, runpy, contextlib, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets
+import os, sys, io, re, tempfile, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -134,13 +134,14 @@ def _windows_lock_error(path):
     except Exception:
         return None
 
-def merge():
+def merge(mode):
+    from Gop_va_sort_AZ import merge_reports
     buf = io.StringIO()
     try:
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            runpy.run_path(str(ROOT / "Gop_va_sort_AZ.py"), run_name="__main__")
+        merge_reports({"root": ROOT, "mode": mode, "output": OUTS[mode]},
+                      log=lambda message: print(message, file=buf))
         return 0, buf.getvalue()
-    except BaseException:
+    except Exception:
         return 1, buf.getvalue() + traceback.format_exc()
 
 
@@ -385,57 +386,87 @@ def sync_selected_folder(folder):
     internal_dirs = {(ROOT / "RPT").resolve(), (ROOT / "Excel_xuat").resolve()}
     if folder == app_root or folder in internal_dirs or app_root in folder.parents:
         return {"ok": False, "msg": "Không chọn thư mục nội bộ RPT/Excel_xuat của Pharma Desk. Hãy chọn thư mục chứa phiếu gốc bên ngoài thư mục phần mềm."}
-    previous = {"rpt": [], "xls": []}
+    cfg = {}
+    if FOLDER_CONFIG.exists():
+        try:
+            cfg = json.loads(FOLDER_CONFIG.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "msg": f"Không đọc được danh sách phiếu đã đồng bộ: {exc}"}
+    previous = cfg.get("managed", {})
+    source_names = cfg.get("sources", {}) if cfg.get("folder") == str(folder) else {}
+    reserved = {k: {os.path.normcase(n) for n in names.values()}
+                for k, names in source_names.items()}
+    files = []
+
+    def scan_error(exc):
+        raise exc
+
     try:
-        if FOLDER_CONFIG.exists():
-            previous = json.loads(FOLDER_CONFIG.read_text(encoding="utf-8")).get("managed", previous)
-    except Exception:
-        pass
-    prev = {k: set(previous.get(k, [])) for k in ("rpt", "xls")}
+        for directory, dirs, names in os.walk(folder, onerror=scan_error):
+            parent = Path(directory)
+            dirs[:] = [d for d in dirs if (parent / d).resolve() != app_root]
+            for name in names:
+                if name.startswith("~$"):
+                    continue
+                src = parent / name
+                if src.suffix.lower() in (".rpt", ".xls", ".xlsx"):
+                    resolved = src.resolve()
+                    if app_root not in resolved.parents and resolved != app_root:
+                        files.append(src)
+    except OSError as exc:
+        return {"ok": False, "msg": f"Không đọc được thư mục nguồn: {exc}"}
+
     managed = {"rpt": [], "xls": []}
+    sources = {"rpt": {}, "xls": {}}
+    used = {"rpt": set(), "xls": set()}
     saved = {"rpt": 0, "xls": 0}
-    skipped, changed = 0, False
-    for src in sorted(folder.rglob("*")):
-        try:
-            resolved_src = src.resolve()
-            if resolved_src == app_root or app_root in resolved_src.parents:
-                continue
-        except OSError:
-            continue
-        if not src.is_file() or src.name.startswith("~$"):
-            continue
-        ext = src.suffix.lower()
-        kind = "rpt" if ext == ".rpt" else "xls" if ext in (".xls", ".xlsx") else None
-        if not kind:
-            continue
+    errors = []
+    changed = False
+    for src in sorted(files):
+        kind = "rpt" if src.suffix.lower() == ".rpt" else "xls"
         target = RPT if kind == "rpt" else XLS
-        dest = target / src.name
-        stem, suffix, n = src.stem, src.suffix, 2
-        while (dest.exists() and dest.name not in prev[kind]) or dest.name in managed[kind]:
-            dest = target / f"{stem}_{n}{suffix}"
-            n += 1
+        relative = src.relative_to(folder).as_posix()
+        old_name = source_names.get(kind, {}).get(relative)
+        dest = target / (Path(old_name).name if old_name else src.name)
+        if not old_name:
+            number = 2
+            while (os.path.normcase(dest.name) in used[kind]
+                   or os.path.normcase(dest.name) in reserved.get(kind, ())
+                   or (dest.exists() and dest.name not in previous.get(kind, []))):
+                dest = target / f"{src.stem}_{number}{src.suffix}"
+                number += 1
+        used[kind].add(os.path.normcase(dest.name))
+        sources[kind][relative] = dest.name
+        managed[kind].append(dest.name)
         try:
-            same = False
-            if dest.exists():
-                a, b = src.stat(), dest.stat()
-                same = a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
-            if not same:
-                shutil.copy2(src, dest)
+            a = src.stat()
+            b = dest.stat() if dest.exists() else None
+            if not b or (a.st_size, a.st_mtime_ns) != (b.st_size, b.st_mtime_ns):
+                with tempfile.NamedTemporaryFile(dir=target, delete=False) as tmp:
+                    pending = Path(tmp.name)
+                try:
+                    shutil.copy2(src, pending)
+                    os.replace(pending, dest)
+                finally:
+                    pending.unlink(missing_ok=True)
                 changed = True
-            managed[kind].append(dest.name)
             saved[kind] += 1
-        except OSError:
-            skipped += 1
+        except OSError as exc:
+            errors.append(f"{relative}: {exc}")
+
     for kind, target in (("rpt", RPT), ("xls", XLS)):
-        for name in prev[kind] - set(managed[kind]):
+        for name in set(previous.get(kind, [])) - set(managed[kind]):
             try:
                 (target / Path(name).name).unlink(missing_ok=True)
                 changed = True
-            except OSError:
-                pass
-    atomic_write_json(FOLDER_CONFIG, {"folder": str(folder), "managed": managed})
-    return {"ok": True, "saved": sum(saved.values()), "rpt": saved["rpt"], "xls": saved["xls"],
-            "skipped": skipped, "folder": str(folder), "changed": changed}
+            except OSError as exc:
+                managed[kind].append(name)
+                errors.append(f"{name}: {exc}")
+    atomic_write_json(FOLDER_CONFIG, {"folder": str(folder), "managed": managed, "sources": sources})
+    return {"ok": not errors, "saved": sum(saved.values()), **saved, "skipped": len(errors),
+            "folder": str(folder), "changed": changed, "errors": errors,
+            "msg": "Không đồng bộ được: " + "; ".join(errors) if errors else ""}
+
 
 
 def clean_staging():
@@ -461,6 +492,7 @@ def clean_staging():
         cfg = {}
     if cfg.get("folder"):
         cfg["managed"] = {"rpt": [], "xls": []}
+        cfg.pop("sources", None)
         atomic_write_json(FOLDER_CONFIG, cfg)
     return {"ok": not errors, "removed": removed, "errors": errors}
 
@@ -602,8 +634,6 @@ def run():
     try:
         d = request.get_json()
         mode = "khoa" if d.get("mode") == "khoa" else "boi"
-        os.environ["GOP_MODE"] = mode
-        os.environ["GOP_OUT"] = OUTS[mode].name
         log = ""
         lock_error = _windows_lock_error(OUTS[mode])
         if lock_error in (32, 33):
@@ -628,7 +658,7 @@ def run():
             if code:
                 return jsonify(ok=False, log=log)
         merge_t0 = time.perf_counter()
-        code, out = merge()
+        code, out = merge(mode)
         log += "== BƯỚC 2: GỘP & SẮP XẾP A-Z ==\n" + out
         log += f"\n[TIME] Thoi gian gop Excel: {time.perf_counter()-merge_t0:.2f}s\n"
         return jsonify(ok=code == 0, log=log)

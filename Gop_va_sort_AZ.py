@@ -1,4 +1,5 @@
 import os
+import sys
 import pandas as pd
 from pathlib import Path
 from collections import defaultdict
@@ -17,47 +18,8 @@ import tempfile
 from PIL import ImageFont
 from datetime import datetime
 
-# Optional job-local inputs; normal merge keeps its existing defaults.
-JOB = globals().get("MERGE_JOB", {})
-ROOT = Path(JOB.get("root", Path(__file__).parent))
-MODE = JOB.get("mode", os.environ.get("GOP_MODE"))
-IS_TEST = bool(JOB.get("test"))
-PROFILE_DIR = Path(JOB.get("log_dir", ROOT / "Logs"))
-PROFILE_DIR.mkdir(exist_ok=True)
-PROFILE_LOG = PROFILE_DIR / "Tong_hop_toc_do.log"
-_PROFILE_T0 = time.perf_counter()
-
-def profile_event(stage, detail=""):
-    elapsed = time.perf_counter() - _PROFILE_T0
-    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} | +{elapsed:8.2f}s | {stage} | {detail}"
-    try:
-        with PROFILE_LOG.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except OSError:
-        pass
-    print("[TIME] " + line, flush=True)
-
-try:
-    PROFILE_LOG.write_text(
-        f"PHARMA DESK - THOI GIAN GOP | {datetime.now():%Y-%m-%d %H:%M:%S}\n",
-        encoding="utf-8"
-    )
-except OSError:
-    pass
-
-TEMPLATE = ROOT / "Mau tong.xlsx"
-SOURCE_DIR = Path(JOB.get("source_dir", ROOT / "Excel_xuat"))
-OUTPUT = ROOT / "Ket_qua_in.xlsx"
-
-# Tim file Excel vua duoc xuat tu cac phieu RPT
-files = sorted([p for p in SOURCE_DIR.glob("*") if p.is_file() and p.suffix.lower() in (".xls", ".xlsx") and not p.name.startswith("~$")])
-profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if MODE == "boi" else "GOP_PHIEU_NGAY_THUONG")
-profile_event("BAT_DAU_DOC_EXCEL", f"So file={len(files)}")
-if not files:
-    raise RuntimeError(f"Khong tim thay file Excel trong thu muc: {SOURCE_DIR}")
-
 def norm_header(value):
-    text = str(value or "").strip().lower()
+    text = str(value or "").strip().lower().replace("đ", "d")
     text = unicodedata.normalize("NFD", text)
     text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
     return re.sub(r"\s+", " ", text).strip()
@@ -199,12 +161,11 @@ def print_font(size, bold):
     # Liberation Sans has compatible metrics with the Arial print template.
     filename = "LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf"
     pixels = round(size * 96 / 72)
-    for directory in (ROOT, Path(__file__).resolve().parent):
-        try:
-            return ImageFont.truetype(str(directory / "ADR" / "fonts" / filename), pixels)
-        except OSError:
-            continue
-    return ImageFont.load_default(size=pixels)
+    directory = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    try:
+        return ImageFont.truetype(str(directory / "ADR" / "fonts" / filename), pixels)
+    except OSError:
+        return ImageFont.load_default(size=pixels)
 
 
 @lru_cache(maxsize=4096)
@@ -246,7 +207,7 @@ def printed_line_count(cell, width):
     return lines
 
 
-def read_report_metadata_from_excel(raw):
+def read_report_metadata_from_excel(raw, is_test=False):
     """Read Kho nhan and So PL from cells in the top of Excel Data-Only export."""
     meta = {"khoa": "", "px": ""}
     cells = []
@@ -273,7 +234,7 @@ def read_report_metadata_from_excel(raw):
                 meta["px_full"] = px_full
                 break
 
-    if IS_TEST:
+    if is_test:
         # This report labels the receiving ward "Kho Nhập" in its own cell.
         for value in cells:
             match = re.match(r"^Kho\s*(?:nhập|nhận)\s*:\s*(.+)", value, re.I)
@@ -297,158 +258,198 @@ def read_report_metadata_from_excel(raw):
         meta["pl_full"] = re.sub(r"\s+", "", pl_match.group(1) if pl_match.lastindex else pl_match.group(0)).rstrip(".")
     return meta
 
-all_data = []
-report_meta = []
-input_errors = []
-for file_index, path in enumerate(files, 1):
-    file_t0 = time.perf_counter()
-    profile_event("DANG_DOC_FILE", f"{file_index}/{len(files)} | {path.name}")
+def merge_reports(job, log=print):
+    """Merge one isolated job and return the rows used for printing."""
+    root = Path(job.get("root", Path(__file__).parent))
+    mode = job.get("mode", "boi")
+    is_test = bool(job.get("test"))
+    profile_dir = Path(job.get("log_dir", root / "Logs"))
+    profile_dir.mkdir(exist_ok=True)
+    profile_log = profile_dir / "Tong_hop_toc_do.log"
+    started = time.perf_counter()
+
+    def profile_event(stage, detail=""):
+        elapsed = time.perf_counter() - started
+        line = f"{datetime.now():%Y-%m-%d %H:%M:%S} | +{elapsed:8.2f}s | {stage} | {detail}"
+        try:
+            with profile_log.open("a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+        log("[TIME] " + line)
+
     try:
-        read_t0 = time.perf_counter()
-        raw = pd.read_excel(path, header=None, dtype=object, engine="xlrd" if path.suffix.lower() == ".xls" else "openpyxl")
-        profile_event("DOC_XLS_XONG", f"{path.name} | {time.perf_counter()-read_t0:.2f}s | {raw.shape[0]} dong x {raw.shape[1]} cot")
-        if raw.empty:
-            print(f"Bo qua {path.name}: file rong.")
-            input_errors.append(f"{path.name}: file rỗng")
-            continue
-        header_row = find_header_row(raw)
-        split_header = False
-        if IS_TEST and header_row is None and raw.shape[1] >= 11:
-            # Verified Crystal "Tình hình xuất nội bộ" export: labels span 3 rows.
-            for h in range(1, min(len(raw)-1, 60)):
-                cells = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h]]
-                prev = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h-1]]
-                nxt = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h+1]]
-                if (cells[0] == "stt" and "ten duoc" in cells[1]
-                        and any(v in ("ma duoc", "ma dược") for v in prev)
-                        and cells[6] in ("đvt", "dvt")
-                        and cells[9] in ("đon gia", "don gia")
-                        and cells[10] == "thanh tien" and nxt[8] == "thuc xuat"):
-                    header_row = h + 1
-                    split_header = True
-                    break
-        if header_row is None:
-            input_errors.append(f"{path.name}: không nhận diện được tiêu đề phiếu")
-            print(f"Bo qua {path.name}: khong tu nhan dien duoc dong tieu de. 10 dong dau:")
-            print(raw.head(10).fillna("").to_string(index=False, header=False))
-            continue
+        profile_log.write_text(
+            f"PHARMA DESK - THOI GIAN GOP | {datetime.now():%Y-%m-%d %H:%M:%S}\n",
+            encoding="utf-8"
+        )
+    except OSError:
+        pass
 
-        headers = []
-        for x in raw.iloc[header_row].tolist():
-            headers.append(str(x).strip() if not pd.isna(x) else "")
-        data = raw.iloc[header_row + 1:].copy()
-        if split_header:
-            headers = ["STT", "Mã", "Tên dược, vật tư, hàm lượng", "Phụ 1", "Phụ 2", "Phụ 3",
-                       "ĐVT", "Yêu cầu", "Thực xuất", "Đơn giá", "Thành tiền"] + [f"Phụ {i}" for i in range(11, raw.shape[1])]
-        data.columns = headers
+    template = root / "Mau tong.xlsx"
+    source_dir = Path(job.get("source_dir", root / "Excel_xuat"))
 
-        # Normalize likely Crystal field-label variants to the names expected below.
-        rename = {}
-        for col in data.columns:
-            n = norm_header(col)
-            if n in ("mã", "ma", "mã thuốc", "ma thuoc", "mã dược", "ma duoc", "code"):
-                rename[col] = "Mã"
-            elif "tên dược" in n or "ten duoc" in n or "tên thuốc" in n or "ten thuoc" in n:
-                rename[col] = "Tên dược, vật tư, hàm lượng"
-            elif n in ("đvt", "dvt", "đơn vị tính", "don vi tinh", "đơn vị", "don vi"):
-                rename[col] = "ĐVT"
-            elif n in ("đơn giá", "don gia", "unit price"):
-                rename[col] = "Đơn giá"
-            elif n in ("thành tiền", "thanh tien", "amount"):
-                rename[col] = "Thành tiền"
-            elif n in ("thực xuất", "thuc xuat", "số lượng thực xuất", "so luong thuc xuat"):
-                rename[col] = "Thực xuất"
-            elif n in ("stt", "số thứ tự", "so thu tu"):
-                rename[col] = "STT"
-        data = data.rename(columns=rename)
+    # Tim file Excel vua duoc xuat tu cac phieu RPT
+    files = sorted([p for p in source_dir.glob("*") if p.is_file() and p.suffix.lower() in (".xls", ".xlsx") and not p.name.startswith("~$")])
+    profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if mode == "boi" else "GOP_PHIEU_NGAY_THUONG")
+    profile_event("BAT_DAU_DOC_EXCEL", f"So file={len(files)}")
+    if not files:
+        raise RuntimeError(f"Khong tim thay file Excel trong thu muc: {source_dir}")
 
-        required = ["Mã", "Tên dược, vật tư, hàm lượng"]
-        if any(c not in data.columns for c in required):
-            input_errors.append(f"{path.name}: thiếu cột bắt buộc")
-            print(f"Bo qua {path.name}: thieu cot bat buoc sau khi nhan dien tieu de.")
-            print("Cac cot nhan duoc:", list(data.columns))
-            continue
+    all_data = []
+    report_meta = []
+    input_errors = []
+    for file_index, path in enumerate(files, 1):
+        file_t0 = time.perf_counter()
+        profile_event("DANG_DOC_FILE", f"{file_index}/{len(files)} | {path.name}")
+        try:
+            read_t0 = time.perf_counter()
+            raw = pd.read_excel(path, header=None, dtype=object, engine="xlrd" if path.suffix.lower() == ".xls" else "openpyxl")
+            profile_event("DOC_XLS_XONG", f"{path.name} | {time.perf_counter()-read_t0:.2f}s | {raw.shape[0]} dong x {raw.shape[1]} cot")
+            if raw.empty:
+                log(f"Bo qua {path.name}: file rong.")
+                input_errors.append(f"{path.name}: file rỗng")
+                continue
+            header_row = find_header_row(raw)
+            split_header = False
+            if is_test and header_row is None and raw.shape[1] >= 11:
+                # Verified Crystal "Tình hình xuất nội bộ" export: labels span 3 rows.
+                for h in range(1, min(len(raw)-1, 60)):
+                    cells = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h]]
+                    prev = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h-1]]
+                    nxt = [norm_header(v) if not pd.isna(v) else "" for v in raw.iloc[h+1]]
+                    if (cells[0] == "stt" and "ten duoc" in cells[1]
+                            and any(v in ("ma duoc", "ma dược") for v in prev)
+                            and cells[6] in ("đvt", "dvt")
+                            and cells[9] in ("đon gia", "don gia")
+                            and cells[10] == "thanh tien" and nxt[8] == "thuc xuat"):
+                        header_row = h + 1
+                        split_header = True
+                        break
+            if header_row is None:
+                input_errors.append(f"{path.name}: không nhận diện được tiêu đề phiếu")
+                log(f"Bo qua {path.name}: khong nhan dien duoc dong tieu de.")
+                continue
 
-        # Drop blank/non-detail rows. STT is optional in some data-only exports.
-        if "STT" in data.columns:
-            data = data[pd.to_numeric(data["STT"], errors="coerce").notna()].copy()
-        else:
-            data = data[data["Mã"].notna()].copy()
-        data = data[data["Mã"].astype(str).str.strip().ne("")].copy()
-        if data.empty:
-            input_errors.append(f"{path.name}: không có dòng chi tiết hợp lệ")
-            print(f"Bo qua {path.name}: khong co dong chi tiet.")
-            continue
+            headers = []
+            for x in raw.iloc[header_row].tolist():
+                headers.append(str(x).strip() if not pd.isna(x) else "")
+            data = raw.iloc[header_row + 1:].copy()
+            if split_header:
+                headers = ["STT", "Mã", "Tên dược, vật tư, hàm lượng", "Phụ 1", "Phụ 2", "Phụ 3",
+                           "ĐVT", "Yêu cầu", "Thực xuất", "Đơn giá", "Thành tiền"] + [f"Phụ {i}" for i in range(11, raw.shape[1])]
+            data.columns = headers
 
-        if IS_TEST:
-            if "Thực xuất" not in data.columns:
-                raise ValueError(f"{path.name}: thiếu cột Thực xuất (số lượng).")
-            quantities = pd.to_numeric(data["Thực xuất"], errors="coerce")
-            if quantities.isna().any() or not quantities.map(math.isfinite).all():
-                raise ValueError(f"{path.name}: cột Thực xuất có số lượng trống hoặc không hợp lệ.")
-            # Both reports use the exact same parser as the normal merge.
-            # Multiply the BEFORE quantities by -1; AFTER quantities stay unchanged.
-            data["Thực xuất"] = quantities * (-1 if path.stem == "before" else 1)
+            # Normalize likely Crystal field-label variants to the names expected below.
+            rename = {}
+            for col in data.columns:
+                n = norm_header(col)
+                if n in ("mã", "ma", "mã thuốc", "ma thuoc", "mã dược", "ma duoc", "code"):
+                    rename[col] = "Mã"
+                elif "tên dược" in n or "ten duoc" in n or "tên thuốc" in n or "ten thuoc" in n:
+                    rename[col] = "Tên dược, vật tư, hàm lượng"
+                elif n in ("đvt", "dvt", "đơn vị tính", "don vi tinh", "đơn vị", "don vi"):
+                    rename[col] = "ĐVT"
+                elif n in ("đơn giá", "don gia", "unit price"):
+                    rename[col] = "Đơn giá"
+                elif n in ("thành tiền", "thanh tien", "amount"):
+                    rename[col] = "Thành tiền"
+                elif n in ("thực xuất", "thuc xuat", "số lượng thực xuất", "so luong thuc xuat"):
+                    rename[col] = "Thực xuất"
+                elif n in ("stt", "số thứ tự", "so thu tu"):
+                    rename[col] = "STT"
+            data = data.rename(columns=rename)
 
-        # Ensure expected fields exist even if Crystal export omitted one.
-        for col in ["ĐVT", "Đơn giá", "Thành tiền", "Thực xuất"]:
-            if col not in data.columns:
-                data[col] = 0 if col in ("Đơn giá", "Thành tiền", "Thực xuất") else ""
-        ingredient_cols = [c for c in data.columns if norm_header(c) in ("hoat chat", "ten hoat chat")]
-        data["_ingredients"] = list(data[ingredient_cols].itertuples(index=False, name=None)) if ingredient_cols else [()] * len(data)
-        meta = read_report_metadata_from_excel(raw)
-        meta["file"] = path.name
-        report_meta.append(meta)
-        data["Kho nhận"] = meta.get("khoa", "")
-        data["Số PX"] = meta.get("px", "")
-        data["File nguồn"] = path.name
-        all_data.append(data)
-        print(f"Da doc {path.name}: {len(data)} dong (tieu de dong {header_row + 1})")
-        profile_event("PHAN_TICH_FILE_XONG", f"{path.name} | {len(data)} dong chi tiet | tong {time.perf_counter()-file_t0:.2f}s")
-    except Exception as e:
-        input_errors.append(f"{path.name}: {e}")
-        profile_event("LOI_DOC_FILE", f"{path.name} | {e}")
-        print(f"LOI doc {path.name}: {e}")
-        if IS_TEST:
-            raise
+            required = ["Mã", "Tên dược, vật tư, hàm lượng"]
+            if any(c not in data.columns for c in required):
+                input_errors.append(f"{path.name}: thiếu cột bắt buộc")
+                log(f"Bo qua {path.name}: thieu cot bat buoc sau khi nhan dien tieu de.")
+                log(f"Cac cot nhan duoc: {list(data.columns)}")
+                continue
 
-if input_errors:
-    raise ValueError("Chưa gộp đủ đầu vào; chưa tạo báo cáo mới. Kiểm tra các file: " + "; ".join(input_errors))
-profile_event("KET_THUC_DOC_EXCEL", f"So file hop le={len(all_data)} | Tong dong={sum(len(x) for x in all_data)}")
-if IS_TEST and (len(all_data) != 2 or {m["file"] for m in report_meta} != {"before.xls", "after.xls"}):
-    raise ValueError("Chưa đọc đủ hai phiếu trước và sau bằng quy trình tổng hợp phiếu lĩnh. Tải hai Excel trung gian để kiểm tra.")
-if not all_data:
-    raise RuntimeError("Khong tim thay file Excel nao co cau truc phieu xuat hop le.")
+            numeric_fields = ["Thực xuất", "Đơn giá"] if is_test else ["Đơn giá", "Thành tiền"]
+            for field in numeric_fields:
+                if field not in data.columns:
+                    raise ValueError(f"Dòng {header_row + 1}: thiếu cột {field}.")
 
-# Boi hoan tu truc: gom tat ca phieu, khong tach theo Kho nhan.
-reports_by_kho = {"BOI_HOAN_TU_TRUC": all_data}
-meta_by_kho = {"BOI_HOAN_TU_TRUC": report_meta}
+            missing_code = data["Mã"].isna() | data["Mã"].astype(str).str.strip().eq("")
+            if "STT" in data.columns:
+                detail = pd.to_numeric(data["STT"], errors="coerce").notna()
+            else:
+                names = data["Tên dược, vật tư, hàm lượng"].fillna("").map(norm_header)
+                footer = names.str.match(r"^(?:tong(?: cong)?|cong khoan|grand total|total)\b")
+                named_item = names.ne("") & ~footer & data[numeric_fields].notna().any(axis=1)
+                detail = ~missing_code | named_item
+            invalid_code = detail & missing_code
+            if invalid_code.any():
+                row = data.index[invalid_code][0] + 1
+                raise ValueError(f"Dòng {row}: thiếu mã thuốc.")
+            data = data.loc[detail].copy()
+            if data.empty:
+                input_errors.append(f"{path.name}: không có dòng chi tiết hợp lệ")
+                log(f"Bo qua {path.name}: khong co dong chi tiet.")
+                continue
 
-for khoa_title in ["BOI_HOAN_TU_TRUC"]:
-    group_data = reports_by_kho[khoa_title]
-    group_meta = meta_by_kho[khoa_title]
-    print(f"\n===== DANG TAO FILE CHO KHO NHAN: {khoa_title} =====")
-    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", khoa_title).strip("_") or "CHUA_XAC_DINH"
-    output_path = Path(JOB.get("output", ROOT / os.environ.get("GOP_OUT", "Tong_hop_boi_hoan_tu_truc.xlsx")))
-    px_numbers = []
-    for m in group_meta:
-        if m.get("px") and m["px"] not in px_numbers:
-            px_numbers.append(m["px"])
+            for field in numeric_fields:
+                column = data[field]
+                values = pd.to_numeric(column, errors="coerce")
+                # Một số bản xuất lưu số thập phân tiếng Việt dưới dạng chuỗi.
+                missing = values.isna()
+                if missing.any():
+                    local = column[missing].astype(str).str.strip()
+                    local = local[local.str.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d+")]
+                    values.loc[local.index] = pd.to_numeric(
+                        local.str.replace(".", "", regex=False).str.replace(",", ".", regex=False))
 
+                invalid = ~values.map(math.isfinite)
+                if invalid.any():
+                    row = data.index[invalid][0] + 1
+                    raise ValueError(f"Dòng {row}: {field} trống hoặc không phải số hữu hạn.")
+                data[field] = values
+            if is_test and path.stem == "before":
+                data["Thực xuất"] *= -1
+            for col, default in (("ĐVT", ""), ("Thực xuất", 0), ("Thành tiền", 0)):
+                if col not in data:
+                    data[col] = default
+            ingredient_cols = [c for c in data.columns if norm_header(c) in ("hoat chat", "ten hoat chat")]
+            data["_ingredients"] = list(data[ingredient_cols].itertuples(index=False, name=None)) if ingredient_cols else [()] * len(data)
+            meta = read_report_metadata_from_excel(raw, is_test)
+            meta["file"] = path.name
+            report_meta.append(meta)
+            data["Kho nhận"] = meta.get("khoa", "")
+            data["Số PX"] = meta.get("px", "")
+            data["File nguồn"] = path.name
+            all_data.append(data)
+            log(f"Da doc {path.name}: {len(data)} dong (tieu de dong {header_row + 1})")
+            profile_event("PHAN_TICH_FILE_XONG", f"{path.name} | {len(data)} dong chi tiet | tong {time.perf_counter()-file_t0:.2f}s")
+        except Exception as e:
+            input_errors.append(f"{path.name}: {e}")
+            profile_event("LOI_DOC_FILE", f"{path.name} | {e}")
+            log(f"LOI doc {path.name}: {e}")
+            if is_test:
+                raise
+
+    if input_errors:
+        raise ValueError("Chưa gộp đủ đầu vào; chưa tạo báo cáo mới. Kiểm tra các file: " + "; ".join(input_errors))
+    profile_event("KET_THUC_DOC_EXCEL", f"So file hop le={len(all_data)} | Tong dong={sum(len(x) for x in all_data)}")
+    if is_test and (len(all_data) != 2 or {m["file"] for m in report_meta} != {"before.xls", "after.xls"}):
+        raise ValueError("Chưa đọc đủ hai phiếu trước và sau bằng quy trình tổng hợp phiếu lĩnh. Tải hai Excel trung gian để kiểm tra.")
+    if not all_data:
+        raise RuntimeError("Khong tim thay file Excel nao co cau truc phieu xuat hop le.")
+
+    group_data, group_meta = all_data, report_meta
+    output_path = Path(job.get("output", root / "Tong_hop_boi_hoan_tu_truc.xlsx"))
     stage_t0 = time.perf_counter()
     merged = pd.concat(group_data, ignore_index=True)
     profile_event("CONCAT_XONG", f"{len(merged)} dong | {time.perf_counter()-stage_t0:.2f}s")
     profile_event("KICH_THUOC_DU_LIEU", f"{len(files)} file Excel | {len(merged)} dong chi tiet")
     merged["Mã"] = merged["Mã"].astype(str).str.strip()
-    for col in ["Đơn giá", "Thành tiền"]:
-        if col in merged.columns:
-            merged[col] = pd.to_numeric(merged[col], errors="coerce").fillna(0)
 
     template_t0 = time.perf_counter()
-    wb = openpyxl.load_workbook(TEMPLATE, rich_text=True)
+    wb = openpyxl.load_workbook(template, rich_text=True)
     if "Sheet2" not in wb.sheetnames or "In" not in wb.sheetnames:
         raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
-    profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {TEMPLATE.name}")
+    profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {template.name}")
     ws_lookup = wb["Sheet2"]
     # Giữ thứ tự của các dòng trùng mã để tra nhóm theo toàn bộ danh mục
     # khi cần. Tra trực tiếp theo mã dùng dòng cuối như trong mẫu gốc.
@@ -487,15 +488,15 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
     group_t0 = time.perf_counter()
     by_code = merged.groupby("Mã", dropna=False, sort=False)
     grouped = by_code.agg(
-        qty=("Thực xuất" if IS_TEST else "Đơn giá", "sum"),
-        amount=("Đơn giá" if IS_TEST else "Thành tiền", "first" if IS_TEST else "sum"),
+        qty=("Thực xuất" if is_test else "Đơn giá", "sum"),
+        amount=("Đơn giá" if is_test else "Thành tiền", "first" if is_test else "sum"),
         source_name=("Tên dược, vật tư, hàm lượng", "first"),
         source_unit=("ĐVT", "first"),
     ).reset_index()
     profile_event("GROUP_BY_XONG", f"{len(grouped)} ma thuoc | {time.perf_counter()-group_t0:.2f}s")
 
     new_drugs = {}
-    if not IS_TEST and not set(grouped["Mã"]).issubset(row_by_code):
+    if not is_test and not set(grouped["Mã"]).issubset(row_by_code):
         groups_by_name = defaultdict(set)
         groups_by_ingredient = defaultdict(set)
         for _, r in catalog_rows:
@@ -525,14 +526,14 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         if code in new_drugs:
             group, matched_by = new_drugs[code]
             if matched_by:
-                print(f"Mã mới {code}: phân nhóm {group} theo {matched_by}.")
+                log(f"Mã mới {code}: phân nhóm {group} theo {matched_by}.")
             else:
-                print(f"Mã mới {code}: chưa xác định được nhóm duy nhất, xếp vào Khác.")
+                log(f"Mã mới {code}: chưa xác định được nhóm duy nhất, xếp vào Khác.")
         elif is_blank(group):
             group = "Khác"
         group = str(group).strip()
         name_cell = ws_lookup.cell(catalog_row, 3) if catalog_row else None
-        if not IS_TEST and name_cell is not None and not is_blank(name_cell.value):
+        if not is_test and name_cell is not None and not is_blank(name_cell.value):
             name = catalog_display_name(name_cell, ws_lookup.cell(catalog_row, 6))
         elif is_blank(source_name):
             name = str(name_cell.value or "") if name_cell is not None else ""
@@ -540,7 +541,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
             name = str(source_name).strip()
             if "(" in name:
                 name = name.split("(", 1)[0].strip()
-        if not IS_TEST and show_quantity_parts.search(str(name)):
+        if not is_test and show_quantity_parts.search(str(name)):
             parts = by_code.get_group(code_value)["Đơn giá"]
             if len(parts) > 1 and all(math.isfinite(value) for value in parts):
                 detail = " + ".join(format(value, ".15g").replace(".", ",") for value in parts)
@@ -555,7 +556,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
             "price": float(amount_value or 0),
         })
 
-    if IS_TEST:
+    if is_test:
         records = [r for r in records if not math.isclose(r["qty"], 0, abs_tol=1e-9)]
 
     records.sort(key=lambda x: (str(x["group"]).strip().casefold(), str(x["code"]).strip().casefold()))
@@ -601,7 +602,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         if ws.max_row > 1:
             ws.delete_rows(2, ws.max_row - 1)
         cols = list(merged.columns.drop("_ingredients")[:11])
-        if IS_TEST and "File nguồn" not in cols:
+        if is_test and "File nguồn" not in cols:
             cols.append("File nguồn")
         for j, col in enumerate(cols, 1):
             ws.cell(1, j).value = col
@@ -636,14 +637,14 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
     ws_in.insert_rows(1, 2)
     ws_in.merge_cells("A1:F1")
     ws_in.merge_cells("A2:F2")
-    if MODE == "khoa":
+    if mode == "khoa":
         khos = []
         for m in group_meta:
             k = re.sub(r"^Kho\s+", "", (m.get("khoa") or "").strip(), flags=re.I)
             if k and k.casefold() not in [x.casefold() for x in khos]:
                 khos.append(k)
         if len(khos) > 1:
-            print("CANH BAO: co nhieu khoa nhan khac nhau: " + ", ".join(khos))
+            log("CANH BAO: co nhieu khoa nhan khac nhau: " + ", ".join(khos))
         title_text = "TỔNG HỢP PHIẾU LĨNH KHOA " + (", ".join(khos).upper() if khos else "KHÔNG XÁC ĐỊNH")
     else:
         title_text = "TỔNG HỢP PHIẾU BỒI HOÀN TỦ TRỰC"
@@ -659,12 +660,12 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
                 res.append(v)
         return res
     px_list, pl_list = collect("px_full"), collect("pl_full")
-    if MODE == "khoa":
+    if mode == "khoa":
         parts = ["Tổng hợp phiếu lĩnh số: " + (", ".join(pl_list) or "KHÔNG ĐỌC ĐƯỢC")]
     else:
         parts = ["Số phiếu xuất kho: " + (", ".join(px_list) or "KHÔNG ĐỌC ĐƯỢC")]
-    if IS_TEST:
-        ward = str(JOB.get("khoa") or (", ".join(khos) if khos else "")).strip()
+    if is_test:
+        ward = str(job.get("khoa") or (", ".join(khos) if khos else "")).strip()
         ward = re.sub(r"^(?:Kho\s+)?(?:Trại\s+|Khoa\s+)?", "", ward, flags=re.I).strip()
         title_text = "TỔNG HỢP PHIẾU LĨNH KHOA" + (" " + ward.upper() if ward else "")
         parts = []
@@ -678,7 +679,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
     ws_in["A2"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws_in.row_dimensions[1].height = 24
 
-    if not IS_TEST:
+    if not is_test:
         widths = {col: ws_in.column_dimensions[col].width or 8.43 for col in "ABCDEF"}
         merged_width = sum(widths.values())
         subtitle = ws_in["A2"]
@@ -695,7 +696,7 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         ws_in.page_setup.fitToWidth = 1
         ws_in.page_setup.fitToHeight = 0
 
-    if IS_TEST:
+    if is_test:
         # Remove the old before/after subtitle row entirely.
         ws_in.unmerge_cells("A2:F2")
         ws_in.delete_rows(2)
@@ -723,10 +724,18 @@ for khoa_title in ["BOI_HOAN_TU_TRUC"]:
         if os.path.exists(temporary_output):
             os.unlink(temporary_output)
     profile_event("LUU_FILE_KET_QUA_XONG", f"{output_path.name} | {time.perf_counter()-save_t0:.2f}s")
-    profile_event("TONG_THOI_GIAN_GOP", f"{time.perf_counter()-_PROFILE_T0:.2f}s")
-    print("\\nHOAN TAT")
-    print(f"So file Excel da gop: {len(group_data)}")
-    print(f"So dong chi tiet sau khi gop: {len(merged)}")
-    print(f"So ma thuoc sau khi tong hop: {len(records)}")
-    print("Sheet In da sap xep phan nhom A-Z, sau do ma thuoc A-Z.")
-    print(f"File ket qua: {output_path}")
+    profile_event("TONG_THOI_GIAN_GOP", f"{time.perf_counter()-started:.2f}s")
+    log("\\nHOAN TAT")
+    log(f"So file Excel da gop: {len(group_data)}")
+    log(f"So dong chi tiet sau khi gop: {len(merged)}")
+    log(f"So ma thuoc sau khi tong hop: {len(records)}")
+    log("Sheet In da sap xep phan nhom A-Z, sau do ma thuoc A-Z.")
+    log(f"File ket qua: {output_path}")
+    return records
+
+
+if __name__ == "__main__":
+    merge_reports({"mode": os.getenv("GOP_MODE", "boi"),
+                   "output": Path(__file__).parent / os.getenv("GOP_OUT", "Tong_hop_boi_hoan_tu_truc.xlsx")})
+elif "MERGE_JOB" in globals():
+    records = merge_reports(MERGE_JOB)

@@ -364,5 +364,185 @@ class Regressions(unittest.TestCase):
         wb=load_workbook(out,read_only=True);self.assertIn('In',wb.sheetnames);wb.close()
 
 
+    def test_template_contains_only_empty_data_prototypes(self):
+        doc = Document(self.root / 'TUONG_TAC' / 'Mau_tuong_tac_thuoc.docx')
+        for index in (1, 3, 4, 5):
+            table = doc.tables[index]
+            self.assertEqual(len(table.rows), 2)
+            self.assertTrue(any(c.text.strip() for c in table.rows[0].cells))
+            self.assertTrue(all(not c.text.strip() for c in table.rows[1].cells))
+
+    def test_merge_recognises_uppercase_price_and_aborts_on_bad_detail(self):
+        from Gop_va_sort_AZ import merge_reports
+        folder = self.scratch / 'numeric_inputs'
+        folder.mkdir()
+        src = folder / 'rows.xlsx'
+        output = self.scratch / 'checked.xlsx'
+        job = {'source_dir': folder, 'output': output, 'root': self.root}
+        header = ['STT', 'Mã', 'Tên thuốc', 'ĐƠN GIÁ', 'Thành tiền']
+        workbook(src, [header, [1, 'TEST', 'Thuốc mẫu', '7,5', 20]])
+        self.assertEqual(merge_reports(job, lambda _: None)[0]['qty'], 7.5)
+        expected = output.read_bytes()
+        for columns, row, message in [
+            (header, [1, None, 'Thuốc', 3, 4], 'Dòng 2: thiếu mã'),
+            (header, [1, 'TEST', 'Thuốc', 'lỗi', 4], 'Dòng 2: Đơn giá'),
+            (header[:3], [1, 'TEST', 'Thuốc'], 'Dòng 1: thiếu cột')]:
+            workbook(src, [columns, row])
+            with self.assertRaisesRegex(ValueError, 'rows.xlsx.*' + message):
+                merge_reports(job, lambda _: None)
+            self.assertEqual(output.read_bytes(), expected)
+
+    def test_ambiguous_catalog_requires_review_for_all_four_file_outputs(self):
+        folder = self.scratch / 'reviewed_four_files'
+        folder.mkdir()
+        paths = {k: folder / (k + '.xlsx') for k in ('khu', 'bhyt', 'noi', 'dm')}
+        def catalog_line(code, ven, dose):
+            r = [None] * 27
+            r[1], r[2], r[4], r[5], r[8], r[10], r[26] = code, 'Thuốc mẫu', 'Mẫu', dose, 'Viên', 'Hộp', ven
+            return r
+        def request_four(endpoint, review_id=''):
+            uploads = {k: (io.BytesIO(v.read_bytes()), v.name) for k, v in paths.items()}
+            if endpoint == 'compare-month':
+                prev = folder / 'previous.xlsx'
+                workbook(prev, [['Tên thuốc','VEN','Thành tiền'],['Mẫu','V',15]])
+                uploads['prev'] = (io.BytesIO(prev.read_bytes()), prev.name)
+            return self.post('/api/abc/' + endpoint, data=dict(
+                uploads, four='1', opts=json.dumps({'month': 8, 'year': 2025}), review_id=review_id))
+        workbook(paths['bhyt'], [])
+        workbook(paths['noi'], [])
+        workbook(paths['khu'], [[None, 'NEW1', 'Thuoc mau 50mg', 'Viên', 2, None, 10]])
+        for order in [('V', 'N'), ('N', 'V')]:
+            workbook(paths['dm'], [catalog_line('M001', order[0], '10mg'), catalog_line('M002', order[1], '10mg')])
+            rows, info = self.abc.prepare_four_files(*(paths[k] for k in ('khu','bhyt','noi','dm')))
+            self.assertEqual((rows[0]['hl'], rows[0]['ven']), ('', 'E'))
+            self.assertIn('Chưa đối chiếu', info['reviews'][0]['status'])
+        workbook(paths['khu'], [[None, 'NEW1', 'Thuoc mau 10mg', 'Viên', 2, None, 10]])
+        info = request_four('inspect-four').json
+        self.assertIn('Chưa đối chiếu', info['reviews'][0]['status'])
+        for endpoint in ('generate-four', 'export-month', 'compare-month'):
+            self.assertEqual(request_four(endpoint).status_code, 400)
+            self.assertTrue(request_four(endpoint, info['review_id']).json['ok'])
+        workbook(paths['khu'], [[None, 'NEW1', 'Thuoc mau 10mg', 'Viên', 3, None, 10]])
+        self.assertEqual(request_four('export-month', info['review_id']).status_code, 400)
+
+    def test_same_day_visits_and_daily_cross_visit_pairs(self):
+        day = datetime.date(2026, 3, 1)
+        rules = {'drugs': {d: {'ten': d, 'codes':[d]} for d in ('a','b')}, 'pairs':[['a','b']]}
+        def calculate(orders):
+            rows = [dict(mabn='TEST', day=day, so_ba=visit, ma=drug, ten='Mẫu', ns='', khoa='Khoa',
+                         thuoc='', hc='') for visit, drug in orders]
+            events, _ = self.ttt.detect(rows, rules)
+            return self.ttt.aggregate(events, rows, rules, [])
+        split = calculate([('BA01','a'), ('','b')])
+        self.assertEqual((split['n_noi'], split['n_ngoai'], len(split['cross_visit'])), (0,0,1))
+        self.assertEqual(split['pairs'][0]['n'], 1)
+        out = self.scratch / 'interactions.docx'
+        self.ttt.make_report(out, 3, 2026, split, self.root / 'TUONG_TAC' / 'Mau_tuong_tac_thuoc.docx')
+        self.assertEqual(Document(out).tables[-1].rows[1].cells[1].text, 'TEST')
+        both = calculate([(visit, drug) for visit in ('BA01','') for drug in ('a','b')])
+        self.assertEqual((both['n_noi'],both['n_ngoai'],len(both['cross_visit'])), (1,1,0))
+
+    def test_late_tdm_sample_requires_dose_history(self):
+        payload = dict(dose1=1000, tinf1=2, tau=12, weight=70, t1=2, c1=30, c2=15)
+        url = '/api/tdm/vanco/two'
+        for steady in ('Y', 'N'):
+            for t2 in (10, 11):
+                params = dict(payload, steady=steady, t2=t2)
+                for decision in ('','given'):
+                    response = self.post(url, json=dict(params, intervening_dose=decision))
+                    self.assertEqual(response.status_code, 400)
+                response = self.post(url, json=dict(params, intervening_dose='held'))
+                self.assertTrue(response.json['ok'])
+                self.assertTrue(response.json['warnings'])
+        self.assertTrue(self.post(url, json=dict(payload, t2=9.9)).json['ok'])
+
+    def test_failed_sync_preserves_bytes_and_supports_retry(self):
+        source = self.scratch / 'sync_inputs'
+        source.mkdir()
+        src = source / 'synctest.rpt'
+        dest = self.appmod.RPT / src.name
+        src.write_bytes(b'first')
+        self.assertTrue(self.appmod.sync_selected_folder(source)['ok'])
+        src.write_bytes(b'updated source')
+        def fail_copy(source_path, destination):
+            Path(destination).write_bytes(b'partial')
+            raise OSError('simulated copy failure')
+        with patch.object(shutil, 'copy2', side_effect=fail_copy):
+            result = self.appmod.sync_selected_folder(source)
+        self.assertFalse(result['ok'])
+        self.assertIn(src.name, result['msg'])
+        self.assertEqual(dest.read_bytes(), b'first')
+        self.assertTrue(self.appmod.sync_selected_folder(source)['ok'])
+        self.assertEqual(dest.read_bytes(), src.read_bytes())
+
+    def test_sheet_selection_preserves_header_score_and_row_count(self):
+        path = self.scratch / 'many_sheets.xlsx'
+        wb = Workbook()
+        wb.active.append(['Chú thích'])
+        for name, count in [('Nhỏ',1), ('Lớn',3), ('Cùng kích thước',3)]:
+            ws = wb.create_sheet(name)
+            ws.append(['Tên thuốc','VEN','Thành tiền'])
+            for i in range(count):
+                ws.append([f'Mẫu {i}', 'V', 10])
+        wb.save(path)
+        rows, info = self.abc.read_drug_file(path)
+        self.assertEqual((info['sheet'], len(rows)), ('Lớn',3))
+        rows, info = self.abc.read_drug_file(path, 'Nhỏ')
+        self.assertEqual((info['sheet'], len(rows)), ('Nhỏ',1))
+
+
+    def test_browser_adr_draft_lifecycle(self):
+        import threading
+        from werkzeug.serving import make_server
+        try:
+            from playwright.sync_api import sync_playwright, expect
+        except ImportError:
+            self.skipTest('Kiểm thử giao diện cần Playwright và Chromium.')
+        server = make_server('127.0.0.1', 0, self.appmod.app, threaded=True)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            with sync_playwright() as driver:
+                executable = shutil.which('chromium') or driver.chromium.executable_path
+                if not Path(executable).is_file():
+                    self.skipTest('Chưa cài Chromium cho kiểm thử giao diện.')
+                browser = driver.chromium.launch(executable_path=executable)
+                try:
+                    page = browser.new_page()
+                    page.on('dialog', lambda dialog: dialog.accept())
+                    page.goto(f'http://127.0.0.1:{server.server_port}/')
+                    page.locator('#sidebarToggle').click()
+                    page.locator('#tabAdr').click()
+                    name = page.locator('[data-ap="ten_bn"]')
+                    select = page.locator('#adrDraftSel')
+                    save = page.get_by_role('button', name='Lưu bản nháp', exact=True)
+                    name.fill('Biểu mẫu giả lập')
+                    with page.expect_response(lambda r: r.url.endswith('/api/adr/draft') and r.request.method == 'POST') as first:
+                        save.click()
+                    draft = first.value.json()['name']
+                    expect(select).to_have_value(draft)
+                    page.get_by_role('button', name='Báo cáo mới', exact=True).click()
+                    expect(select).to_have_value('')
+                    select.select_option(draft)
+                    page.get_by_role('button', name='Mở', exact=True).click()
+                    expect(name).to_have_value('Biểu mẫu giả lập')
+                    total = select.locator('option').count()
+                    name.fill('Bản nháp đã chỉnh sửa')
+                    with page.expect_response(lambda r: r.url.endswith('/api/adr/drafts')) as updated:
+                        save.click()
+                    self.assertEqual(len(updated.value.json()['drafts']), total - 1)
+                    expect(select).to_have_value(draft)
+                    expect(select.locator('option:checked')).to_contain_text('Bản nháp đã chỉnh sửa')
+                    page.get_by_role('button', name='Xoá', exact=True).click()
+                    expect(select).to_have_value('')
+                    expect(select.locator('option')).to_have_count(total - 1)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+
+
 if __name__=='__main__':
     unittest.main()

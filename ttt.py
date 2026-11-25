@@ -10,7 +10,7 @@ import datetime, functools, hashlib, json, os, re, shutil, threading
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
-from common import save_document, iter_sheets, atomic_write_json, atomic_write_text, file_routes, fill_rows, find_par, guarded, norm, read_sheets, repl_group, safe, upload
+from common import save_document, sheet_headers, sheet_rows, atomic_write_json, atomic_write_text, file_routes, fill_rows, find_par, guarded, norm, read_sheets, repl_group, safe, upload
 
 CFG = {"root": Path("."), "data": Path(".")}
 _LOCK = threading.Lock()
@@ -323,27 +323,27 @@ def to_date(v, dmy_default=False, amb=None):
 
 def read_prescriptions(path, dmy=False):
     best = None
-    for name, data in iter_sheets(path):
-        for hi, row in enumerate(data[:20]):
+    for name, count, headers in sheet_headers(path, 20):
+        for hi, row in enumerate(headers):
             c = _map(row)
             if {"mabn", "ngay"} <= set(c) and {"ma", "ma_duoc"} & c.keys():
-                score = (name.lower() == "tuongtacthuoc", len(c), len(data))
+                score = (name.lower() == "tuongtacthuoc", len(c), count)
                 if best is None or score > best[0]:
-                    best = (score, name, data, hi, c)
+                    best = (score, name, row, hi, c)
                 break
     if best is None:
         raise ValueError("Không thấy bảng kê thuốc: cần Mã y tế, Ngày Y Lệnh, Mã dược "
                          "hoặc định dạng cũ MaBN, ngaychidinh, mahoatchat.")
-    _, sname, data, hi, c = best
+    _, sname, header, hi, c = best
     rows, bad_date, amb = [], 0, []
     catalogue = load_drug_codes() if "ma_duoc" in c else None
     code_stats = {"assigned": 0, "unknown": 0, "blank": 0, "ambiguous": 0}
     unmapped = set()
-    if "ngay y lenh" == norm(data[hi][c["ngay"]]):
+    if "ngay y lenh" == norm(header[c["ngay"]]):
         dmy = True
     # suy ra dinh dang ngay cua ca file: co so >12 o vi tri dau -> d/m/y; o vi tri sau -> m/d/y
     first_big = second_big = 0
-    for r in data[hi + 1:]:
+    for r in sheet_rows(path, sname, hi + 2):
         v = r[c["ngay"]] if c["ngay"] < len(r) else None
         mt = re.match(r"\s*(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})", v) if isinstance(v, str) else None
         if mt:
@@ -353,7 +353,7 @@ def read_prescriptions(path, dmy=False):
         dmy = True
     elif second_big and not first_big:
         dmy = False
-    for r in data[hi + 1:]:
+    for r in sheet_rows(path, sname, hi + 2):
         g = lambda k: r[c[k]] if k in c and c[k] < len(r) else None
         mabn = _clean(g("mabn"))
         if not mabn:
@@ -435,11 +435,24 @@ def detect(rows, rules, by_name=False):
     events = []
     for (mabn, day), dm in groups.items():
         for d in dm:
-            for p, ab in partner.get(d, {}).items():
-                if p in dm and d < p:
-                    ra, rb = dm[ab[0]], dm[ab[1]]
-                    if any(x != y for x in ra for y in rb):  # 2 dong thuoc khac nhau
-                        events.append({"mabn": mabn, "day": day, "a": ab[0], "b": ab[1], "rows": sorted(set(ra) | set(rb))})
+            for partner_id, (a, b) in partner.get(d, {}).items():
+                if partner_id not in dm or d >= partner_id:
+                    continue
+                combined = set(dm[a]) | set(dm[b])
+                if len(combined) < 2:
+                    continue
+                by_encounter = defaultdict(set)
+                for i in combined:
+                    by_encounter[rows[i]['so_ba']].add(i)
+                base = {"mabn": mabn, "day": day, "a": a, "b": b}
+                found = False
+                for encounter, indices in by_encounter.items():
+                    if len(indices) >= 2 and indices.intersection(dm[a]) and indices.intersection(dm[b]):
+                        events.append(dict(base, so_ba=encounter, rows=sorted(indices)))
+                        found = True
+                if not found:
+                    # The SQL rule matches by patient and day, even across encounters.
+                    events.append(dict(base, so_ba=None, rows=sorted(combined)))
     events.sort(key=lambda e: (e["day"], e["mabn"], e["a"], e["b"]))
     return events, matched
 
@@ -481,14 +494,19 @@ def aggregate(events, rows, rules, kb, month=None, year=None):
                 if r[k] and not p[k]:
                     p[k] = r[k]
         e["khoa"] = "; ".join(sorted({r["khoa"] for r in rs if r["khoa"]}))
-        e["so_ba"] = next((r['so_ba'] for r in rs if r['so_ba']), '')
         e["noi"] = bool(e['so_ba'])
     pair_pat = defaultdict(set)
     for e in events:
         pair_pat[(e["a"], e["b"])].add(e["mabn"])
     pair_rows = sorted(pair_pat.items(), key=lambda kv: (-len(kv[1]), ten[kv[0][0]], ten[kv[0][1]]))
     detail = {True: OrderedDict(), False: OrderedDict()}
+    cross_visit = []
     for e in events:
+        if e['so_ba'] is None:
+            cross_visit.append({"day": e["day"], "mabn": e["mabn"],
+                                "pair": f"{ten[e['a']]} + {ten[e['b']]}",
+                                "khoa": e["khoa"]})
+            continue
         k = (e["mabn"], e["a"], e["b"], e["khoa"], e['so_ba'])
         detail[e["noi"]].setdefault(k, []).append(e["day"])
 
@@ -510,9 +528,9 @@ def aggregate(events, rows, rules, kb, month=None, year=None):
     return {"pairs": [{"pair": f"{ten[a]} + {ten[b]}", "n": len(s)} for (a, b), s in pair_rows],
             "kb_rows": kb_rows, "missing": missing,
             "noi": rows_of(True), "ngoai": rows_of(False),
-            "n_noi": len({e["mabn"] for e in events if e["noi"]}),
-            "n_ngoai": len({e["mabn"] for e in events if not e["noi"]}),
-            "n_events": len(events)}
+            "n_noi": len({(e["mabn"], e["so_ba"]) for e in events if e["noi"]}),
+            "n_ngoai": len({(e["mabn"], e["day"]) for e in events if e["so_ba"] == ""}),
+            "n_events": len(events), "cross_visit": cross_visit}
 
 
 def detect_period(rows):
@@ -556,6 +574,15 @@ def make_report(out_path, month, year, R, template):
                        for i, r in enumerate(R["noi"], 1)], "Không có")
     fill_rows(t_ngoai, [[str(i), r["dates"], r["id"], r["ten"], r["ns"], r["a"], r["b"], r["khoa"]]
                          for i, r in enumerate(R["ngoai"], 1)], "Không có")
+    if R['cross_visit']:
+        doc.add_paragraph("Cặp thuốc cùng ngày ở các lượt điều trị khác nhau – cần đối chiếu")
+        table = doc.add_table(rows=1, cols=4)
+        for cell, label in zip(table.rows[0].cells, ("Ngày", "Mã y tế", "Cặp tương tác", "Khoa")):
+            cell.text = label
+        for event in R['cross_visit']:
+            values = (event['day'].strftime('%d/%m/%Y'), event['mabn'], event['pair'], event['khoa'])
+            for cell, value in zip(table.add_row().cells, values):
+                cell.text = value
     save_document(doc,out_path)
 
 
@@ -567,6 +594,8 @@ def generate(path, month, year, by_name=False, dmy=False):
     warnings = list(info["warnings"])
     events, matched = detect(rows, rules, by_name)
     R = aggregate(events, rows, rules, kb, month, year)
+    if R['cross_visit']:
+        warnings.append(f"{len(R['cross_visit'])} lượt có cặp thuốc ở các lượt điều trị khác nhau cùng ngày. Xem bảng cần đối chiếu cuối báo cáo.")
     allp = {e["mabn"] for e in events}
     inp = {e["mabn"] for e in events if e["day"].month == month and e["day"].year == year}
     out_of_period = len(allp - inp)

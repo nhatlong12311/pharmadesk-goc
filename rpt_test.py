@@ -6,7 +6,6 @@ import subprocess
 import tempfile
 import threading
 import uuid
-import runpy
 from pathlib import Path
 from flask import Blueprint, jsonify, request, send_file, render_template_string
 
@@ -19,12 +18,12 @@ def init(root, data):
     DATA.mkdir(parents=True, exist_ok=True)
 
 def merge_test(folder, output, before_name, after_name, khoa=""):
-    state = runpy.run_path(str(ROOT / 'Gop_va_sort_AZ.py'), init_globals={'MERGE_JOB': {
+    from Gop_va_sort_AZ import merge_reports
+    return merge_reports({
         'test': True, 'mode': 'khoa', 'root': ROOT,
         'source_dir': folder / 'Excel_xuat', 'log_dir': folder / 'Logs',
         'output': output, 'before_name': before_name, 'after_name': after_name, 'khoa': khoa,
-    }})
-    return state['records']
+    })
 
 def convert_rpt(files, folder):
     if os.name != 'nt': raise ValueError('Chuyển RPT cần chạy trên Windows có Crystal Reports 10 như chức năng tổng hợp hiện tại.')
