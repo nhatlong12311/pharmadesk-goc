@@ -7,6 +7,7 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
+import gemini_credentials as credentials
 from common import norm
 
 blueprint = Blueprint("assistant_ai", __name__, url_prefix="/api/assistant")
@@ -130,9 +131,32 @@ class GeminiError(Exception):
         self.status = status
 
 
-def gemini_answer(key, system, history, question):
+def validate_key(key):
     if not re.fullmatch(r"[!-~]{1,512}", key):
-        raise GeminiError("Hãy dán khóa API từ Google AI Studio vào mục Nguồn trả lời.", 400)
+        raise ValueError("Hãy dán khóa API từ Google AI Studio vào mục Nguồn trả lời.")
+    return key
+
+
+@blueprint.errorhandler(credentials.CredentialStoreError)
+def credential_error(exc):
+    return jsonify(ok=False, supported=credentials.win32cred is not None, msg=str(exc)), 503
+
+
+@blueprint.route("/credential", methods=["GET", "PUT", "DELETE"])
+def gemini_credential():
+    if request.method == "PUT":
+        credentials.save_key(validate_key(request.headers.get("X-PharmaDesk-Gemini-Key", "")))
+        saved = True
+    elif request.method == "DELETE":
+        credentials.forget_key()
+        saved = False
+    else:
+        saved = credentials.win32cred is not None and bool(credentials.read_key())
+    return jsonify(ok=True, supported=credentials.win32cred is not None, saved=saved)
+
+
+def gemini_answer(key, system, history, question):
+    validate_key(key)
     contents = [{"role": "model" if msg["role"] == "assistant" else "user",
                  "parts": [{"text": msg["content"]}]} for msg in history]
     contents.append({"role": "user", "parts": [{"text": question}]})
@@ -196,7 +220,7 @@ def read_turn(body):
         raise ValueError("Nguồn trả lời không hợp lệ.")
     raw_context = body.get("context", {})
     if provider == "gemini":
-        for flag in ("shareContext", "shareHistory"):
+        for flag in ("shareContext", "shareHistory", "useSavedKey"):
             if type(body.get(flag, False)) is not bool:
                 raise ValueError("Tùy chọn chia sẻ không hợp lệ.")
         if not body.get("shareHistory"):
@@ -222,7 +246,8 @@ def read_turn(body):
 
 @blueprint.post("/chat")
 def chat():
-    question, provider, model, history, context = read_turn(request.get_json(silent=True))
+    body = request.get_json(silent=True)
+    question, provider, model, history, context = read_turn(body)
     if context is None:
         topic = find_topic(question)
         guide, module = (topic[3], topic[1]) if topic else (FALLBACK, None)
@@ -245,7 +270,12 @@ def chat():
         else:
             system += "\nNgười dùng chưa chia sẻ tình trạng phiên. Nếu cần, hướng dẫn họ bật “Gửi thông tin phiên”."
         if provider == "gemini":
-            answer = gemini_answer(request.headers.get("X-PharmaDesk-Gemini-Key", ""), system, history, question)
+            key = request.headers.get("X-PharmaDesk-Gemini-Key", "")
+            if not key and body.get("useSavedKey"):
+                key = credentials.read_key()
+                if not key:
+                    return jsonify(ok=False, savedKeyMissing=True, msg="Khóa đã lưu đã được xóa. Hãy nhập lại khóa Gemini."), 400
+            answer = gemini_answer(key, system, history, question)
             return jsonify(ok=True, answer=answer, module=module, reference=guide if module else None)
         if model not in available_models():
             raise ModelError("Mô hình đã chọn không có trên máy. Hãy làm mới danh sách mô hình.")

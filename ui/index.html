@@ -735,7 +735,12 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <label for="aiCloudKey">Khóa API Gemini</label>
       <input id="aiCloudKey" type="password" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="aiKeyHelp">
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy khóa tại Google AI Studio ↗</a>
-      <p id="aiKeyHelp">Dán khóa vào ô trên. Khóa chỉ được giữ trong tab này. Hạn mức và phí phụ thuộc vào dự án Google của bạn.</p>
+      <p id="aiKeyHelp">Bạn có thể dùng khóa trong phiên này.</p>
+      <div class="ai-key-actions">
+        <button type="button" id="aiRemember" hidden>Ghi nhớ khóa trên máy này</button>
+        <button type="button" id="aiForget" hidden>Quên khóa đã lưu</button>
+      </div>
+      <p id="aiKeyStatus" role="status" hidden></p>
       <label class="ai-choice"><input type="checkbox" id="aiShareContext">Gửi thông tin phiên (phân hệ, bước và số đếm)</label>
       <label class="ai-choice"><input type="checkbox" id="aiShareHistory">Gửi kèm tối đa 4 lượt hỏi đáp Gemini kể từ khi bật</label>
     </div>

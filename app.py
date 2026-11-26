@@ -68,6 +68,8 @@ def validate_request():
             return jsonify(ok=False, msg='Phiên làm việc đã thay đổi. Hãy tải lại trang.'), 403
         if request.endpoint == 'assistant_ai.chat':
             request.max_content_length = 96 * 1024
+        elif request.endpoint == 'assistant_ai.gemini_credential':
+            request.max_content_length = 4096
         if request.is_json and not isinstance(request.get_json(silent=True), dict):
             return jsonify(ok=False, msg='Nội dung yêu cầu phải là một đối tượng JSON.'), 400
         if request.path in _STAGING_MUTATIONS:

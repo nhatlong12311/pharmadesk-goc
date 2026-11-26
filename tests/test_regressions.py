@@ -73,6 +73,14 @@ class Regressions(unittest.TestCase):
         oversized = self.post('/api/assistant/chat', json={"question": "x"*100_000})
         self.assertEqual(oversized.status_code, 413)
 
+    def test_credential_changes_require_session_and_origin(self):
+        for method in ("PUT", "DELETE"):
+            with self.subTest(method=method):
+                path = "/api/assistant/credential"
+                self.assertEqual(self.client.open(path, method=method).status_code, 403)
+                headers = {"Origin": "https://review.invalid", "X-PharmaDesk-Token": self.appmod.SESSION_TOKEN}
+                self.assertEqual(self.client.open(path, method=method, headers=headers).status_code, 403)
+
     def test_03_cleanup_preserves_originals(self):
         source = self.scratch/'source'
         source.mkdir(exist_ok=True)

@@ -26,9 +26,9 @@ Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn En
 
 1. Trong **Hỏi PharmaDesk AI**, chọn **Dùng Gemini qua mạng**. Nếu đang có hội thoại, mở **Nguồn trả lời → Gemini qua mạng**.
 2. Bấm **Lấy khóa tại Google AI Studio**, đăng nhập Google, chọn **Create API key**, chọn dự án và sao chép khóa. [Google AI Studio](https://aistudio.google.com/apikey)
-3. Trở về PharmaDesk, dán khóa vào ô **Khóa API Gemini**, nhập câu hỏi và bấm **Gửi**. Ví dụ “Số phiếu PL và PX hiển thị thế nào?”.
+3. Trở về PharmaDesk, dán khóa vào ô **Khóa API Gemini**. Trên máy cá nhân dùng Windows, bấm **Ghi nhớ khóa trên máy này** để những lần mở sau trợ lý tự chọn Gemini và dùng lại khóa. Nhập câu hỏi rồi bấm **Gửi**. Ví dụ “Số phiếu PL và PX hiển thị thế nào?”.
 
-Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, bước và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. PharmaDesk giữ khóa trong bộ nhớ của tab và xóa khi tải lại trang hoặc chuyển sang nguồn khác. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
+Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, bước và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. Nếu chọn ghi nhớ, Windows lưu khóa trong Trình quản lý thông tin xác thực của tài khoản đang đăng nhập. Mở **Nguồn trả lời → Gemini qua mạng** để **Quên khóa đã lưu** hoặc dán khóa mới rồi bấm **Cập nhật khóa đã lưu**. Nếu chỉ nhập mà không bấm ghi nhớ, khóa vừa nhập chỉ dùng trong tab hiện tại. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
 
 **Hỏi đáp bằng mô hình trên máy** cần một mô hình hội thoại cục bộ. Trên Windows, cài và mở [Ollama](https://ollama.com/download/windows), sau đó tải một mô hình bằng PowerShell. Lần tải đầu cần Internet.
 

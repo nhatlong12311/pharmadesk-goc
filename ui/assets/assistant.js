@@ -13,13 +13,28 @@
   let pending = null;
   let discovering = false;
   let preferred = null;
+  let canRemember = false;
+  let savedKey = false;
+  let checkingKey = false;
+  let changingKey = false;
 
   function updateControls() {
-    $('aiSend').disabled = !!pending || !input.value.trim();
+    $('aiSend').disabled = !!pending || changingKey || !input.value.trim();
     $('aiNew').disabled = !pending && !transcript.childElementCount && !input.value;
     $('aiRefresh').disabled = !!pending || discovering;
-    select.disabled = !!pending;
-    key.disabled = shareContext.disabled = shareHistory.disabled = !!pending;
+    select.disabled = !!pending || changingKey;
+    key.disabled = shareContext.disabled = shareHistory.disabled = !!pending || changingKey;
+    const typed = key.value.trim();
+    $('aiRemember').hidden = !canRemember || (savedKey && !typed);
+    $('aiRemember').textContent = savedKey ? 'Cập nhật khóa đã lưu' : 'Ghi nhớ khóa trên máy này';
+    $('aiRemember').disabled = !!pending || changingKey || checkingKey || !typed;
+    $('aiForget').hidden = !savedKey;
+    $('aiForget').disabled = !!pending || changingKey || checkingKey;
+    key.placeholder = savedKey ? 'Nhập khóa mới nếu muốn thay đổi' : '';
+    $('aiKeyHelp').textContent = savedKey
+      ? 'Đã ghi nhớ khóa cho tài khoản Windows này. Bạn có thể gửi câu hỏi ngay.'
+      : canRemember ? 'Ghi nhớ để lần sau mở PharmaDesk, trợ lý tự chọn Gemini và dùng khóa đã lưu.'
+                    : 'Bạn có thể dùng khóa trong phiên này.';
   }
 
   function scrollToLatest() {
@@ -72,6 +87,61 @@
     }
   }
 
+  function keyStatus(text) {
+    $('aiKeyStatus').textContent = text;
+    $('aiKeyStatus').hidden = !text;
+  }
+
+  async function checkSavedKey() {
+    if (checkingKey || changingKey || pending) return;
+    checkingKey = true;
+    updateControls();
+    try {
+      const result = await api('/api/assistant/credential');
+      canRemember = !!result.supported;
+      if (!result.ok) throw new Error(result.msg);
+      savedKey = result.saved;
+      if (savedKey && preferred === null && !pending) {
+        preferred = select.value = 'gemini';
+        showSource();
+      }
+    } catch (error) {
+      keyStatus(error.message || 'Chưa kiểm tra được khóa đã lưu.');
+    } finally {
+      checkingKey = false;
+      updateControls();
+    }
+  }
+
+  async function changeSavedKey(save) {
+    if (changingKey || checkingKey || pending) return;
+    const headers = {};
+    if (save) {
+      const value = key.value.trim();
+      if (!/^[!-~]{1,512}$/.test(value)) {
+        keyStatus('Hãy kiểm tra lại khóa vừa nhập.');
+        key.focus();
+        return;
+      }
+      headers['X-PharmaDesk-Gemini-Key'] = value;
+    }
+    changingKey = true;
+    updateControls();
+    try {
+      const result = await api('/api/assistant/credential', {method: save ? 'PUT' : 'DELETE', headers});
+      if (!result.ok) throw new Error(result.msg);
+      savedKey = result.saved;
+      key.value = '';
+      cloudTurns.length = 0;
+      keyStatus(save ? 'Đã lưu vào Trình quản lý thông tin xác thực của Windows.' : 'Đã xóa khóa khỏi máy.');
+    } catch (error) {
+      keyStatus(error.message || 'Chưa cập nhật được khóa đã lưu.');
+    } finally {
+      changingKey = false;
+      updateControls();
+    }
+  }
+
   function currentContext() {
     const tab = document.querySelector('#sidebarNav [aria-current="page"]');
     const count = id => {
@@ -113,9 +183,11 @@
 
   async function ask(text) {
     const question = text.trim();
-    if (!question || pending) return;
+    if (!question || pending || changingKey) return;
+    if (checkingKey && preferred === null) preferred = select.value;
     const cloud = isCloud();
-    if (cloud && (!key.value.trim() || !/^[!-~]+$/.test(key.value.trim()))) {
+    const typedKey = key.value.trim();
+    if (cloud && (typedKey ? !/^[!-~]{1,512}$/.test(typedKey) : !savedKey)) {
       $('aiSettings').open = true;
       if (!input.value) input.value = question;
       notify('Hãy dán khóa API từ Google AI Studio vào mục Nguồn trả lời.', true);
@@ -129,7 +201,8 @@
     const body = {question};
     if (cloud) {
       body.provider = 'gemini';
-      headers['X-PharmaDesk-Gemini-Key'] = key.value.trim();
+      if (typedKey) headers['X-PharmaDesk-Gemini-Key'] = typedKey;
+      else body.useSavedKey = true;
       body.shareContext = shareContext.checked;
       body.shareHistory = shareHistory.checked;
       if (body.shareContext) body.context = currentContext();
@@ -149,6 +222,11 @@
         method: 'POST', headers, signal: controller.signal, body: JSON.stringify(body)
       });
       if (pending !== controller) return;
+      if (result.savedKeyMissing) {
+        savedKey = false;
+        $('aiSettings').open = true;
+        keyStatus('');
+      }
       if (!result.ok) throw new Error(result.msg || 'Không nhận được câu trả lời.');
       const turn = message(label, result.answer);
       if (result.reference) {
@@ -186,12 +264,17 @@
   $('askAi').addEventListener('click', () => {
     dialog.showModal();
     input.focus();
+    checkSavedKey();
     refreshModels();
   });
+  $('aiRemember').addEventListener('click', () => changeSavedKey(true));
+  $('aiForget').addEventListener('click', () => changeSavedKey(false));
+  key.addEventListener('input', () => { keyStatus(''); updateControls(); });
   $('aiClose').addEventListener('click', () => dialog.close());
   $('aiRefresh').addEventListener('click', refreshModels);
   select.addEventListener('change', () => {
     preferred = select.value;
+    keyStatus('');
     cloudTurns.length = 0;
     if (!isCloud()) {
       key.value = '';
