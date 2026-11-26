@@ -404,6 +404,12 @@ class Regressions(unittest.TestCase):
             self.assertTrue(merged['ok'], merged)
             self.assertEqual(merged['mode'], 'boi')
             self.assertEqual(sorted(p['file'] for p in merged['preview']['files']), ['Khoa/first.xlsx', 'first.xlsx'])
+            with patch.object(app, 'IS_WIN', True), patch.object(os, 'startfile', create=True) as launch:
+                current = merged['report']['revision']
+                self.assertTrue(self.post('/api/open?mode=boi', json={'revision': current}).json['ok'])
+                launch.assert_called_once_with(str(app.OUTS['boi']))
+                self.assertEqual(self.post('/api/open?mode=boi', json={'revision': 'older'}).status_code, 409)
+                self.assertEqual(launch.call_count, 1)
             self.assertEqual(len(list(settings.glob('pharmadesk-slips-*'))), 0)
             self.assertIn('preview', self.client.get('/api/result?preview=1').json)
             self.assertTrue(self.post('/api/slips/clean', json={}).json['ok'])

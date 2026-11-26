@@ -466,9 +466,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div id="folderPath"></div>
     </div>
     <div class="slip-actions">
-      <button class="ghost" type="button" id="slipRefresh">Làm mới</button>
+      <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và quét lại thư mục phiếu">Làm mới</button>
       <button class="ghost" type="button" id="slipClean" title="Dọn bản tạm và kết quả đang xem. Giữ phiếu gốc.">Làm sạch</button>
       <button class="go" type="button" id="slipRun">Tổng hợp</button>
+      <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()">Mở Excel</button>
     </div>
   </div>
   <p id="slipStatus" role="status">Đang nhận diện phiếu…</p>
@@ -499,7 +500,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   </div>
   <div class="bar"><input id="q" placeholder="Tìm theo mã hoặc tên thuốc..." oninput="draw()">
     <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
-    <button class="ghost" data-report-action disabled onclick="openXl()">Mở bằng Excel</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="tw"><table><thead><tr><th>Mã</th><th>Tên dược</th><th class="n">Thực xuất</th><th>ĐVT</th><th class="n">Thành tiền</th></tr></thead><tbody id="tb"></tbody></table></div>
 </section>
@@ -721,7 +721,7 @@ document.addEventListener('keydown',event=>{
  }
 });
 
-let items=[],PV=[],resultMode=null;
+let items=[],PV=[],resultMode=null,resultRevision=null;
 const api=(u,o)=>fetch(u,o).then(r=>r.json());
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function toast(m,t){t=t||(/không|lỗi|chưa|cần/i.test(m)?'er':'ok');const e=document.createElement('div');e.className='t '+t;e.textContent=m;$('toast').appendChild(e);setTimeout(()=>e.remove(),t==='er'?6000:3500)}
@@ -854,10 +854,20 @@ function renderRunError(logText){
   }
 }
 function doPrint(){if(!items.length)return toast('Chưa có dữ liệu để in.');print()}
-async function openXl(){const r=await post('/api/open?mode='+resultMode,{});if(!r.ok)toast(r.msg)}
+async function openXl(){
+  if(!resultMode)return;
+  try {
+    const response=await post('/api/open?mode='+resultMode,{revision:resultRevision});
+    if(!response.ok)toast(response.msg,'er');
+  } catch {
+    toast('Chưa mở được tệp Excel. Hãy thử lại.','er');
+  }
+}
 async function quitApp(){if(!confirm('Thoát phần mềm?'))return;await fetch('/api/quit',{method:'POST'}).catch(()=>{});document.body.innerHTML='<p style="padding:60px;text-align:center;font-size:18px">Đã thoát phần mềm. Có thể đóng tab này.</p>'}
 function displayReport(report){
   resultMode=report.mode || null;
+  resultRevision=report.revision || null;
+  $('slipOpen').hidden=!resultMode;
   items=report.items || [];
   $('sub').textContent=report.title?'· '+report.title+(report.sub?' — '+report.sub.replace(/\n/g,' · '):''):'';
   $('legacyResult').hidden=!resultMode;

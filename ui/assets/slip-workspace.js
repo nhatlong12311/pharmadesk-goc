@@ -43,8 +43,15 @@ function renderSlipFiles() {
 
 $('slipOptions').ontoggle = () => { if ($('slipOptions').open) renderSlipFiles(); };
 
-async function scanSlips(manual = false) {
-  if (slipBusy || (scanning && !manual)) return;
+function clearInventory() {
+  slipInventory = null;
+  $('slipFiles').replaceChildren();
+  $('sessionRpt').textContent = $('sessionExcel').textContent = '—';
+  $('slipDelete').hidden = true;
+}
+
+async function scanSlips(force = false) {
+  if (slipBusy || (scanning && !force)) return;
   const seq = ++slipScan;
   scanning = true;
   try {
@@ -54,18 +61,10 @@ async function scanSlips(manual = false) {
     if (!reply.ok) throw new Error(reply.msg);
     const data = reply.unchanged ? {...slipInventory, has_result: reply.has_result} : reply;
     updateInventory(data);
-    if (manual) {
-      clearGuideError();
-      $('slipStatus').textContent = 'Đã làm mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.';
-      setS('SẴN SÀNG', '');
-    }
   } catch (error) {
     if (seq !== slipScan) return;
-    slipInventory = null;
+    clearInventory();
     resetSlipView();
-    $('slipFiles').replaceChildren();
-    $('sessionRpt').textContent = $('sessionExcel').textContent = '—';
-    $('slipDelete').hidden = true;
     $('slipStatus').textContent = error.message || 'Chưa đọc được thư mục nguồn.';
   } finally {
     if (seq === slipScan) scanning = false;
@@ -96,7 +95,21 @@ async function slipAction(label, operation) {
   }
 }
 
-$('slipRefresh').onclick = () => scanSlips(true);
+async function clearSlipSession() {
+  const result = await post('/api/slips/clean', {});
+  if (!result.ok) throw new Error(result.msg);
+  resetSlipView();
+  setLog('Đã làm sạch phiên.');
+}
+
+$('slipRefresh').onclick = () => slipAction('ĐANG LÀM MỚI', async () => {
+  await clearSlipSession();
+  clearInventory();
+  const data = await api('/api/slips');
+  if (!data.ok) throw new Error(data.msg);
+  updateInventory(data);
+  $('slipStatus').textContent = 'Đã bắt đầu phiên mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.';
+});
 $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () => {
   const data = await post('/api/select-folder', {quick: true});
   if (!data.ok) throw new Error(data.msg);
@@ -122,10 +135,7 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   }
 });
 $('slipClean').onclick = () => slipAction('ĐANG LÀM SẠCH', async () => {
-  const result = await post('/api/slips/clean', {});
-  if (!result.ok) throw new Error(result.msg);
-  resetSlipView();
-  setLog('Đã làm sạch phiên.');
+  await clearSlipSession();
   $('slipStatus').textContent = 'Đã làm sạch phiên. Các phiếu gốc vẫn nằm trong thư mục nguồn.';
 });
 $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
@@ -141,6 +151,8 @@ $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
   $('slipStatus').textContent = resultMode ? 'Đang xem kết quả đã lưu gần nhất.' : 'Chưa có kết quả đã lưu.';
 });
 $('only').onchange = () => {
+  clearGuideError();
+  setS('SẴN SÀNG', '');
   resetSlipView();
   slipInventory = null;
   scanSlips(true);

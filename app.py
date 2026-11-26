@@ -54,7 +54,7 @@ VERSION = "V3.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean', '/api/open'}
 
 
 @app.before_request
@@ -763,6 +763,10 @@ def run():
 _RES = {}
 
 
+def report_revision(mode, stat):
+    return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}"
+
+
 def read_result(mode):
     fp = OUTS[mode]
     if not fp.exists():
@@ -778,7 +782,7 @@ def read_result(mode):
                   "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
         _RES.clear()
         _RES[key] = {"title": rows[0][0], "sub": rows[1][0], "items": items, "mtime": st.st_mtime}
-    return {"mode": mode, "revision": f"{mode}-{st.st_mtime_ns}-{st.st_size}", **_RES[key]}
+    return {"mode": mode, "revision": report_revision(mode, st), **_RES[key]}
 
 
 @app.get("/api/result")
@@ -806,12 +810,19 @@ def quit_app():
 
 @app.post("/api/open")
 def open_excel():
-    fp = OUTS[result_mode()]
-    if not fp.exists():
-        return jsonify(ok=False, msg="Chưa có file kết quả. Hãy bấm Bắt đầu tổng hợp trước.")
+    mode = result_mode()
+    fp = OUTS[mode]
+    if not fp.is_file():
+        return jsonify(ok=False, msg="Chưa có tệp kết quả. Hãy bấm Tổng hợp trước.")
+    expected = (request.get_json(silent=True) or {}).get("revision")
+    if expected and expected != report_revision(mode, fp.stat()):
+        return jsonify(ok=False, msg="Tệp kết quả đã thay đổi. Hãy xem kết quả gần nhất rồi mở Excel."), 409
     if not IS_WIN:
         return jsonify(ok=False, msg="Chỉ mở được bằng Excel trên Windows. Hãy dùng nút Tải Excel.")
-    os.startfile(str(fp))
+    try:
+        os.startfile(str(fp))
+    except OSError:
+        return jsonify(ok=False, msg="Windows chưa mở được tệp. Hãy kiểm tra ứng dụng mở tệp .xlsx hoặc chọn Tải Excel.")
     return jsonify(ok=True)
 
 
