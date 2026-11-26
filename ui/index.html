@@ -8,23 +8,23 @@
 [hidden]{display:none!important}
 :root {
   color-scheme: light dark;
-  --bg: #f4f7f6;
+  --bg: #f1f5fb;
   --card: #ffffff;
-  --surface-container-low: #f7faf8;
-  --surface-container: #edf4f0;
-  --surface-container-high: #e4eee9;
-  --ink: #172e29;
-  --mute: #516761;
-  --line: #d9e4de;
-  --outline: #798f87;
-  --pri: #096852;
+  --surface-container-low: #f6f8fd;
+  --surface-container: #eef3fa;
+  --surface-container-high: #e3ebf7;
+  --ink: #172b49;
+  --mute: #4c607b;
+  --line: #dce5f1;
+  --outline: #7588a3;
+  --pri: #225da5;
   --pri2: var(--pri);
   --on-primary: #fff;
-  --primary-container: #dcf4e9;
-  --on-primary-container: #064c3b;
-  --chip: #edf5f1;
-  --on-chip: #205b49;
-  --hover: #09685210;
+  --primary-container: #e2efff;
+  --on-primary-container: #144f95;
+  --chip: #eef4fc;
+  --on-chip: #304e77;
+  --hover: #225da510;
   --ok: #146c42;
   --success-container: #d2f3dd;
   --err: #a32b25;
@@ -37,22 +37,22 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111e1b;
-    --card: #192925;
-    --surface-container-low: #172521;
-    --surface-container: #22352e;
-    --surface-container-high: #2c4038;
-    --ink: #e5f2eb;
-    --mute: #afc5bb;
-    --line: #344b41;
-    --outline: #859f92;
-    --pri: #83dbba;
-    --on-primary: #063b2d;
-    --primary-container: #184836;
-    --on-primary-container: #dcf4e9;
-    --chip: #233f34;
-    --on-chip: #c5ebda;
-    --hover: #83dbba16;
+    --bg: #101c2e;
+    --card: #1b2b40;
+    --surface-container-low: #19283c;
+    --surface-container: #21354b;
+    --surface-container-high: #2b405b;
+    --ink: #eaf2ff;
+    --mute: #b8cae2;
+    --line: #334961;
+    --outline: #92aac5;
+    --pri: #9dc9ff;
+    --on-primary: #102e50;
+    --primary-container: #203f65;
+    --on-primary-container: #e2efff;
+    --chip: #243951;
+    --on-chip: #d3e5ff;
+    --hover: #9dc9ff16;
     --ok: #9addad;
     --success-container: #143a25;
     --err: #ffb4ab;
@@ -429,43 +429,42 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <link rel="stylesheet" href="/ui/assets/workspace.css">
 </head>
 <body>
-<header class="sidebar">
-  <div class="app-brand">
-    <span class="logo" aria-hidden="true"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none"/></svg></span>
-    <span class="brand">Pharma<span>Desk</span></span>
+<header class="workspace-header">
+  <div class="topbar">
+    <div class="app-brand">
+      <span class="logo" aria-hidden="true"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none"/></svg></span>
+      <span class="brand">Pharma<span>Desk</span></span>
+      <span class="version-label" id="ver"></span>
+    </div>
     <button type="button" class="mobile-nav" id="mobileNav" aria-controls="sidebarNav" aria-expanded="false">Phân hệ <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
-  </div>
-  <nav id="sidebarNav" class="tabs" aria-label="Phân hệ PharmaDesk">
-    <div class="nav-group">Nghiệp vụ dược</div>
-    <button type="button" class="tab on" id="tabGop" aria-controls="gopMain" aria-current="page" onclick="showTab('gop')" aria-label="Tổng hợp phiếu" title="Tổng hợp phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tổng hợp phiếu</span></button>
-    <button type="button" class="tab" id="tabTru" aria-controls="truMain" onclick="showTab('tru')" aria-label="Trừ tổng" title="Trừ tổng"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M5 5h5v3H5zM14 16h5v3h-5z"/></svg><span>Trừ tổng</span></button>
-    <button type="button" class="tab" id="tabAbc" aria-controls="abcMain" onclick="showTab('abc')" aria-label="Báo cáo ABC/VEN" title="Báo cáo ABC/VEN"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4M13 16V8M18 16V5"/></svg><span>Báo cáo ABC/VEN</span></button>
-    <div class="nav-group">Dược lâm sàng</div>
-    <button type="button" class="tab" id="tabTtt" aria-controls="tttMain" onclick="showTab('ttt')" aria-label="Tương tác thuốc" title="Tương tác thuốc"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg><span>Tương tác thuốc</span></button>
-    <button type="button" class="tab" id="tabTdm" aria-controls="tdmMain" onclick="showTab('tdm')" aria-label="TDM" title="TDM"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>TDM</span></button>
-    <button type="button" class="tab" id="tabAdr" aria-controls="adrMain" onclick="showTab('adr')" aria-label="Báo cáo ADR" title="Báo cáo ADR"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg><span>Báo cáo ADR</span></button>
-  </nav>
-  <div class="sidebar-foot">
-    <span class="version-label"><span>Phiên bản</span> <b id="ver"></b></span>
-    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-controls="sidebarNav" aria-expanded="true" aria-label="Thu gọn thanh điều hướng" title="Thu gọn thanh điều hướng"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
-  </div>
-</header>
-
-<div class="screen-heading">
-  <div class="workspace-bar">
-    <div class="breadcrumb"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></svg><span>Không gian làm việc</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg><b id="moduleGroup">Nghiệp vụ dược</b></div>
+    <div class="nav-capsule">
+      <nav id="sidebarNav" class="tabs" aria-label="Phân hệ PharmaDesk">
+        <div class="nav-group">Nghiệp vụ dược</div>
+        <button type="button" class="tab on" id="tabGop" aria-controls="gopMain" aria-current="page" onclick="showTab('gop')" aria-label="Tổng hợp phiếu" title="Tổng hợp phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tổng hợp phiếu</span></button>
+        <button type="button" class="tab" id="tabTru" aria-controls="truMain" onclick="showTab('tru')" aria-label="Trừ tổng" title="Trừ tổng"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M5 5h5v3H5zM14 16h5v3h-5z"/></svg><span>Trừ tổng</span></button>
+        <button type="button" class="tab" id="tabAbc" aria-controls="abcMain" onclick="showTab('abc')" aria-label="Báo cáo ABC/VEN" title="Báo cáo ABC/VEN"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4M13 16V8M18 16V5"/></svg><span>Báo cáo ABC/VEN</span></button>
+        <div class="nav-group">Dược lâm sàng</div>
+        <button type="button" class="tab" id="tabTtt" aria-controls="tttMain" onclick="showTab('ttt')" aria-label="Tương tác thuốc" title="Tương tác thuốc"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg><span>Tương tác thuốc</span></button>
+        <button type="button" class="tab" id="tabTdm" aria-controls="tdmMain" onclick="showTab('tdm')" aria-label="TDM" title="TDM"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>TDM</span></button>
+        <button type="button" class="tab" id="tabAdr" aria-controls="adrMain" onclick="showTab('adr')" aria-label="Báo cáo ADR" title="Báo cáo ADR"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg><span>Báo cáo ADR</span></button>
+      </nav>
+      <button type="button" class="nav-label-toggle" id="sidebarToggle" aria-controls="sidebarNav" aria-expanded="false" aria-label="Hiện tên các phân hệ" title="Hiện tên các phân hệ"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4m8-8 4 4-4 4M4 12h16"/></svg></button>
+    </div>
     <div class="app-actions">
       <span class="status" id="status" role="status">SẴN SÀNG</span>
       <button class="app-exit" type="button" onclick="quitApp()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4"/></svg>Thoát</button>
     </div>
   </div>
-  <div class="module-banner" id="moduleBanner" data-module="gop">
-    <div class="banner-text">
-      <h1 id="screenTitle">Tổng hợp phiếu thuốc</h1>
-      <p id="screenDescription">Một khoa nhận sẽ tạo phiếu lĩnh khoa. Từ hai khoa nhận, phần mềm tự gộp thành phiếu bồi hoàn tủ trực.</p>
+  <div class="screen-heading">
+    <div class="module-banner" id="moduleBanner" data-module="gop">
+      <div class="banner-text">
+        <span class="module-group" id="moduleGroup">Nghiệp vụ dược</span>
+        <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
+        <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
+      </div>
     </div>
   </div>
-</div>
+</header>
 
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
 <h2>Dữ liệu đối chiếu</h2>
@@ -582,6 +581,26 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <button class="ghost" data-report-action disabled onclick="openXl()">Mở bằng Excel</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="tw"><table><thead><tr><th>Mã</th><th>Tên dược</th><th class="n">Thực xuất</th><th>ĐVT</th><th class="n">Thành tiền</th></tr></thead><tbody id="tb"></tbody></table></div>
+</section>
+<section class="clinical-tools wide" aria-labelledby="clinicalToolsTitle">
+  <h2 id="clinicalToolsTitle">Dược lâm sàng</h2>
+  <div class="shortcut-grid">
+    <button type="button" class="module-shortcut" data-module="ttt">
+      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 15 6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg></span>
+      <span><strong>Tương tác thuốc</strong><small>Rà soát cặp thuốc chống chỉ định.</small></span>
+      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
+    </button>
+    <button type="button" class="module-shortcut" data-module="tdm">
+      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></span>
+      <span><strong>Theo dõi nồng độ thuốc</strong><small>Tính và theo dõi nồng độ điều trị (TDM).</small></span>
+      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
+    </button>
+    <button type="button" class="module-shortcut" data-module="adr">
+      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg></span>
+      <span><strong>Báo cáo ADR</strong><small>Ghi nhận phản ứng có hại của thuốc.</small></span>
+      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
+    </button>
+  </div>
 </section>
 </main>
 
@@ -731,10 +750,10 @@ const $=id=>document.getElementById(id),f=n=>(+n||0).toLocaleString('vi-VN');
 const sidebarToggle=$('sidebarToggle'), mobileNav=$('mobileNav');
 function setSidebar(expanded){
  sidebarToggle.setAttribute('aria-expanded',String(expanded));
- sidebarToggle.title=expanded?'Thu gọn thanh điều hướng':'Mở rộng thanh điều hướng';
+ sidebarToggle.title=expanded?'Thu gọn tên phân hệ':'Hiện tên các phân hệ';
  sidebarToggle.setAttribute('aria-label',sidebarToggle.title);
 }
-try{setSidebar(localStorage.getItem('pharmadesk-sidebar')!=='compact')}catch{}
+try{setSidebar(localStorage.getItem('pharmadesk-sidebar')==='expanded')}catch{}
 sidebarToggle.addEventListener('click',()=>{
  const expanded=sidebarToggle.getAttribute('aria-expanded')!=='true';
  setSidebar(expanded);
@@ -742,6 +761,11 @@ sidebarToggle.addEventListener('click',()=>{
 });
 mobileNav.addEventListener('click',()=>{
  mobileNav.setAttribute('aria-expanded',String(mobileNav.getAttribute('aria-expanded')!=='true'));
+});
+document.addEventListener('pointerdown',event=>{
+ if(mobileNav.getAttribute('aria-expanded')==='true'&&!event.target.closest('#mobileNav,.nav-capsule')){
+   mobileNav.setAttribute('aria-expanded','false');
+ }
 });
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
@@ -1165,7 +1189,7 @@ async function abcInspectFour(){
 // ================= Bao cao ABC/VEN (V2.6) =================
 const ABC={fields:[],watch:[],loaded:false};
 const moduleDescriptions={
- gop:'Một khoa nhận sẽ tạo phiếu lĩnh khoa. Từ hai khoa nhận, phần mềm tự gộp thành phiếu bồi hoàn tủ trực.',
+ gop:'Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.',
  tru:'Đối chiếu hai phiếu RPT để tìm thuốc tăng, giảm giữa hai lần xuất.',
  abc:'Phân tích giá trị sử dụng thuốc, phân hạng ABC/VEN và so sánh kinh phí theo tháng.',
  ttt:'Rà soát các cặp thuốc chống chỉ định từ dữ liệu kê đơn và xuất báo cáo Word.',
@@ -1197,6 +1221,12 @@ function showTab(t){
  if(t==='tdm'&&!TDM.loaded)tdmInit();
  if(t==='adr'&&!ADR.loaded)adrInit();
 }
+document.querySelectorAll('.module-shortcut').forEach(button=>{
+ button.addEventListener('click',()=>{
+   showTab(button.dataset.module);
+   $('screenTitle').focus({preventScroll:true});
+ });
+});
 function pnum(v){v=String(v==null?'':v).trim().replace(/\s/g,'');if(!v)return null;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');const n=parseFloat(v);return isNaN(n)?null:n}
 async function abcInit(){const s=await api('/api/abc/state');ABC.fields=s.fields;ABC.watch=s.watch;ABC.loaded=true;$('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();abcHist()}
 function renderStats(){$('abcStats').querySelector('tbody').innerHTML=ABC.fields.map(f=>`<tr><td>${escapeHtml(f.label)}</td><td><input class="abc-in" id="sp_${f.key}" inputmode="decimal"></td><td><input class="abc-in" id="sc_${f.key}" inputmode="decimal"></td></tr>`).join('')}
