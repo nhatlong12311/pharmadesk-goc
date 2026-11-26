@@ -727,15 +727,23 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <summary><span>Nguồn trả lời</span><strong id="aiSource">Tra cứu tích hợp</strong></summary>
     <label for="aiModel">Chọn nguồn trả lời</label>
     <div class="ai-model-row">
-      <select id="aiModel"><option value="">Tra cứu tích hợp</option></select>
+      <select id="aiModel"><option value="">Tra cứu tích hợp</option><option value="gemini">Gemini qua mạng</option></select>
       <button type="button" id="aiRefresh">Làm mới</button>
     </div>
     <p id="aiSetup" role="status"></p>
-    <a id="aiInstall" href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer" hidden>Tải Ollama cho Windows ↗</a>
+    <div id="aiCloudSettings" hidden>
+      <label for="aiCloudKey">Khóa API Gemini</label>
+      <input id="aiCloudKey" type="password" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="aiKeyHelp">
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy khóa tại Google AI Studio ↗</a>
+      <p id="aiKeyHelp">Dán khóa vào ô trên. Khóa chỉ được giữ trong tab này. Hạn mức và phí phụ thuộc vào dự án Google của bạn.</p>
+      <label class="ai-choice"><input type="checkbox" id="aiShareContext">Gửi thông tin phiên (phân hệ, bước và số đếm)</label>
+      <label class="ai-choice"><input type="checkbox" id="aiShareHistory">Gửi kèm tối đa 4 lượt hỏi đáp Gemini kể từ khi bật</label>
+    </div>
   </details>
   <div class="ai-scroll" id="aiScroll">
     <div class="ai-welcome" id="aiWelcome">
       <h3>Bạn cần hỗ trợ gì?</h3>
+      <button type="button" id="aiUseCloud">Dùng Gemini qua mạng</button>
       <button type="button">Bước tiếp theo của tôi là gì?</button>
       <button type="button">Số phiếu PL và PX hiển thị thế nào?</button>
       <button type="button" id="aiModulePrompt">Hướng dẫn phân hệ này</button>
@@ -745,7 +753,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   </div>
   <form id="aiForm" class="ai-compose">
     <textarea id="aiInput" aria-label="Câu hỏi cho PharmaDesk AI" maxlength="1600" rows="2" placeholder="Nhập câu hỏi về PharmaDesk…" autofocus></textarea>
-    <div><span>Enter để gửi</span><button type="submit" id="aiSend" disabled>Gửi <span aria-hidden="true">↑</span></button></div>
+    <div><span id="aiComposeHint">Enter để gửi</span><button type="submit" id="aiSend" disabled>Gửi <span aria-hidden="true">↑</span></button></div>
   </form>
 </dialog>
 

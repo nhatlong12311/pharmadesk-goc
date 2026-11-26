@@ -1,7 +1,8 @@
-"""Vietnamese product help and optional chat with a model served on loopback."""
+"""Vietnamese product help with optional local or Gemini chat."""
 import http.client
 import json
 import os
+import re
 import threading
 
 from flask import Blueprint, jsonify, request
@@ -123,6 +124,52 @@ def model_request(path, payload=None, timeout=2):
         connection.close()
 
 
+class GeminiError(Exception):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
+def gemini_answer(key, system, history, question):
+    if not re.fullmatch(r"[!-~]{1,512}", key):
+        raise GeminiError("Hãy dán khóa API từ Google AI Studio vào mục Nguồn trả lời.", 400)
+    contents = [{"role": "model" if msg["role"] == "assistant" else "user",
+                 "parts": [{"text": msg["content"]}]} for msg in history]
+    contents.append({"role": "user", "parts": [{"text": question}]})
+    payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
+               "generationConfig": {"temperature": 0.25, "maxOutputTokens": 2400}}
+    connection = http.client.HTTPSConnection("generativelanguage.googleapis.com", timeout=60)
+    try:
+        connection.request("POST", "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+                           json.dumps(payload).encode(), {"Content-Type": "application/json", "x-goog-api-key": key})
+        response = connection.getresponse()
+        if response.status in (400, 401, 403):
+            raise GeminiError("Google từ chối yêu cầu. Hãy kiểm tra khóa và quyền dùng Gemini API trong Google AI Studio.", 403)
+        if response.status == 429:
+            raise GeminiError("Google báo đã chạm hạn mức. Hãy kiểm tra hạn mức của dự án trong AI Studio hoặc thử lại sau.", 429)
+        if response.status != 200:
+            raise GeminiError("Dịch vụ Gemini chưa sẵn sàng. Hãy thử lại sau.", 503)
+        raw = response.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise GeminiError("Phản hồi Gemini quá dài. Hãy rút gọn câu hỏi.", 502)
+        result = json.loads(raw)
+        candidates = result.get("candidates") if isinstance(result, dict) else None
+        first = candidates[0] if isinstance(candidates, list) and candidates else None
+        content = first.get("content") if isinstance(first, dict) else None
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            parts = []
+        answer = "".join(p["text"] for p in parts if isinstance(p, dict) and
+                         not p.get("thought") and isinstance(p.get("text"), str)).strip()
+        if not answer:
+            raise GeminiError("Gemini chưa trả về nội dung. Hãy thử diễn đạt lại câu hỏi.", 502)
+        return answer[:8000]
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise GeminiError("Chưa nhận được phản hồi từ Google. Hãy kiểm tra kết nối Internet rồi thử lại.", 503) from exc
+    finally:
+        connection.close()
+
+
 def available_models():
     rows = model_request("/v1/models").get("data")
     if not isinstance(rows, list):
@@ -144,6 +191,19 @@ def read_turn(body):
     if not isinstance(body, dict):
         raise ValueError("Yêu cầu trò chuyện không hợp lệ.")
     question, model, history = body.get("question"), body.get("model", ""), body.get("history", [])
+    provider = body.get("provider", "local")
+    if provider not in ("gemini", "local"):
+        raise ValueError("Nguồn trả lời không hợp lệ.")
+    raw_context = body.get("context", {})
+    if provider == "gemini":
+        for flag in ("shareContext", "shareHistory"):
+            if type(body.get(flag, False)) is not bool:
+                raise ValueError("Tùy chọn chia sẻ không hợp lệ.")
+        if not body.get("shareHistory"):
+            history = []
+        context = session_context(raw_context) if body.get("shareContext") else None
+    else:
+        context = session_context(raw_context)
     if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1600:
         raise ValueError("Nhập câu hỏi từ 1 đến 1.600 ký tự.")
     if not isinstance(model, str) or len(model) > 200 or not isinstance(history, list) or len(history) > 8 or len(history) % 2:
@@ -157,27 +217,38 @@ def read_turn(body):
         if not isinstance(content, str) or not 1 <= len(content) <= 1600:
             raise ValueError("Lượt trò chuyện quá dài hoặc trống.")
         messages.append({"role": role, "content": content})
-    return question.strip(), model, messages, session_context(body.get("context", {}))
+    return question.strip(), provider, model, messages, context
 
 
 @blueprint.post("/chat")
 def chat():
-    question, model, history, context = read_turn(request.get_json(silent=True))
-    guide, module = local_help(question, context, history)
-    if not model:
+    question, provider, model, history, context = read_turn(request.get_json(silent=True))
+    if context is None:
+        topic = find_topic(question)
+        guide, module = (topic[3], topic[1]) if topic else (FALLBACK, None)
+    else:
+        guide, module = local_help(question, context, history)
+    if provider == "local" and not model:
         return jsonify(ok=True, answer=guide, module=module)
     if not _MODEL_SLOT.acquire(blocking=False):
         return jsonify(ok=False, msg="Mô hình đang trả lời một câu hỏi khác. Hãy thử lại sau."), 429
     try:
-        if model not in available_models():
-            raise ModelError("Mô hình đã chọn không có trên máy. Hãy làm mới danh sách mô hình.")
         documentation = guide if module else "\n".join(t[3] for t in TOPICS)
         system = ("Bạn là trợ lý hướng dẫn sử dụng PharmaDesk. Trả lời ngắn gọn bằng tiếng Việt. "
                   "Dùng đúng tài liệu liên quan bên dưới. Khi thiếu thông tin hãy nói rõ. "
                   "Bạn chỉ hướng dẫn thao tác, không tự thay đổi dữ liệu, chẩn đoán hay chỉ định liều.\n"
-                  "Tài liệu liên quan: " + documentation + "\nMàn hình đang mở: " + MODULES[context[0]])
-        if not module or module == "gop":
-            system += "\n" + context[1]
+                  "Tài liệu liên quan: " + documentation)
+        if context:
+            system += "\nMàn hình đang mở: " + MODULES[context[0]]
+            if not module or module == "gop":
+                system += "\n" + context[1]
+        else:
+            system += "\nNgười dùng chưa chia sẻ tình trạng phiên. Nếu cần, hướng dẫn họ bật “Gửi thông tin phiên”."
+        if provider == "gemini":
+            answer = gemini_answer(request.headers.get("X-PharmaDesk-Gemini-Key", ""), system, history, question)
+            return jsonify(ok=True, answer=answer, module=module, reference=guide if module else None)
+        if model not in available_models():
+            raise ModelError("Mô hình đã chọn không có trên máy. Hãy làm mới danh sách mô hình.")
         messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
         result = model_request("/v1/chat/completions", {"model": model, "messages": messages,
                                "stream": False, "temperature": 0.25, "max_tokens": 480}, timeout=120)
@@ -187,6 +258,8 @@ def chat():
         if not isinstance(answer, str) or not answer.strip():
             raise ModelError("Mô hình trả lời trống. Hãy rút gọn câu hỏi hoặc đổi mô hình.")
         return jsonify(ok=True, answer=answer.strip()[:8000], module=module, reference=guide if module else None)
+    except GeminiError as exc:
+        return jsonify(ok=False, msg=str(exc)), exc.status
     except ModelError as exc:
         return jsonify(ok=False, msg=str(exc)), 503
     finally:

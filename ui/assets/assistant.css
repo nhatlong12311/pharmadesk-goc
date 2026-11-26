@@ -42,6 +42,12 @@
 .ai-model-row button, .ai-jump { min-height: 32px; padding: 4px 10px; font-size: 12px; border-radius: 10px; color: var(--pri); background: var(--primary-container); }
 .ai-settings p { margin: 8px 0 0; color: var(--mute); font-size: 12px; overflow-wrap: anywhere; }
 .ai-settings a { display: inline-block; margin-top: 6px; color: var(--pri); font-size: 12px; }
+.ai-settings { max-height: 48%; overflow: auto; flex-shrink: 0; }
+#aiCloudKey { box-sizing: border-box; width: 100%; padding: 7px 10px; color: var(--ink);
+  background: var(--surface-container-low); border: 1px solid var(--line); border-radius: 9px; }
+.ai-settings label.ai-choice { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 0; }
+.ai-choice input { flex: none; width: auto; margin: 0; accent-color: var(--pri); }
+.ai-panel [hidden] { display: none !important; }
 .ai-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 16px; }
 .ai-welcome { display: grid; gap: 7px; margin: 8px 0 20px; }
 .ai-welcome h3 { margin: 0 0 8px; font-size: 21px; color: var(--ink); letter-spacing: -.035em; }

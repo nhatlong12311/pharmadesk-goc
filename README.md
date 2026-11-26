@@ -22,6 +22,14 @@ Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn En
 
 **Tra cứu tích hợp** dùng ngay khi mở phần mềm, kể cả khi ngoại tuyến. Chế độ này tìm hướng dẫn có sẵn và đọc các số đếm của phiên. Bạn có thể hỏi “Bước tiếp theo của tôi là gì?” hoặc “Số PL và PX hiển thị thế nào?”.
 
+**Gemini qua mạng** phù hợp với máy cấu hình thấp. Google chạy mô hình Gemini 3.1 Flash-Lite, máy của bạn chỉ cần kết nối Internet.
+
+1. Trong **Hỏi PharmaDesk AI**, chọn **Dùng Gemini qua mạng**. Nếu đang có hội thoại, mở **Nguồn trả lời → Gemini qua mạng**.
+2. Bấm **Lấy khóa tại Google AI Studio**, đăng nhập Google, chọn **Create API key**, chọn dự án và sao chép khóa. [Google AI Studio](https://aistudio.google.com/apikey)
+3. Trở về PharmaDesk, dán khóa vào ô **Khóa API Gemini**, nhập câu hỏi và bấm **Gửi**. Ví dụ “Số phiếu PL và PX hiển thị thế nào?”.
+
+Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, bước và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. PharmaDesk giữ khóa trong bộ nhớ của tab và xóa khi tải lại trang hoặc chuyển sang nguồn khác. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
+
 **Hỏi đáp bằng mô hình trên máy** cần một mô hình hội thoại cục bộ. Trên Windows, cài và mở [Ollama](https://ollama.com/download/windows), sau đó tải một mô hình bằng PowerShell. Lần tải đầu cần Internet.
 
 ```powershell
@@ -30,7 +38,7 @@ ollama pull qwen2.5:3b
 
 Trong khung trợ lý, mở **Nguồn trả lời → Làm mới** rồi chọn tên mô hình. PharmaDesk kết nối đến dịch vụ trên `127.0.0.1:11434`. Nếu dùng LM Studio hoặc llama.cpp, bật máy chủ tương thích OpenAI và đặt biến môi trường `PHARMADESK_AI_PORT` bằng số cổng trước khi mở PharmaDesk.
 
-Khi chọn mô hình, dữ liệu đầu vào gồm câu hỏi, tối đa bốn lượt hỏi đáp trước, tên phân hệ, bước hiện tại và ba số đếm của phiên. PharmaDesk giữ hội thoại trong bộ nhớ của tab. Mô hình được cài riêng với mã nguồn PharmaDesk.
+Với mô hình trên máy, dữ liệu đầu vào gồm câu hỏi, tối đa bốn lượt hỏi đáp trước, tên phân hệ, bước hiện tại và ba số đếm của phiên. PharmaDesk giữ hội thoại trong bộ nhớ của tab. Mô hình được cài riêng với mã nguồn PharmaDesk.
 
 ## Chỉnh sửa và kiểm thử
 

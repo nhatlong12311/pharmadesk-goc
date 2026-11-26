@@ -5,6 +5,11 @@
   const transcript = $('aiMessages');
   const status = $('aiStatus');
   const turns = [];
+  const cloudTurns = [];
+  const key = $('aiCloudKey');
+  const shareContext = $('aiShareContext');
+  const shareHistory = $('aiShareHistory');
+  const isCloud = () => select.value === 'gemini';
   let pending = null;
   let discovering = false;
   let preferred = null;
@@ -13,7 +18,8 @@
     $('aiSend').disabled = !!pending || !input.value.trim();
     $('aiNew').disabled = !pending && !transcript.childElementCount && !input.value;
     $('aiRefresh').disabled = !!pending || discovering;
-    select.disabled = !!pending || discovering;
+    select.disabled = !!pending;
+    key.disabled = shareContext.disabled = shareHistory.disabled = !!pending;
   }
 
   function scrollToLatest() {
@@ -31,27 +37,37 @@
     return select.selectedOptions[0]?.textContent || 'Tra cứu tích hợp';
   }
 
+  function showSource() {
+    $('aiSource').textContent = sourceLabel();
+    $('aiCloudSettings').hidden = !isCloud();
+    $('aiUseCloud').hidden = isCloud();
+    $('aiRefresh').hidden = isCloud();
+    $('aiSetup').textContent = isCloud()
+      ? 'Google xử lý câu hỏi qua Internet. Hãy bỏ thông tin nhận dạng người bệnh trước khi gửi.'
+      : select.value ? 'Mô hình trên máy nhận hội thoại, phân hệ, bước và số đếm.'
+                     : 'Tra cứu hướng dẫn có sẵn ngay cả khi ngoại tuyến.';
+    $('aiComposeHint').textContent = isCloud() ? 'Câu hỏi sẽ gửi đến Google' : 'Enter để gửi';
+    updateControls();
+  }
+
   async function refreshModels() {
     if (discovering || pending) return;
     discovering = true;
     updateControls();
-    $('aiSetup').textContent = 'Đang tìm mô hình trên máy…';
     try {
       const response = await api('/api/assistant/models');
       if (!response.ok || !Array.isArray(response.models)) throw new Error();
-      select.replaceChildren(new Option('Tra cứu tích hợp', ''));
-      for (const name of response.models) select.add(new Option(name, name));
-      $('aiInstall').hidden = response.models.length > 0;
-      if (preferred === null) select.value = response.models[0] || '';
-      else select.value = response.models.includes(preferred) ? preferred : '';
-      $('aiSetup').textContent = response.models.length
-        ? 'Mô hình nhận hội thoại, tên phân hệ, bước và số đếm của phiên.'
-        : 'Tra cứu dùng được ngay. Để hỏi đáp tự do, mở Ollama trên máy, tải mô hình bằng lệnh ollama pull qwen2.5:3b rồi bấm Làm mới.';
+      const names = response.models;
+      const previous = select.value;
+      for (const option of [...select.options].slice(2)) option.remove();
+      for (const name of names) select.add(new Option(name, 'local:' + name));
+      const value = pending ? previous : preferred ?? (names.length ? 'local:' + names[0] : '');
+      select.value = [...select.options].some(option => option.value === value) ? value : '';
+      showSource();
     } catch {
-      $('aiSetup').textContent = 'Chưa đọc được danh sách mô hình. Bấm Làm mới để thử lại.';
+      if (!isCloud()) $('aiSetup').textContent = 'Chưa tìm được mô hình trên máy. Bấm Làm mới để thử lại.';
     } finally {
       discovering = false;
-      $('aiSource').textContent = sourceLabel();
       updateControls();
     }
   }
@@ -98,19 +114,39 @@
   async function ask(text) {
     const question = text.trim();
     if (!question || pending) return;
+    const cloud = isCloud();
+    if (cloud && (!key.value.trim() || !/^[!-~]+$/.test(key.value.trim()))) {
+      $('aiSettings').open = true;
+      if (!input.value) input.value = question;
+      notify('Hãy dán khóa API từ Google AI Studio vào mục Nguồn trả lời.', true);
+      key.focus();
+      updateControls();
+      return;
+    }
     const controller = new AbortController();
-    const model = select.value;
+    const model = cloud ? '' : select.value.slice('local:'.length);
+    const headers = {'Content-Type': 'application/json'};
+    const body = {question};
+    if (cloud) {
+      body.provider = 'gemini';
+      headers['X-PharmaDesk-Gemini-Key'] = key.value.trim();
+      body.shareContext = shareContext.checked;
+      body.shareHistory = shareHistory.checked;
+      if (body.shareContext) body.context = currentContext();
+      if (body.shareHistory) body.history = cloudTurns.slice(-8);
+    } else {
+      Object.assign(body, {model, history: turns.slice(-8), context: currentContext()});
+    }
     const label = sourceLabel();
     pending = controller;
     const userTurn = message('Bạn', question, true);
     $('aiWelcome').hidden = true;
     input.value = '';
     updateControls();
-    notify(model ? 'Mô hình đang trả lời…' : 'Đang tra cứu…');
+    notify(cloud || model ? 'Mô hình đang trả lời…' : 'Đang tra cứu…');
     try {
       const result = await api('/api/assistant/chat', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal,
-        body: JSON.stringify({question, model, context: currentContext(), history: turns.slice(-8)})
+        method: 'POST', headers, signal: controller.signal, body: JSON.stringify(body)
       });
       if (pending !== controller) return;
       if (!result.ok) throw new Error(result.msg || 'Không nhận được câu trả lời.');
@@ -126,8 +162,11 @@
         turn.append(reference);
       }
       if (result.module) addNavigation(turn, result.module);
-      turns.push({role: 'user', content: question}, {role: 'assistant', content: result.answer.slice(0, 1600)});
-      if (turns.length > 8) turns.splice(0, 2);
+      if (!cloud || body.shareHistory) {
+        const history = cloud ? cloudTurns : turns;
+        history.push({role: 'user', content: question}, {role: 'assistant', content: result.answer.slice(0, 1600)});
+        if (history.length > 8) history.splice(0, 2);
+      }
       notify('');
     } catch (error) {
       if (pending !== controller) return;
@@ -153,12 +192,21 @@
   $('aiRefresh').addEventListener('click', refreshModels);
   select.addEventListener('change', () => {
     preferred = select.value;
-    $('aiSource').textContent = sourceLabel();
+    cloudTurns.length = 0;
+    if (!isCloud()) {
+      key.value = '';
+      shareHistory.checked = shareContext.checked = false;
+    }
+    notify('');
+    showSource();
   });
+  for (const control of [shareContext, shareHistory, key]) {
+    control.addEventListener('input', () => { cloudTurns.length = 0; });
+  }
   $('aiNew').addEventListener('click', () => {
     if (pending) pending.abort();
     pending = null;
-    turns.length = 0;
+    turns.length = cloudTurns.length = 0;
     input.value = '';
     transcript.replaceChildren();
     $('aiWelcome').hidden = false;
@@ -168,7 +216,12 @@
   });
   $('aiWelcome').addEventListener('click', event => {
     const prompt = event.target.closest('button');
-    if (prompt) ask(prompt.textContent);
+    if (prompt?.id === 'aiUseCloud') {
+      select.value = 'gemini';
+      select.dispatchEvent(new Event('change'));
+      $('aiSettings').open = true;
+      key.focus();
+    } else if (prompt) ask(prompt.textContent);
   });
   $('aiForm').addEventListener('submit', event => {
     event.preventDefault();
