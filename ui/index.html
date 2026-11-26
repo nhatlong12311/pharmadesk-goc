@@ -452,6 +452,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
         <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
       </div>
+      <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/merge-slips.webp" width="1170" height="390" alt="Nhiều phiếu thuốc gộp thành một phiếu tổng hợp">
     </div>
   </div>
   <div id="guideSteps" role="group" aria-label="Các bước tổng hợp phiếu">
@@ -585,26 +586,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <button class="ghost" data-report-action disabled onclick="openXl()">Mở bằng Excel</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="tw"><table><thead><tr><th>Mã</th><th>Tên dược</th><th class="n">Thực xuất</th><th>ĐVT</th><th class="n">Thành tiền</th></tr></thead><tbody id="tb"></tbody></table></div>
-</section>
-<section class="clinical-tools wide" aria-labelledby="clinicalToolsTitle">
-  <h2 id="clinicalToolsTitle">Dược lâm sàng</h2>
-  <div class="shortcut-grid">
-    <button type="button" class="module-shortcut" data-module="ttt">
-      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 15 6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></svg></span>
-      <span><strong>Tương tác thuốc</strong><small>Rà soát cặp thuốc chống chỉ định.</small></span>
-      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
-    </button>
-    <button type="button" class="module-shortcut" data-module="tdm">
-      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></span>
-      <span><strong>Theo dõi nồng độ thuốc</strong><small>Tính và theo dõi nồng độ điều trị (TDM).</small></span>
-      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
-    </button>
-    <button type="button" class="module-shortcut" data-module="adr">
-      <span class="shortcut-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM12 10v4m0 3h.01"/></svg></span>
-      <span><strong>Báo cáo ADR</strong><small>Ghi nhận phản ứng có hại của thuốc.</small></span>
-      <span class="shortcut-arrow"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
-    </button>
-  </div>
 </section>
 </main>
 
@@ -1217,6 +1198,7 @@ function showTab(t){
   else button.removeAttribute('aria-current');
  }
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
+ $('mergeIllustration').hidden=t!=='gop';
  $('guideSteps').hidden=t!=='gop'||guideHidden;
  $('screenDescription').textContent=moduleDescriptions[t];
  $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
@@ -1230,12 +1212,6 @@ function showTab(t){
  if(t==='tdm'&&!TDM.loaded)tdmInit();
  if(t==='adr'&&!ADR.loaded)adrInit();
 }
-document.querySelectorAll('.module-shortcut').forEach(button=>{
- button.addEventListener('click',()=>{
-   showTab(button.dataset.module);
-   $('screenTitle').focus({preventScroll:true});
- });
-});
 function pnum(v){v=String(v==null?'':v).trim().replace(/\s/g,'');if(!v)return null;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');const n=parseFloat(v);return isNaN(n)?null:n}
 async function abcInit(){const s=await api('/api/abc/state');ABC.fields=s.fields;ABC.watch=s.watch;ABC.loaded=true;$('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();abcHist()}
 function renderStats(){$('abcStats').querySelector('tbody').innerHTML=ABC.fields.map(f=>`<tr><td>${escapeHtml(f.label)}</td><td><input class="abc-in" id="sp_${f.key}" inputmode="decimal"></td><td><input class="abc-in" id="sc_${f.key}" inputmode="decimal"></td></tr>`).join('')}

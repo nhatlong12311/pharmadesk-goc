@@ -59,19 +59,6 @@
     linear-gradient(108deg,var(--sky-start),var(--sky-end));
   color: var(--sky-ink);
 }
-.module-banner::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  right: clamp(9%,calc(50% - 225px),34%);
-  bottom: -9px;
-  height: calc(100% + 10px);
-  max-height: 122px;
-  aspect-ratio: 1.43;
-  background: url("ward-dispensary.webp") center / contain no-repeat;
-  pointer-events: none;
-}
-.workspace-header:has(#guideSteps:not([hidden])) .module-banner::before { bottom: -23px; }
 .topbar {
   display: grid;
   grid-template-columns: minmax(max-content,1fr) auto minmax(max-content,1fr);
@@ -139,8 +126,20 @@ button svg { flex-shrink: 0; margin: 0; }
 .mobile-nav { display: none; }
 .screen-heading { max-width: none; padding: 0; }
 .workspace-header:has(#guideSteps:not([hidden])) { padding-bottom: 0; }
-.module-banner { position: relative; display: flex; align-items: center; min-height: 92px; padding-block: 8px 2px; }
-.banner-text { max-width: 58%; }
+.module-banner {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px,4vw,64px);
+  min-height: 92px;
+  padding-block: 8px 2px;
+}
+.banner-text { flex: 0 1 58%; min-width: 0; }
+.merge-illustration {
+  display: block;
+  flex: none;
+  width: clamp(175px,18.5vw,269px);
+  height: auto;
+}
 .module-group { color: var(--sky-muted); font-size: 11px; font-weight: 650; }
 .screen-heading h1 { margin: 2px 0; color: var(--sky-ink); font-size: clamp(24px,2.1vw,31px); line-height: 1.14; font-weight: 620; letter-spacing: -.043em; }
 .banner-text p { margin: 4px 0 0; color: var(--sky-muted); font-size: 13px; line-height: 1.45; }
@@ -363,31 +362,6 @@ input[type=file] { min-width: 0; }
 .metric-icon svg { width: 18px; height: 18px; }
 .metric dt { color: var(--mute); font-size: 12px; }
 .metric dd { color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.15; font-size: 30px; margin: auto 0 0; font-weight: 580; letter-spacing: -.045em; }
-.clinical-tools h2 { color: var(--ink); margin: 0 0 10px 3px; font-size: 17px; }
-.shortcut-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
-.module-shortcut {
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
-  gap: 13px; align-items: center;
-  padding: 17px 16px;
-  text-align: start; white-space: normal;
-  border: 1px solid var(--line); border-radius: 17px;
-  color: var(--ink); background: var(--card); box-shadow: var(--shadow);
-}
-.module-shortcut strong { display: block; font-size: 15px; font-weight: 650; }
-.module-shortcut small { display: block; margin-top: 2px; color: var(--mute); font-size: 12px; font-weight: 400; }
-.shortcut-icon, .shortcut-arrow { display: grid; place-items: center; }
-.shortcut-icon { width: 37px; height: 37px; border-radius: 12px; background: var(--primary-container); color: var(--pri); }
-.module-shortcut[data-module="tdm"] .shortcut-icon { background: var(--lilac-bg); color: var(--lilac-ink); }
-.module-shortcut[data-module="adr"] .shortcut-icon { background: var(--success-container); color: var(--ok); }
-.shortcut-arrow { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); color: var(--mute); }
-@media (hover: hover) {
-  .module-shortcut:hover { border-color: var(--outline); box-shadow: var(--lift); }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .module-shortcut:hover { transform: translateY(-2px); }
-}
-
 /* The full module names remain available in a menu at narrow widths. */
 @media screen and (min-width: 960px) {
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) { grid-template-columns: auto minmax(0,1fr) auto; }
@@ -403,7 +377,6 @@ input[type=file] { min-width: 0; }
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) { grid-template-columns: 1fr auto; }
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) .nav-capsule { grid-column: 1 / -1; grid-row: 2; }
   .workspace-header:has(.nav-label-toggle[aria-expanded="true"]) .module-banner { min-height: 70px; }
-  .workspace-header:has(.nav-label-toggle[aria-expanded="true"]) .module-banner::before { max-height: 88px; }
 }
 @media screen and (max-width: 959px) {
   .topbar { grid-template-columns: 1fr auto auto; gap: 8px; }
@@ -421,15 +394,14 @@ input[type=file] { min-width: 0; }
   .nav-group { display: block; grid-column: 1/-1; padding: 5px 9px 1px; font-weight: 650; font-size: 11px; color: var(--mute); }
   .tab, .tab.on { justify-content: flex-start; min-height: 42px; padding: 8px 10px; white-space: normal; text-align: start; color: var(--ink); }
   .tab.on { background: var(--primary-container); }
-  .module-banner::before { right: 9%; }
 }
 @media (max-width: 650px) {
   :root { --gutter: 12px; --edge: 0px; }
   body { border: 0; border-radius: 0; }
   .workspace-header { border-radius: 0; padding-block: 8px 12px; }
-  .module-banner::before { display: none; }
   .module-banner { min-height: 0; padding-block: 7px 9px; }
-  .banner-text { max-width: none; }
+  .banner-text { flex: 1; }
+  .merge-illustration { width: clamp(92px,26vw,150px); }
   .screen-heading h1 { font-size: 24px; }
   .banner-text p { font-size: 12px; }
   .module-group, .version-label { display: none; }
@@ -469,17 +441,25 @@ input[type=file] { min-width: 0; }
   .session-head h2 { font-size: 16px; }
   .metric { padding-inline: 8px; }
   .metric dd { font-size: 24px; }
-  .shortcut-grid { grid-template-columns: 1fr; gap: 7px; }
-  .module-shortcut { padding: 10px 12px; }
   .adr-bar select { max-width: 100%; }
   #tdmOut { overflow-x: auto; }
 }
 
+@media screen and (max-width: 380px) {
+  .module-banner:has(.merge-illustration:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 92px;
+    gap: 3px 8px;
+  }
+  .module-banner:has(.merge-illustration:not([hidden])) .banner-text { display: contents; }
+  .module-banner h1 { grid-column: 1 / -1; }
+  .module-banner p { margin-top: 0; }
+}
 @media screen and (max-width: 360px) {
   .mobile-nav svg { display: none; }
 }
 @media print {
-  .workspace-header, .clinical-tools, .session-overview, .feedback-note { display: none !important; }
+  .workspace-header, .session-overview, .feedback-note { display: none !important; }
   .card { box-shadow: none; }
   /* The guide moves the result into its review panel after a successful merge. */
   #gopMain > :not(#legacyResult,#guidedPanel),
