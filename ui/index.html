@@ -446,13 +446,30 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </div>
   </div>
   <div class="screen-heading">
-    <div class="module-banner" id="moduleBanner" data-module="gop">
+    <div class="module-banner" id="moduleBanner">
       <div class="banner-text">
         <span class="module-group" id="moduleGroup">Nghiệp vụ dược</span>
         <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
         <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
       </div>
     </div>
+  </div>
+  <div id="guideSteps" role="group" aria-label="Các bước tổng hợp phiếu">
+    <button type="button" class="guide-step active" aria-current="step" aria-controls="guideBody" onclick="guideGo(0)">
+      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
+      <span class="step-copy"><strong>Chọn thư mục</strong><small class="step-state">Đang mở</small></span>
+      <span class="step-index">Bước 1</span>
+    </button>
+    <button type="button" class="guide-step" disabled aria-controls="guideBody" onclick="guideGo(1)">
+      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5l3 4v8m8-12h-5l-3 4m-4 5 4 4 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
+      <span class="step-copy"><strong>Tổng hợp dữ liệu</strong><small class="step-state">Chưa mở</small></span>
+      <span class="step-index">Bước 2</span>
+    </button>
+    <button type="button" class="guide-step" disabled aria-controls="guideBody" onclick="guideGo(2)">
+      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6v18h12V8zm0 0v5h5M8.5 14l2 2 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
+      <span class="step-copy"><strong>Kiểm tra kết quả</strong><small class="step-state">Chưa mở</small></span>
+      <span class="step-index">Bước 3</span>
+    </button>
   </div>
 </header>
 
@@ -478,24 +495,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <div class="workflow-title"><h2>Quy trình tổng hợp</h2><span id="guideSummary" role="status">Bước 1/3</span></div>
     <div class="workflow-tools">
       <button class="ghost" type="button" id="manualToggle" aria-pressed="false" onclick="toggleManualArea()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h10m4 0h4M3 12h3m4 0h11M3 18h8m4 0h6"/><circle cx="15" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>Thủ công</button>
-      <button class="ghost" type="button" id="guideToggle" aria-expanded="true" aria-controls="guideBody" onclick="toggleGuide()"><span>Thu gọn</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
+      <button class="ghost" type="button" id="guideToggle" aria-expanded="true" aria-controls="guideSteps guideBody" onclick="toggleGuide()"><span>Thu gọn</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
     </div>
   </div>
   <div id="guideBody">
-    <div id="guideSteps" role="group" aria-label="Các bước tổng hợp">
-      <button type="button" class="guide-step active" aria-current="step" onclick="guideGo(0)">
-        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-        <span class="step-copy"><strong>Chọn thư mục</strong><small>Bước 1 · <span class="step-state">Đang mở</span></small></span>
-      </button>
-      <button type="button" class="guide-step" disabled onclick="guideGo(1)">
-        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5l3 4v8m8-12h-5l-3 4m-4 5 4 4 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-        <span class="step-copy"><strong>Tổng hợp dữ liệu</strong><small>Bước 2 · <span class="step-state">Chưa mở</span></small></span>
-      </button>
-      <button type="button" class="guide-step" disabled onclick="guideGo(2)">
-        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6v18h12V8zm0 0v5h5M8.5 14l2 2 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-        <span class="step-copy"><strong>Kiểm tra kết quả</strong><small>Bước 3 · <span class="step-state">Chưa mở</span></small></span>
-      </button>
-    </div>
     <div class="guide-detail">
       <div id="guideInstruction" tabindex="-1"></div>
       <div class="guide-workarea">
@@ -1122,6 +1125,7 @@ function toggleManualArea(){
 function toggleGuide(){
  guideHidden=!guideHidden;
  $('guideBody').hidden=guideHidden;
+ $('guideSteps').hidden=guideHidden;
  $('guideToggle').setAttribute('aria-expanded',String(!guideHidden));
  $('guideToggle').querySelector('span').textContent=guideHidden?'Mở rộng':'Thu gọn';
 }
@@ -1213,7 +1217,7 @@ function showTab(t){
   else button.removeAttribute('aria-current');
  }
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
- $('moduleBanner').dataset.module=t;
+ $('guideSteps').hidden=t!=='gop'||guideHidden;
  $('screenDescription').textContent=moduleDescriptions[t];
  $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
  if(mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){

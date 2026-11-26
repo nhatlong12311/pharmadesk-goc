@@ -59,18 +59,19 @@
     linear-gradient(108deg,var(--sky-start),var(--sky-end));
   color: var(--sky-ink);
 }
-.workspace-header::before {
+.module-banner::before {
   content: "";
   position: absolute;
   z-index: -1;
-  right: 17%;
-  bottom: 5px;
-  height: calc(100% - 54px);
-  max-height: 116px;
+  right: clamp(9%,calc(50% - 225px),34%);
+  bottom: -9px;
+  height: calc(100% + 10px);
+  max-height: 122px;
   aspect-ratio: 1.43;
   background: url("ward-dispensary.webp") center / contain no-repeat;
   pointer-events: none;
 }
+.workspace-header:has(#guideSteps:not([hidden])) .module-banner::before { bottom: -23px; }
 .topbar {
   display: grid;
   grid-template-columns: minmax(max-content,1fr) auto minmax(max-content,1fr);
@@ -137,7 +138,8 @@ button svg { flex-shrink: 0; margin: 0; }
 .app-exit, .mobile-nav { color: var(--sky-ink); padding: 5px 12px; }
 .mobile-nav { display: none; }
 .screen-heading { max-width: none; padding: 0; }
-.module-banner { display: flex; align-items: center; min-height: 92px; padding-block: 8px 2px; }
+.workspace-header:has(#guideSteps:not([hidden])) { padding-bottom: 0; }
+.module-banner { position: relative; display: flex; align-items: center; min-height: 92px; padding-block: 8px 2px; }
 .banner-text { max-width: 58%; }
 .module-group { color: var(--sky-muted); font-size: 11px; font-weight: 650; }
 .screen-heading h1 { margin: 2px 0; color: var(--sky-ink); font-size: clamp(24px,2.1vw,31px); line-height: 1.14; font-weight: 620; letter-spacing: -.043em; }
@@ -165,24 +167,11 @@ main, .feedback-note { max-width: none; min-width: 0; }
 }
 #guidedPanel {
   --guide-pad: clamp(12px,1.6vw,22px);
-  --step-wash: #c5def4;
-  --step-glass: #ffffff5c;
-  --step-title: #455f79;
   padding: 0;
   background: var(--card);
 }
-@media (prefers-color-scheme: dark) {
-  #guidedPanel { --step-wash: #284662; --step-glass: #45627c6b; --step-title: #c5d7e7; }
-}
-#guidedPanel .workflow-head {
-  padding: var(--guide-pad) var(--guide-pad) 8px;
-  border-radius: 19px 19px 0 0;
-  background: linear-gradient(90deg,var(--surface-container),var(--step-wash));
-}
-#guidedPanel:has(#guideBody[hidden]) .workflow-head {
-  padding-bottom: var(--guide-pad);
-  border-radius: inherit;
-}
+#guidedPanel .workflow-head { padding: var(--guide-pad) var(--guide-pad) 0; }
+#guidedPanel:has(#guideBody[hidden]) .workflow-head { padding-bottom: var(--guide-pad); }
 h2 { font-weight: 650; letter-spacing: -.025em; }
 h2 > b { border-radius: 8px; }
 .workflow-head, .session-head { justify-content: space-between; flex-wrap: wrap; }
@@ -209,64 +198,91 @@ h2 > b { border-radius: 8px; }
 }
 #manualToggle[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); }
 #guideToggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Only the three merge steps meet the workspace surface at the edge of the header. */
 #guideSteps {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
-  align-items: stretch;
-  gap: clamp(5px,.7vw,10px);
-  padding: 9px var(--guide-pad) 0;
-  overflow: hidden;
-  background: linear-gradient(90deg,var(--surface-container),var(--step-wash));
+  gap: clamp(5px,1vw,14px);
+  padding-top: 10px;
+  overflow: clip;
 }
 .guide-step {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 65px;
-  padding: 8px clamp(8px,1vw,15px) 12px;
-  transform: translateY(10px);
+  gap: 12px;
+  min-height: 76px;
+  padding: 8px clamp(12px,1.6vw,23px) 22px;
+  transform: translateY(13px);
   border: 1px solid var(--glass-edge);
   border-bottom: 0;
-  border-radius: 16px 16px 0 0;
-  background: var(--step-glass);
-  color: var(--step-title);
+  border-radius: 19px 19px 0 0;
+  background-color: var(--glass);
+  color: var(--sky-muted);
   text-align: start;
 }
 .guide-step:disabled { opacity: 1; cursor: default; }
 .guide-step:focus-visible { outline-offset: -4px; }
 .guide-step.active {
+  position: relative;
   z-index: 1;
   transform: translateY(0);
-  border-color: var(--card);
-  background: var(--card);
+  border-color: var(--bg);
+  background: var(--bg);
   color: var(--ink);
-  box-shadow: 0 -3px 12px #234c7626;
+  box-shadow: 0 -4px 11px #284e7526;
+}
+.guide-step.active::before, .guide-step.active::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+}
+.guide-step.active::before {
+  right: 100%;
+  background: radial-gradient(circle 9px at top left,transparent 95%,var(--bg));
+}
+.guide-step.active::after {
+  left: 100%;
+  background: radial-gradient(circle 9px at top right,transparent 95%,var(--bg));
 }
 .guide-step.active:not(:disabled):hover { background-image: none; }
 .step-icon {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 11px;
-  background: var(--step-glass);
-  color: var(--step-title);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--sky-muted);
+  background: var(--glass);
 }
 .active .step-icon {
   color: white;
-  background: linear-gradient(145deg,#3283cb,#235ca4);
+  border-radius: 11px;
+  background: linear-gradient(145deg,#3386ce,#205ca7);
   box-shadow: inset 0 1px #ffffff44,0 2px 5px #1a57832b;
 }
 .step-check, .guide-step.done:not(.active) .step-icon path:first-child { display: none; }
 .guide-step.done:not(.active) .step-check { display: inline; }
 .guide-step.done:not(.active) .step-icon { color: var(--ok); background: var(--success-container); }
-.step-copy { display: grid; gap: 2px; min-width: 0; }
-.step-copy strong { font-size: 14px; font-weight: 550; line-height: 1.24; }
+.step-copy { display: grid; gap: 3px; min-width: 0; }
+.step-copy strong { font-size: 15px; font-weight: 550; line-height: 1.24; }
 .active .step-copy strong { font-weight: 720; }
-.step-copy small { color: var(--mute); font-size: 11px; font-weight: 450; line-height: 1.3; }
+.step-state { font-size: 12px; font-weight: 450; line-height: 1.3; }
+.active .step-state { color: var(--mute); }
+.step-index {
+  justify-self: end;
+  border: 1px solid var(--glass-edge);
+  border-radius: 99px;
+  padding: 2px 8px;
+  color: var(--sky-muted);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.active .step-index { color: var(--pri); background: var(--primary-container); border-color: transparent; }
 .guide-detail { padding: 14px var(--guide-pad) var(--guide-pad); }
 .guide-detail .guide-workarea { margin-top: 0; }
 #guidedPanel #mergedReview { margin: 0 var(--guide-pad) var(--guide-pad); }
@@ -387,7 +403,7 @@ input[type=file] { min-width: 0; }
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) { grid-template-columns: 1fr auto; }
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) .nav-capsule { grid-column: 1 / -1; grid-row: 2; }
   .workspace-header:has(.nav-label-toggle[aria-expanded="true"]) .module-banner { min-height: 70px; }
-  .workspace-header:has(.nav-label-toggle[aria-expanded="true"])::before { max-height: 76px; }
+  .workspace-header:has(.nav-label-toggle[aria-expanded="true"]) .module-banner::before { max-height: 88px; }
 }
 @media screen and (max-width: 959px) {
   .topbar { grid-template-columns: 1fr auto auto; gap: 8px; }
@@ -405,13 +421,13 @@ input[type=file] { min-width: 0; }
   .nav-group { display: block; grid-column: 1/-1; padding: 5px 9px 1px; font-weight: 650; font-size: 11px; color: var(--mute); }
   .tab, .tab.on { justify-content: flex-start; min-height: 42px; padding: 8px 10px; white-space: normal; text-align: start; color: var(--ink); }
   .tab.on { background: var(--primary-container); }
-  .workspace-header::before { right: 4%; }
+  .module-banner::before { right: 9%; }
 }
 @media (max-width: 650px) {
   :root { --gutter: 12px; --edge: 0px; }
   body { border: 0; border-radius: 0; }
   .workspace-header { border-radius: 0; padding-block: 8px 12px; }
-  .workspace-header::before { display: none; }
+  .module-banner::before { display: none; }
   .module-banner { min-height: 0; padding-block: 7px 9px; }
   .banner-text { max-width: none; }
   .screen-heading h1 { font-size: 24px; }
@@ -431,20 +447,22 @@ input[type=file] { min-width: 0; }
   .workflow-head { gap: 9px; }
   .workflow-title h2 { font-size: 17px; }
   .workflow-tools { gap: 5px; }
-  #guideSteps { gap: 4px; padding: 7px 8px 0; }
+  #guideSteps { gap: 5px; padding-top: 6px; }
   .guide-step {
-    flex-direction: column;
-    justify-content: start;
-    gap: 5px;
-    padding: 8px 2px 14px;
-    border-radius: 12px 12px 0 0;
-    text-align: center;
-    transform: translateY(7px);
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "icon index" "copy copy";
+    align-content: start;
+    gap: 5px 2px;
+    padding: 8px 6px 19px;
+    border-radius: 13px 13px 0 0;
+    transform: translateY(8px);
   }
-  .step-copy { gap: 3px; }
+  .step-copy { grid-area: copy; gap: 2px; }
   .step-copy strong { font-size: 12px; text-wrap: balance; }
-  .step-copy small { font-size: 10px; }
-  .step-icon { width: 27px; height: 27px; border-radius: 8px; }
+  .step-state { font-size: 11px; }
+  .step-index { grid-area: index; padding: 1px 4px; font-size: 10px; }
+  .step-icon { grid-area: icon; width: 24px; height: 24px; }
+  .active .step-icon { border-radius: 7px; }
   .step-icon svg { width: 16px; height: 16px; }
   .guide-workarea.has-guide-error { grid-template-columns: minmax(0,1fr); }
   .session-head { margin-bottom: 12px; }

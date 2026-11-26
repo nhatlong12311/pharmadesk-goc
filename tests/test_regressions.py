@@ -573,8 +573,11 @@ class Regressions(unittest.TestCase):
                     page = browser.new_page()
                     page.on('dialog', lambda dialog: dialog.accept())
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
+                    steps = page.locator('header #guideSteps')
+                    expect(steps).to_be_visible()
                     page.locator('#sidebarToggle').click()
                     page.locator('#tabAdr').click()
+                    expect(steps).to_be_hidden()
                     name = page.locator('[data-ap="ten_bn"]')
                     select = page.locator('#adrDraftSel')
                     save = page.get_by_role('button', name='Lưu bản nháp', exact=True)
@@ -598,6 +601,8 @@ class Regressions(unittest.TestCase):
                     page.get_by_role('button', name='Xoá', exact=True).click()
                     expect(select).to_have_value('')
                     expect(select.locator('option')).to_have_count(total - 1)
+                    page.locator('#tabGop').click()
+                    expect(steps.locator('[aria-current="step"]')).to_be_visible()
                 finally:
                     browser.close()
         finally:
