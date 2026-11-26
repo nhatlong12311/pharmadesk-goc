@@ -12,10 +12,6 @@
   --sky-muted: #365878;
   --shadow: 0 3px 12px -6px #2847641a, 0 12px 29px -18px #42659225;
   --lift: 0 5px 16px -6px #2a52822b, 0 13px 24px -14px #24487740;
-  --lilac-bg: #f0eafa;
-  --lilac-ink: #71519d;
-  --blue-bg: #e8f2fc;
-  --blue-ink: #35669b;
   --ease: cubic-bezier(.2,.75,.24,1);
 }
 @media (prefers-color-scheme: dark) {
@@ -29,10 +25,6 @@
     --sky-muted: #cbdeef;
     --shadow: 0 5px 18px -8px #03101c65;
     --lift: 0 8px 20px -5px #020c1685;
-    --lilac-bg: #383249;
-    --lilac-ink: #dfcaf9;
-    --blue-bg: #22384b;
-    --blue-ink: #b5d5ff;
   }
 }
 @media screen {
@@ -91,7 +83,7 @@
 }
 .tabs { width: auto; max-width: none; margin: 0; padding: 0; gap: 2px; overflow: visible; }
 .nav-group { display: none; }
-.tab, .nav-label-toggle, .mobile-nav, .app-exit, .quiet-action, .workflow-tools button {
+.tab, .nav-label-toggle, .mobile-nav, .app-exit, .workflow-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -127,19 +119,41 @@ button svg { flex-shrink: 0; margin: 0; }
 .screen-heading { max-width: none; padding: 0; }
 .workspace-header:has(#guideSteps:not([hidden])) { padding-bottom: 0; }
 .module-banner {
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: clamp(14px,4vw,64px);
   min-height: 92px;
-  padding-block: 8px 2px;
+  padding-block: 6px 2px;
 }
-.banner-text { flex: 0 1 58%; min-width: 0; }
+.module-banner:has(.merge-context:not([hidden])) {
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: clamp(12px,1.7vw,26px);
+}
+.banner-text { min-width: 0; max-width: 66ch; }
+.merge-context { display: contents; }
 .merge-illustration {
   display: block;
-  flex: none;
-  width: clamp(175px,18.5vw,269px);
-  height: auto;
+  height: clamp(94px,8.6vw,124px);
+  width: auto;
 }
+.session-tools, .session-metrics, .session-metrics > div, .session-restart {
+  display: flex;
+  align-items: center;
+}
+.session-tools { justify-self: end; justify-content: flex-end; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.session-metrics { justify-content: flex-end; flex-wrap: wrap; gap: 5px; margin: 0; }
+.session-metrics > div, .session-restart {
+  min-height: 32px;
+  gap: 6px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.session-metrics > div { color: var(--mute); background: var(--card); }
+.session-metrics dd { margin: 0; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+#sessionDrugs { padding: 0 6px; border-radius: 99px; color: var(--ok); background: var(--success-container); }
+.session-restart { color: var(--sky-ink); background: var(--glass); }
 .module-group { color: var(--sky-muted); font-size: 11px; font-weight: 650; }
 .screen-heading h1 { margin: 2px 0; color: var(--sky-ink); font-size: clamp(24px,2.1vw,31px); line-height: 1.14; font-weight: 620; letter-spacing: -.043em; }
 .banner-text p { margin: 4px 0 0; color: var(--sky-muted); font-size: 13px; line-height: 1.45; }
@@ -155,10 +169,9 @@ main, .feedback-note { max-width: none; min-width: 0; }
   }
 }
 .feedback-note { margin-top: auto; color: var(--mute); padding-block: 12px 17px; font-size: 12px; }
-.workflow-head, .workflow-title, .workflow-tools, .session-head { display: flex; gap: 9px; align-items: center; }
-.quiet-action { background: transparent; color: var(--mute); border-radius: 20px; }
+.workflow-head, .workflow-title, .workflow-tools { display: flex; gap: 9px; align-items: center; }
 
-/* Workflow and session overview */
+/* Merge workflow */
 .card {
   border-radius: 20px;
   box-shadow: var(--shadow);
@@ -173,9 +186,9 @@ main, .feedback-note { max-width: none; min-width: 0; }
 #guidedPanel:has(#guideBody[hidden]) .workflow-head { padding-bottom: var(--guide-pad); }
 h2 { font-weight: 650; letter-spacing: -.025em; }
 h2 > b { border-radius: 8px; }
-.workflow-head, .session-head { justify-content: space-between; flex-wrap: wrap; }
+.workflow-head { justify-content: space-between; flex-wrap: wrap; }
 .workflow-title, .workflow-tools { flex-wrap: wrap; }
-.workflow-title h2, .session-head h2 { margin: 0; }
+.workflow-title h2 { margin: 0; }
 #guideSummary {
   color: var(--on-primary-container);
   background: var(--primary-container);
@@ -187,7 +200,7 @@ h2 > b { border-radius: 8px; }
   white-space: nowrap;
 }
 .workflow-tools { gap: 6px; }
-.workflow-tools button, .quiet-action { min-height: 36px; font-size: 12px; }
+.workflow-tools button { min-height: 36px; font-size: 12px; }
 .workflow-tools button {
   background-color: var(--card);
   border: 1px solid var(--line);
@@ -289,7 +302,6 @@ h2 > b { border-radius: 8px; }
 #guideInstruction:focus { outline: none; }
 #guideOutcome { color: var(--pri); font-weight: 650; margin: 0 0 10px; }
 #guideBackBtn { margin-top: 12px; }
-.quiet-action { padding-inline: 10px; }
 .go, .ghost, a.ghost, input::file-selector-button { border-radius: 9px; }
 .go { box-shadow: 0 2px 4px #214a771c; }
 input[type=file] { min-width: 0; }
@@ -327,41 +339,6 @@ input[type=file] { min-width: 0; }
   }
 }
 
-/* Workflow and live session data share the first row on wide displays. */
-@media screen and (min-width: 1050px) {
-  #gopMain { grid-template-columns: minmax(0,1.8fr) minmax(300px,1fr); }
-  #guidedPanel { grid-column: 1; }
-  .session-overview { grid-column: 2; }
-  #gopMain:has(#mergedReview[open]) > :is(#guidedPanel,.session-overview) { grid-column: 1 / -1; }
-}
-.session-overview {
-  align-self: start;
-  min-width: 0;
-  padding: clamp(16px,2.1vw,26px);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-}
-.session-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; }
-.session-head { margin-bottom: 16px; }
-.session-head h2 { font-size: 18px; }
-.metric {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  padding: 0 12px;
-}
-.metric:first-child { padding-inline-start: 0; }
-.metric + .metric { border-left: 1px solid var(--line); }
-.metric-icon {
-  display: grid; place-items: center;
-  width: 32px; height: 32px; border-radius: 10px;
-  color: var(--pri); background: var(--primary-container);
-}
-.metric:nth-child(2) .metric-icon { color: var(--blue-ink); background: var(--blue-bg); }
-.metric:nth-child(3) .metric-icon { color: var(--lilac-ink); background: var(--lilac-bg); }
-.metric-icon svg { width: 18px; height: 18px; }
-.metric dt { color: var(--mute); font-size: 12px; }
-.metric dd { color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.15; font-size: 30px; margin: auto 0 0; font-weight: 580; letter-spacing: -.045em; }
 /* The full module names remain available in a menu at narrow widths. */
 @media screen and (min-width: 960px) {
   .topbar:has(.nav-label-toggle[aria-expanded="true"]) { grid-template-columns: auto minmax(0,1fr) auto; }
@@ -395,13 +372,30 @@ input[type=file] { min-width: 0; }
   .tab, .tab.on { justify-content: flex-start; min-height: 42px; padding: 8px 10px; white-space: normal; text-align: start; color: var(--ink); }
   .tab.on { background: var(--primary-container); }
 }
+@media screen and (max-width: 920px) {
+  .module-banner:has(.merge-context:not([hidden])) {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "title illustration" "session illustration";
+    gap: 6px 14px;
+  }
+  .module-banner:has(.merge-context:not([hidden])) .banner-text { grid-area: title; }
+  .merge-illustration { grid-area: illustration; height: 92px; }
+  .session-tools { grid-area: session; justify-self: start; justify-content: flex-start; }
+  .session-metrics { justify-content: flex-start; }
+}
 @media (max-width: 650px) {
   :root { --gutter: 12px; --edge: 0px; }
   body { border: 0; border-radius: 0; }
   .workspace-header { border-radius: 0; padding-block: 8px 12px; }
   .module-banner { min-height: 0; padding-block: 7px 9px; }
-  .banner-text { flex: 1; }
-  .merge-illustration { width: clamp(92px,26vw,150px); }
+  .module-banner:has(.merge-context:not([hidden])) {
+    grid-template-areas: "title illustration" "session session";
+    gap: 7px 8px;
+  }
+  .merge-illustration { height: clamp(64px,15vw,86px); }
+  .session-tools { justify-self: end; justify-content: flex-end; gap: 4px; }
+  .session-metrics { gap: 4px; }
+  .session-metrics > div, .session-restart { min-height: 28px; padding: 3px 7px; gap: 3px; font-size: 11px; }
   .screen-heading h1 { font-size: 24px; }
   .banner-text p { font-size: 12px; }
   .module-group, .version-label { display: none; }
@@ -437,29 +431,25 @@ input[type=file] { min-width: 0; }
   .active .step-icon { border-radius: 7px; }
   .step-icon svg { width: 16px; height: 16px; }
   .guide-workarea.has-guide-error { grid-template-columns: minmax(0,1fr); }
-  .session-head { margin-bottom: 12px; }
-  .session-head h2 { font-size: 16px; }
-  .metric { padding-inline: 8px; }
-  .metric dd { font-size: 24px; }
   .adr-bar select { max-width: 100%; }
   #tdmOut { overflow-x: auto; }
 }
 
-@media screen and (max-width: 380px) {
-  .module-banner:has(.merge-illustration:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0,1fr) 92px;
-    gap: 3px 8px;
+@media screen and (max-width: 520px) {
+  .metric-qualifier {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .module-banner:has(.merge-illustration:not([hidden])) .banner-text { display: contents; }
-  .module-banner h1 { grid-column: 1 / -1; }
-  .module-banner p { margin-top: 0; }
 }
 @media screen and (max-width: 360px) {
   .mobile-nav svg { display: none; }
 }
 @media print {
-  .workspace-header, .session-overview, .feedback-note { display: none !important; }
+  .workspace-header, .feedback-note { display: none !important; }
   .card { box-shadow: none; }
   /* The guide moves the result into its review panel after a successful merge. */
   #gopMain > :not(#legacyResult,#guidedPanel),

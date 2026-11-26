@@ -119,7 +119,6 @@ tr.g td{background:var(--chip);font-weight:700;color:var(--pri);box-shadow:inset
 #legacyFolder.manual-visible,#legacyProcess.manual-visible,
 #legacyPreview.manual-visible,#legacyResult.manual-visible{display:block!important}
 
-#headerRestartBtn{white-space:nowrap}
 
 
 
@@ -452,7 +451,17 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
         <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
       </div>
-      <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/merge-slips.webp" width="1170" height="390" alt="Nhiều phiếu thuốc gộp thành một phiếu tổng hợp">
+      <div class="merge-context" id="mergeContext">
+        <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/pharmacy-workstation.webp" width="800" height="637" alt="">
+        <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
+          <button class="session-restart" type="button" id="headerRestartBtn" onclick="guideRestart()"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Bắt đầu lại</button>
+          <dl class="session-metrics">
+            <div><dt><span class="metric-qualifier">Phiếu </span>RPT</dt><dd id="sessionRpt">—</dd></div>
+            <div><dt><span class="metric-qualifier">Tệp </span>Excel</dt><dd id="sessionExcel">—</dd></div>
+            <div><dt>Mã thuốc<span class="metric-qualifier"> đã gộp</span></dt><dd id="sessionDrugs">—</dd></div>
+          </dl>
+        </div>
+      </div>
     </div>
   </div>
   <div id="guideSteps" role="group" aria-label="Các bước tổng hợp phiếu">
@@ -527,16 +536,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </details>
     
   </div>
-</section>
-
-<section class="session-overview wide" aria-labelledby="sessionTitle">
-  <div class="session-head"><h2 id="sessionTitle">Dữ liệu phiên làm việc</h2>
-    <button class="quiet-action" type="button" id="headerRestartBtn" onclick="guideRestart()"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Bắt đầu lại</button></div>
-  <dl class="session-metrics">
-    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l3 3v13H8zM16 3v4h3M4 7v14h11m-4-11h5m-5 4h5"/></svg></span><dt>Phiếu RPT</dt><dd id="sessionRpt">—</dd></div>
-    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 14h18M10 9v12"/></svg></span><dt>Tệp Excel</dt><dd id="sessionExcel">—</dd></div>
-    <div class="metric"><span class="metric-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 8 3-3a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7l3-3zm0 0 7 7"/></svg></span><dt>Mã thuốc đã gộp</dt><dd id="sessionDrugs">—</dd></div>
-  </dl>
 </section>
 
 <section class="card legacy-controls" id="legacyFolder">
@@ -1198,7 +1197,7 @@ function showTab(t){
   else button.removeAttribute('aria-current');
  }
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
- $('mergeIllustration').hidden=t!=='gop';
+ $('mergeContext').hidden=t!=='gop';
  $('guideSteps').hidden=t!=='gop'||guideHidden;
  $('screenDescription').textContent=moduleDescriptions[t];
  $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
