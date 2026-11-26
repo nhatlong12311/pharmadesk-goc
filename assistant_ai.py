@@ -21,11 +21,11 @@ TOPICS = (
     ("wards", "gop", ("bồi hoàn", "tủ trực", "nhiều khoa", "một khoa", "khoa nhận", "phân loại"),
      "PharmaDesk đọc khoa nhận trong các phiếu. Một khoa nhận tạo phiếu lĩnh khoa. Từ hai khoa nhận khác nhau, phần mềm lập phiếu bồi hoàn tủ trực. Nếu còn thiếu khoa nhận khiến loại phiếu chưa rõ, hãy kiểm tra tệp được nêu trong thông báo."),
     ("gop", "gop", ("gộp phiếu", "tổng hợp phiếu", "chọn thư mục", "nhập phiếu", "file rpt", "tệp rpt", "crystal reports"),
-     "Mở Tổng hợp phiếu và chọn thư mục chứa RPT hoặc Excel. Khi danh sách tệp đúng, bấm “Bắt đầu tổng hợp”. Ở bước 3, kiểm tra kết quả rồi tải Excel hoặc in. Để đọc RPT, máy Windows cần Crystal Reports 10 RDC."),
-    ("reset", "gop", ("bắt đầu lại", "đặt lại", "làm lại phiên"),
-     "Nút “Bắt đầu lại” nằm cạnh ba số đếm ở đầu trang Tổng hợp phiếu. Nút này dọn dữ liệu tạm của phiên và đưa quy trình về bước 1. Các phiếu trong thư mục nguồn vẫn được giữ."),
+     "PharmaDesk tự nhận diện phiếu trong thư mục đã lưu hoặc thư mục RPT cạnh phần mềm. Bấm “Tổng hợp” để quét lại và chạy ngay. “Làm mới” cập nhật danh sách. Có thể đổi thư mục trong “Thư mục và danh sách phiếu”. Sau khi gộp, kiểm tra kết quả rồi tải Excel hoặc in. Để đọc RPT, máy Windows cần Crystal Reports 10 RDC."),
+    ("reset", "gop", ("làm sạch", "bắt đầu lại", "đặt lại", "làm lại phiên"),
+     "Bấm “Làm sạch” cạnh nút Tổng hợp để dọn bản tạm và đóng kết quả đang xem. Thư mục đã chọn, phiếu gốc và báo cáo đã xuất vẫn được giữ."),
     ("print", "gop", ("in kết quả", "tải excel", "in phiếu", "xuất phiếu", "mở bằng excel"),
-     "Sau khi tổng hợp xong, mở phần xem trước ở bước 3. Chọn “Tải Excel” để lưu tệp, “Mở bằng Excel” để kiểm tra hoặc “In” để xem bản in."),
+     "Sau khi tổng hợp xong, kết quả xuất hiện bên dưới các nút thao tác. Chọn “Tải Excel” để lưu tệp, “Mở bằng Excel” để kiểm tra hoặc “In” để xem bản in."),
     ("tru", "tru", ("trừ tổng", "chênh lệch", "đối chiếu hai phiếu", "so sánh hai phiếu"),
      "Trong Trừ tổng, chọn hai phiếu RPT trước và sau có cùng phạm vi khoa hoặc kho, rồi bấm “Tổng hợp”. Số dương là lượng tăng, số âm là lượng giảm. Bạn có thể tải bảng đối chiếu hoặc mở bản in."),
     ("abc", "abc", ("abc", "ven", "phân hạng", "kinh phí", "sử dụng thuốc"),
@@ -37,9 +37,9 @@ TOPICS = (
     ("adr", "adr", ("adr", "phản ứng có hại", "phản ứng bất lợi", "bản nháp", "tác dụng phụ"),
      "Báo cáo ADR dùng để ghi nhận phản ứng có hại của thuốc. Mở phân hệ này và điền những thông tin hiện có vào biểu mẫu. Dùng “Lưu bản nháp” để tiếp tục sau. Khi đã rà soát, chọn “Tạo báo cáo ADR” để xuất mẫu PDF và bản Word có thể chỉnh sửa."),
 )
-STEPS = ("Chọn thư mục chứa phiếu RPT hoặc Excel.",
-         "Kiểm tra danh sách tệp rồi bấm “Bắt đầu tổng hợp”.",
-         "Rà soát bảng kết quả trước khi tải Excel hoặc in.")
+STEPS = ("Nếu chưa thấy phiếu, hãy thêm RPT vào thư mục nguồn hoặc bấm Làm mới.",
+         "Đã nhận diện phiếu. Bấm Tổng hợp để chạy.",
+         "Đang xem kết quả. Bạn có thể tải Excel hoặc in.")
 PROGRESS = ("bước tiếp", "bước nào", "tiến độ", "phiên hiện tại", "phiên này", "bao nhiêu tệp", "bao nhiêu file", "bao nhiêu mã thuốc", "bao nhiêu phiếu rpt", "làm gì tiếp", "đã nạp")
 FALLBACK = ("Bạn muốn hỏi về thao tác nào trong PharmaDesk? Mình có thể tra cứu cách gộp phiếu, "
             "quy tắc PL/PX, Trừ tổng, ABC/VEN, tương tác thuốc, TDM hoặc báo cáo ADR.")
@@ -68,7 +68,7 @@ def session_context(raw):
             if type(n) is not int or not 0 <= n <= 10**9:
                 raise ValueError("Số đếm không hợp lệ.")
             counts.append(f"{n} {label}")
-    summary = f"Quy trình tổng hợp đang ở bước {step}/3. {STEPS[step-1]}"
+    summary = STEPS[step-1]
     if counts:
         summary += "\nDữ liệu phiên gồm " + ", ".join(counts) + "."
     return module, summary

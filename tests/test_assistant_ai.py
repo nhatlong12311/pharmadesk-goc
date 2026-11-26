@@ -28,7 +28,7 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("ba chữ số cuối", reply["answer"])
             self.assertEqual(reply["module"], "gop")
             reply = self.ask("Bước tiếp theo?", context={"step": 2, "rpt": 5, "excel": 3}).json
-            self.assertIn("bước 2/3", reply["answer"])
+            self.assertIn("Bấm Tổng hợp", reply["answer"])
             self.assertIn("3 tệp Excel", reply["answer"])
             self.assertEqual(self.ask("Hướng dẫn phân hệ này", context={"module": "tdm"}).json["module"], "tdm")
             history = [{"role": "user", "content": "Báo cáo ADR"}, {"role": "assistant", "content": "Mở ADR"}]

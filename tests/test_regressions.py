@@ -381,6 +381,84 @@ class Regressions(unittest.TestCase):
         wb=load_workbook(out,read_only=True);self.assertIn('In',wb.sheetnames);wb.close()
 
 
+    def test_quick_merge_rescans_and_clean_preserves_source(self):
+        app = self.appmod
+        source = self.scratch / 'quick-source'
+        (source / 'Khoa').mkdir(parents=True)
+        settings = self.scratch / 'quick-settings'
+        settings.mkdir()
+        old_config = settings / 'SelectedFolder.json'
+        self.common.atomic_write_json(old_config, {'folder': str(source)})
+        header = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+
+        def slip(path, ward):
+            workbook(path, [['Kho nhận: ' + ward], header, [1, 'Q', 'Thuốc mẫu', 'Viên', 2, 10]])
+
+        with patch.object(app, 'CONFIG_DIR', settings), patch.object(app, 'FOLDER_CONFIG', old_config):
+            slip(source / 'first.xlsx', 'Nội')
+            self.assertEqual(self.client.get('/api/slips').json['xls'], ['first.xlsx'])
+            slip(source / 'Khoa' / 'first.xlsx', 'Ngoại')
+            (source / '~$open.xlsx').touch()
+            (source / app.OUTS['khoa'].name).touch()
+            merged = self.post('/api/slips/run', json={}).json
+            self.assertTrue(merged['ok'], merged)
+            self.assertEqual(merged['mode'], 'boi')
+            self.assertEqual(sorted(p['file'] for p in merged['preview']['files']), ['Khoa/first.xlsx', 'first.xlsx'])
+            self.assertEqual(len(list(settings.glob('pharmadesk-slips-*'))), 0)
+            self.assertIn('preview', self.client.get('/api/result?preview=1').json)
+            self.assertTrue(self.post('/api/slips/clean', json={}).json['ok'])
+            self.assertNotIn('preview', self.client.get('/api/result?preview=1').json)
+            self.assertTrue((source / 'first.xlsx').is_file())
+            self.assertTrue(app.OUTS['boi'].is_file())
+            (source / 'Khoa' / 'first.xlsx').unlink()
+            self.assertEqual(self.post('/api/slips/run', json={}).json['mode'], 'khoa')
+            old_config.write_text(json.dumps({'folder': str(source / 'missing')}))
+            self.assertFalse(self.post('/api/slips/run', json={}).json['ok'])
+
+    def test_quick_folder_choice_is_remembered_without_staging(self):
+        app = self.appmod
+        source = self.scratch / 'quick-picker'
+        source.mkdir()
+        settings = self.scratch / 'quick-picker-settings'
+        settings.mkdir()
+        (source / 'picked.RPT').write_bytes(b'fixture')
+        with patch.object(app, 'CONFIG_DIR', settings), patch.object(app, 'IS_WIN', True), \
+             patch('tkinter.Tk'), patch('tkinter.filedialog.askdirectory', side_effect=[str(source), '']):
+            selected = self.post('/api/select-folder', json={'quick': True}).json
+            self.assertEqual(selected['rpt'], ['picked.RPT'])
+            self.assertTrue(self.post('/api/select-folder', json={'quick': True}).json['cancelled'])
+            stored = self.client.get('/api/slips').json
+            self.assertEqual(stored['folder'], str(source))
+            self.assertTrue(self.client.get('/api/slips', query_string={'known': stored['signature']}).json['unchanged'])
+            self.assertFalse((app.RPT / 'picked.RPT').exists())
+            response = self.post('/api/slips/run', json={'folder': str(source.parent)})
+            self.assertFalse(response.json['ok'])
+            self.assertTrue((source / 'picked.RPT').is_file())
+
+    def test_quick_rpt_requires_every_conversion_and_ignores_staged_excel(self):
+        app = self.appmod
+        source = self.scratch / 'quick-rpt'
+        source.mkdir()
+        (source / 'shift.RPT').write_bytes(b'RPT fixture')
+        (source / 'worksheet.xls').write_bytes(b'Excel fixture')
+        config = source / 'SelectedFolder.json'
+        def incomplete(script):
+            self.assertTrue((script.parent / 'RPT' / 'shift.RPT').exists())
+            return 0, 'Fixture conversion with no output'
+        with patch.object(app, 'RPT', source), patch.object(app, 'FOLDER_CONFIG', config), \
+             patch.object(app, 'IS_WIN', True), patch.object(app, 'export_reports', side_effect=incomplete), \
+             patch.object(app, 'merge', side_effect=AssertionError("must not publish a partial report")):
+            inventory = self.client.get('/api/slips').json
+            self.assertEqual(inventory['folder'], str(source))
+            self.assertEqual(inventory['rpt'], ['shift.RPT'])
+            result = self.post('/api/slips/run', json={}).json
+            self.assertFalse(result['ok'])
+            self.assertIn('shift.RPT', result['msg'])
+            self.assertTrue((source / 'worksheet.xls').is_file())
+            with app.LOCK:
+                self.assertEqual(self.post('/api/slips/clean', json={}).status_code, 409)
+                self.assertEqual(self.post('/api/slips/run', json={}).status_code, 409)
+
     def test_auto_merge_classifies_wards_and_preserves_slip_numbers(self):
         self.appmod.clean_staging()
         headers = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
@@ -590,14 +668,14 @@ class Regressions(unittest.TestCase):
                     page = browser.new_page()
                     page.on('dialog', lambda dialog: dialog.accept())
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
-                    steps = page.locator('header #guideSteps')
-                    restart = page.locator('header').get_by_role('button', name='Bắt đầu lại')
-                    expect(steps).to_be_visible()
-                    expect(restart).to_be_visible()
+                    controls = page.locator('#slipPanel')
+                    clean = controls.get_by_role('button', name='Làm sạch', exact=True)
+                    expect(controls).to_be_visible()
+                    expect(clean).to_be_visible()
                     page.locator('#sidebarToggle').click()
                     page.locator('#tabAdr').click()
-                    expect(steps).to_be_hidden()
-                    expect(restart).to_be_hidden()
+                    expect(controls).to_be_hidden()
+                    expect(clean).to_be_hidden()
                     name = page.locator('[data-ap="ten_bn"]')
                     select = page.locator('#adrDraftSel')
                     save = page.get_by_role('button', name='Lưu bản nháp', exact=True)
@@ -622,8 +700,8 @@ class Regressions(unittest.TestCase):
                     expect(select).to_have_value('')
                     expect(select.locator('option')).to_have_count(total - 1)
                     page.locator('#tabGop').click()
-                    expect(steps.locator('[aria-current="step"]')).to_be_visible()
-                    expect(restart).to_be_visible()
+                    expect(controls.get_by_role("button", name="Tổng hợp", exact=True)).to_be_visible()
+                    expect(clean).to_be_visible()
                 finally:
                     browser.close()
         finally:

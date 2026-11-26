@@ -10,7 +10,13 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 2. Nhấp đúp vào `Mo_phan_mem.bat`. Lần đầu, ứng dụng có thể cần Internet để cài thư viện.
 3. Giao diện mở trong trình duyệt trên máy, mặc định tại `http://127.0.0.1:5173`. Bạn có thể nhập trực tiếp các phiếu Excel. Để chuyển phiếu `.rpt` sang Excel, máy cần Crystal Reports 10 RDC.
 
-Trong **Tổng hợp phiếu thuốc**, chọn thư mục rồi bấm **Bắt đầu tổng hợp**. Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
+Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã chọn trước đây hoặc thư mục `RPT` cạnh phần mềm, kể cả thư mục con. Danh sách tự cập nhật khi màn hình đang mở. Để dùng nơi khác, mở **Thư mục và danh sách phiếu → Đổi thư mục** một lần.
+
+- **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
+- **Làm mới** cập nhật danh sách ngay.
+- **Làm sạch** dọn các bản tạm của lần tổng hợp và đóng kết quả đang xem. Phiếu nguồn, thư mục đã chọn và bản Excel kết quả vẫn được giữ.
+
+Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
 
 Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu có mã thuốc cần rà soát. Bạn có thể sửa tệp nguồn rồi nhập lại, hoặc xác nhận các gợi ý và các dòng tạm tính VEN E trước khi xuất.
 
@@ -28,7 +34,7 @@ Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn En
 2. Bấm **Lấy khóa tại Google AI Studio**, đăng nhập Google, chọn **Create API key**, chọn dự án và sao chép khóa. [Google AI Studio](https://aistudio.google.com/apikey)
 3. Trở về PharmaDesk, dán khóa vào ô **Khóa API Gemini**. Trên máy cá nhân dùng Windows, bấm **Ghi nhớ khóa trên máy này** để những lần mở sau trợ lý tự chọn Gemini và dùng lại khóa. Nhập câu hỏi rồi bấm **Gửi**. Ví dụ “Số phiếu PL và PX hiển thị thế nào?”.
 
-Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, bước và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. Nếu chọn ghi nhớ, Windows lưu khóa trong Trình quản lý thông tin xác thực của tài khoản đang đăng nhập. Mở **Nguồn trả lời → Gemini qua mạng** để **Quên khóa đã lưu** hoặc dán khóa mới rồi bấm **Cập nhật khóa đã lưu**. Nếu chỉ nhập mà không bấm ghi nhớ, khóa vừa nhập chỉ dùng trong tab hiện tại. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
+Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, trạng thái và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. Nếu chọn ghi nhớ, Windows lưu khóa trong Trình quản lý thông tin xác thực của tài khoản đang đăng nhập. Mở **Nguồn trả lời → Gemini qua mạng** để **Quên khóa đã lưu** hoặc dán khóa mới rồi bấm **Cập nhật khóa đã lưu**. Nếu chỉ nhập mà không bấm ghi nhớ, khóa vừa nhập chỉ dùng trong tab hiện tại. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
 
 **Hỏi đáp bằng mô hình trên máy** cần một mô hình hội thoại cục bộ. Trên Windows, cài và mở [Ollama](https://ollama.com/download/windows), sau đó tải một mô hình bằng PowerShell. Lần tải đầu cần Internet.
 

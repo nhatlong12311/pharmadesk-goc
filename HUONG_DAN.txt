@@ -6,7 +6,7 @@ CHAY PHAN MEM
 - Dong goi thanh EXE: Build_exe.bat -> thu muc dist\PharmaDesk_V2_9_4 (copy ca thu muc, khong copy rieng file EXE).
 
 CAC TAB
-1. Tong hop phieu: gop phieu boi hoan tu truc / linh khoa tu file .rpt hoac .xls (Gop_va_sort_AZ.py, Mau tong.xlsx).
+1. Tong hop phieu: tu nhan dien RPT trong thu muc da luu hoac thu muc RPT canh phan mem. Bam Tong hop de quet va chay ngay. Lam moi cap nhat danh sach. Lam sach don phien va giu phieu goc. Doi thu muc trong muc Thu muc va danh sach phieu.
 2. Bao cao ABC/VEN: Excel danh muc thuoc -> bao cao Word theo mau (ABC_VEN\Mau_bao_cao_ABC_VEN.docx); so sanh voi thang truoc.
 3. Tuong tac thuoc: chon file xuat phan mem (mauxuatphanmem.xlsx, doc tieu de o dong 6, du lieu tu dong 9) hoac dinh dang cu
    MaBN/ngaychidinh/mahoatchat. Ma hoat chat tra theo Ma duoc trong TUONG_TAC\mahoatchat.xlsx. Quy tac: TUONG_TAC\Quy_tac_SQL.txt;

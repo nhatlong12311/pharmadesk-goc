@@ -26,6 +26,7 @@ _AGE0 = _proc_age()
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 from assistant_ai import blueprint as assistant_blueprint
+import slip_source
 from common import atomic_write_json
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
@@ -53,7 +54,7 @@ VERSION = "V3.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean'}
 
 
 @app.before_request
@@ -124,11 +125,14 @@ def sh(cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
 
-def merge():
+def merge(source_dir=None):
     from Gop_va_sort_AZ import write_merge_report
     buf = io.StringIO()
     try:
-        mode, _ = write_merge_report({"root": ROOT}, log=lambda message: print(message, file=buf))
+        job = {"root": ROOT}
+        if source_dir is not None:
+            job["source_dir"] = source_dir
+        mode, _ = write_merge_report(job, log=lambda message: print(message, file=buf))
         return mode, buf.getvalue()
     except (ValueError, PermissionError) as exc:
         return None, buf.getvalue() + str(exc)
@@ -317,16 +321,22 @@ def meta_cached(p):
     return _META[key]
 
 
-@app.get("/api/preview")
-def preview():
+def preview_rows(directory, labels=None):
     out = []
-    for i in listing(XLS, {".xls", ".xlsx"}):
+    for i in listing(directory, {".xls", ".xlsx"}):
         try:
-            m = meta_cached(XLS / i["name"])
+            path = directory / i["name"]
+            m = meta(path) if labels is not None else meta_cached(path)
         except Exception as e:
             m = {"error": str(e)[:120]}
-        out.append({"file": i["name"], **m})
-    return jsonify(files=out, wards=ward_names(row.get("kho") for row in out))
+        name = i["name"]
+        out.append({"file": labels.get(name, name) if labels is not None else name, **m})
+    return {"files": out, "wards": ward_names(row.get("kho") for row in out)}
+
+
+@app.get("/api/preview")
+def preview():
+    return jsonify(preview_rows(XLS))
 
 
 @app.get("/")
@@ -517,6 +527,11 @@ def select_folder():
         root.destroy()
         if not folder:
             return jsonify(ok=True, cancelled=True, saved=0, rpt=0, xls=0)
+        if (request.get_json(silent=True) or {}).get("quick"):
+            folder = Path(folder).resolve()
+            inventory = slip_inventory(folder)
+            atomic_write_json(CONFIG_DIR / "SlipSource.json", {"folder": str(folder)})
+            return jsonify(inventory)
         return jsonify(sync_selected_folder(folder))
     except Exception as e:
         return jsonify(ok=False, msg=f"Không thể chọn hoặc lưu thông tin thư mục: {e}")
@@ -537,6 +552,97 @@ def refresh_folder():
         return jsonify(ok=False, msg=f"Không làm mới được thư mục: {e}")
 
 
+def slip_folder():
+    for path in (CONFIG_DIR / "SlipSource.json", FOLDER_CONFIG):
+        if path.is_file():
+            config = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(config, dict) or not isinstance(config.get("folder", ""), str):
+                raise ValueError("Không đọc được thư mục đã lưu. Hãy chọn Đổi thư mục.")
+            folder = config.get("folder")
+            if folder:
+                return Path(folder).resolve()
+    return RPT.resolve()
+
+
+def slip_inventory(folder, known_signature=None):
+    rows, signature = slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())
+    has_result = any(path.is_file() for path in OUTS.values())
+    if signature == known_signature:
+        return {"ok": True, "unchanged": True, "has_result": has_result}
+    names = [row[0] for row in rows]
+    return {"ok": True, "folder": str(folder), "signature": signature,
+            "rpt": [n for n in names if n.lower().endswith(".rpt")],
+            "xls": [n for n in names if not n.lower().endswith(".rpt")],
+            "has_result": has_result}
+
+
+@app.get("/api/slips")
+def slips():
+    try:
+        return jsonify(slip_inventory(slip_folder(), request.args.get("known")))
+    except (ValueError, OSError) as exc:
+        return jsonify(ok=False, msg=str(exc)), 400
+
+
+# The latest review is kept in memory. Input copies and Crystal exports live only during a run.
+_slip_review = None
+
+
+@app.post("/api/slips/clean")
+def clean_slips():
+    global _slip_review
+    _slip_review = None
+    return jsonify(ok=True)
+
+
+@app.post("/api/slips/run")
+def run_slips():
+    global _slip_review
+    options = request.get_json() or {}
+    try:
+        folder = slip_folder()
+        if options.get("folder") and options["folder"] != str(folder):
+            raise ValueError("Thư mục nguồn đã đổi. Hãy làm mới rồi tổng hợp lại.")
+        rows, signature = slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())
+        reports = [row for row in rows if row[0].lower().endswith(".rpt")]
+        export = bool(reports) and not options.get("excelOnly", False)
+        files = reports if export else [row for row in rows if not row[0].lower().endswith(".rpt")]
+        if not files:
+            raise ValueError("Không tìm thấy phiếu phù hợp trong thư mục nguồn. Hãy thêm phiếu hoặc đổi thư mục.")
+        if export and not IS_WIN:
+            raise ValueError("Đọc RPT cần Windows và Crystal Reports 10 RDC.")
+        with tempfile.TemporaryDirectory(prefix="pharmadesk-slips-", dir=CONFIG_DIR) as temp:
+            work = Path(temp)
+            excel = work / "Excel_xuat"
+            mapping = slip_source.stage(folder, files, work / "RPT" if export else excel)
+            log = ""
+            if export:
+                script = work / "Xuat_RPT_sang_XLS.vbs"
+                shutil.copyfile(ROOT / script.name, script)
+                code, log = export_reports(script)
+                if code:
+                    return jsonify(ok=False, log=log)
+                mapping = {Path(name).stem + ".xls": relative for name, relative in mapping.items()}
+                for name, relative in mapping.items():
+                    if not (excel / name).is_file() or not (excel / name).stat().st_size:
+                        raise ValueError(f"Phiếu {relative} chưa chuyển được sang Excel. Hãy kiểm tra tệp RPT.")
+            mode, merge_log = merge(excel)
+            if not mode:
+                return jsonify(ok=False, log=log + "\n" + merge_log)
+            report = read_result(mode)
+            preview = preview_rows(excel, mapping)
+            _slip_review = (report["revision"], preview)
+            return jsonify(ok=True, mode=mode, signature=signature, log=log + "\n" + merge_log,
+                           report=report, preview=preview)
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        return jsonify(ok=False, msg=str(exc), log=str(exc))
+
+
+def export_reports(script):
+    cs = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "cscript.exe"
+    return sh([str(cs) if cs.exists() else "cscript", "//nologo", str(script)])
+
+
 @app.post("/api/upload")
 def upload():
     n = 0
@@ -552,20 +658,27 @@ def upload():
 
 @app.post("/api/clear-rpt")
 def clear_rpt():
-    """Delete originals in the confirmed source folder, then clear staged copies."""
-    confirmed = (request.get_json(silent=True) or {}).get("folder")
+    """Delete originals only in the separately confirmed source folder."""
+    global _slip_review
+    body = request.get_json(silent=True) or {}
+    confirmed = body.get("folder")
+    quick = body.get("quick") is True
     try:
-        cfg = json.loads(FOLDER_CONFIG.read_text(encoding="utf-8")) if FOLDER_CONFIG.exists() else {}
-        selected = cfg.get("folder")
+        if quick:
+            selected = str(slip_folder())
+        else:
+            cfg = json.loads(FOLDER_CONFIG.read_text(encoding="utf-8")) if FOLDER_CONFIG.exists() else {}
+            selected = cfg.get("folder")
         if not selected or confirmed != selected:
             return jsonify(ok=False, msg="Thư mục nguồn chưa được chọn hoặc đã thay đổi. Hãy kiểm tra và xác nhận lại."), 409
 
         folder = Path(selected)
         resolved = folder.resolve(strict=True)
         app_root = ROOT.resolve()
+        quick_input = quick and any(p == resolved or p in resolved.parents for p in (RPT.resolve(), XLS.resolve()))
         if (not resolved.is_dir() or resolved != folder or resolved == resolved.parent
-                or resolved == app_root or app_root in resolved.parents
-                or resolved in (RPT.resolve(), XLS.resolve())):
+                or resolved == app_root or (app_root in resolved.parents and not quick_input)
+                or resolved == CONFIG_DIR.resolve() or CONFIG_DIR.resolve() in resolved.parents):
             return jsonify(ok=False, msg="Thư mục nguồn không hợp lệ. Hãy chọn lại thư mục chứa phiếu gốc."), 400
 
         def fail_scan(exc):
@@ -577,7 +690,7 @@ def clear_rpt():
             for name in subfolders[:]:
                 child = parent / name
                 # Exclude symlinks and Windows junctions, and skip app files.
-                if child == app_root or child.is_symlink() or child.resolve() != child:
+                if child in (app_root, CONFIG_DIR.resolve()) or child.is_symlink() or child.resolve() != child:
                     subfolders.remove(name)
             for name in filenames:
                 item = parent / name
@@ -602,6 +715,9 @@ def clear_rpt():
         return jsonify(ok=False, removed_source=removed_source, errors=errors,
                        msg="Có file RPT gốc chưa xóa được. Hãy đóng file đang mở rồi thử lại.")
 
+    if quick:
+        _slip_review = None
+        return jsonify(ok=True, msg=f"Đã xóa {removed_source} tệp RPT gốc.")
     result = clean_staging()
     return jsonify(ok=result["ok"], removed_source=removed_source,
                    removed_staging=result["removed"]["rpt"], removed_xls=result["removed"]["xls"],
@@ -630,8 +746,7 @@ def run():
             if not IS_WIN:
                 return jsonify(ok=False, log="Bước xuất RPT chỉ chạy trên Windows có Crystal Reports. "
                                              "Hãy bật 'Chỉ gộp' và dùng file .xls đã xuất.")
-            cs = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "cscript.exe"
-            code, out = sh([str(cs) if cs.exists() else "cscript", "//nologo", "Xuat_RPT_sang_XLS.vbs"])
+            code, out = export_reports(ROOT / "Xuat_RPT_sang_XLS.vbs")
             log += "== BƯỚC 1: XUẤT RPT -> XLS ==\n" + out + "\n"
             log += f"\n[TIME] Thoi gian xuat RPT: {time.perf_counter()-export_t0:.2f}s\n"
             if code:
@@ -648,12 +763,10 @@ def run():
 _RES = {}
 
 
-@app.get("/api/result")
-def result():
-    mode = result_mode()
+def read_result(mode):
     fp = OUTS[mode]
     if not fp.exists():
-        return jsonify(items=[])
+        return {"items": []}
     st = fp.stat()
     key = (str(fp), st.st_mtime_ns, st.st_size)
     if key not in _RES:
@@ -665,7 +778,16 @@ def result():
                   "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
         _RES.clear()
         _RES[key] = {"title": rows[0][0], "sub": rows[1][0], "items": items, "mtime": st.st_mtime}
-    return jsonify(mode=mode, **_RES[key])
+    return {"mode": mode, "revision": f"{mode}-{st.st_mtime_ns}-{st.st_size}", **_RES[key]}
+
+
+@app.get("/api/result")
+def result():
+    report = read_result(result_mode())
+    review = _slip_review
+    if request.args.get("preview") and review and review[0] == report.get("revision"):
+        report["preview"] = review[1]
+    return jsonify(report)
 
 
 @app.get("/api/download")

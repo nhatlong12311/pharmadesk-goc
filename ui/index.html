@@ -104,26 +104,6 @@ tr.g td{background:var(--chip);font-weight:700;color:var(--pri);box-shadow:inset
 @media(max-width:820px){main{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}header h1{font-size:17px}}
 @media print{body{background:#fff}header,#toast,main>.card:not(.res),.bar,.stats{display:none}.tw{max-height:none;border:0}main{margin:0;display:block}.card{box-shadow:none;border:0}}
 
-.legacy-controls{display:none!important}
-#mergedReview[open]{padding-bottom:16px}
-#mergedReview .card{box-shadow:none;margin:10px 0 0}
-
-.legacy-controls.manual-visible{display:block!important}
-
-#legacyPreview,#legacyResult{display:none!important}
-#legacyPreview.step-visible,#legacyResult.step-visible{display:block!important}
-#legacyFolder.step-visible{display:block!important}
-#legacyPreview.step-visible,#legacyResult.step-visible{display:block!important}
-#legacyFolder.step-visible{display:block!important}
-
-#legacyFolder.manual-visible,#legacyProcess.manual-visible,
-#legacyPreview.manual-visible,#legacyResult.manual-visible{display:block!important}
-
-
-
-
-.guide-workarea{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;margin-top:12px}
-.guide-controls-column{min-width:0}
 .guide-error-panel{min-width:0;padding:14px;border:1px solid #fecaca;border-radius:14px;background:#fff1f2;color:#991b1b;box-shadow:0 4px 14px #991b1b0d;overflow-wrap:anywhere}
 .guide-error-panel .guide-error-title{display:flex;align-items:center;gap:8px;font-weight:800;color:#b91c1c}
 .guide-error-panel .guide-error-body{margin-top:8px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
@@ -136,12 +116,10 @@ tr.g td{background:var(--chip);font-weight:700;color:var(--pri);box-shadow:inset
  .guide-error-panel .guide-error-action{border-color:#7f303c}
  .guide-error-panel .guide-error-clear{background:#351b20;color:#fecdd3;border-color:#7f303c}
 }
-@media(max-width:760px){.guide-workarea{grid-template-columns:minmax(0,1fr)}}
 
 
 
 
-.guide-workarea.has-guide-error{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr)}
 .guide-error-panel[data-visible="true"]{display:block!important;min-height:130px}
 
 
@@ -394,9 +372,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 .logmodal::backdrop { background: #0008; }
 .logpanel { display: flex; flex-direction: column; height: min(76vh, 690px); padding: 20px; }
 .logpanel pre { background: var(--card); }
-@media (max-width: 760px) {
-  .guide-workarea.has-guide-error { grid-template-columns: minmax(0,1fr); }
-}
 @media (max-width: 580px) {
   .app-bar { gap: 4px 12px; }
   .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -456,7 +431,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div class="merge-context" id="mergeContext">
         <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/pharmacy-workstation.webp" width="800" height="637" alt="">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
-          <button class="session-restart" type="button" id="headerRestartBtn" onclick="guideRestart()"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>Bắt đầu lại</button>
           <dl class="session-metrics">
             <div><dt><span class="metric-qualifier">Phiếu </span>RPT</dt><dd id="sessionRpt">—</dd></div>
             <div><dt><span class="metric-qualifier">Tệp </span>Excel</dt><dd id="sessionExcel">—</dd></div>
@@ -465,23 +439,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         </div>
       </div>
     </div>
-  </div>
-  <div id="guideSteps" role="group" aria-label="Các bước tổng hợp phiếu">
-    <button type="button" class="guide-step active" aria-current="step" aria-controls="guideBody" onclick="guideGo(0)">
-      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-      <span class="step-copy"><strong>Chọn thư mục</strong><small class="step-state">Đang mở</small></span>
-      <span class="step-index">Bước 1</span>
-    </button>
-    <button type="button" class="guide-step" disabled aria-controls="guideBody" onclick="guideGo(1)">
-      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5l3 4v8m8-12h-5l-3 4m-4 5 4 4 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-      <span class="step-copy"><strong>Tổng hợp dữ liệu</strong><small class="step-state">Chưa mở</small></span>
-      <span class="step-index">Bước 2</span>
-    </button>
-    <button type="button" class="guide-step" disabled aria-controls="guideBody" onclick="guideGo(2)">
-      <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H6v18h12V8zm0 0v5h5M8.5 14l2 2 4-4"/><path class="step-check" d="m5 12 4 4 10-10"/></svg></span>
-      <span class="step-copy"><strong>Kiểm tra kết quả</strong><small class="step-state">Chưa mở</small></span>
-      <span class="step-index">Bước 3</span>
-    </button>
   </div>
 </header>
 
@@ -502,80 +459,38 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <main id="gopMain" aria-labelledby="screenTitle">
 
 
-<section class="card wide" id="guidedPanel">
-  <div class="workflow-head">
-    <div class="workflow-title"><h2>Quy trình tổng hợp</h2><span id="guideSummary" role="status">Bước 1/3</span></div>
-    <div class="workflow-tools">
-      <button class="ghost" type="button" id="manualToggle" aria-pressed="false" onclick="toggleManualArea()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h10m4 0h4M3 12h3m4 0h11M3 18h8m4 0h6"/><circle cx="15" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>Thủ công</button>
-      <button class="ghost" type="button" id="guideToggle" aria-expanded="true" aria-controls="guideSteps guideBody" onclick="toggleGuide()"><span>Thu gọn</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
+<section class="card wide" id="slipPanel" aria-labelledby="slipHeading">
+  <div class="slip-toolbar">
+    <div class="slip-source">
+      <h2 id="slipHeading">Phiếu trong thư mục</h2>
+      <div id="folderPath"></div>
+    </div>
+    <div class="slip-actions">
+      <button class="ghost" type="button" id="slipRefresh">Làm mới</button>
+      <button class="ghost" type="button" id="slipClean" title="Dọn bản tạm và kết quả đang xem. Giữ phiếu gốc.">Làm sạch</button>
+      <button class="go" type="button" id="slipRun">Tổng hợp</button>
     </div>
   </div>
-  <div id="guideBody">
-    <div class="guide-detail">
-      <div id="guideInstruction" tabindex="-1"></div>
-      <div class="guide-workarea">
-        <div class="guide-controls-column">
-          <div id="guideFolderActions" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button class="go" style="width:auto" onclick="chooseFolder()">Chọn thư mục</button>
-            <button class="ghost" onclick="refreshFolder()">Làm mới thư mục</button>
-            <span id="guideFolderName" style="align-self:center;color:var(--mute);font-size:13px"></span>
-          </div>
-          <div id="guideRunActions" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button class="go" id="guideRunBtn" style="width:auto" onclick="run()">Bắt đầu tổng hợp</button>
-          </div>
-          <p id="guideOutcome" role="status" hidden></p>
-          <div id="guideReviewActions" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">
-            <button class="go" style="width:auto;min-width:170px" data-report-action disabled onclick="openXl()">Mở bằng Excel</button>
-          </div>
-          <button class="ghost" id="guideBackBtn" hidden onclick="guideBack()">Quay lại</button>
-        </div>
-        <aside id="guideErrorPanel" class="guide-error-panel" aria-live="assertive" style="display:none"></aside>
-      </div>
+  <p id="slipStatus" role="status">Đang nhận diện phiếu…</p>
+  <aside id="guideErrorPanel" class="guide-error-panel" aria-live="assertive" style="display:none"></aside>
+  <details id="slipOptions">
+    <summary>Thư mục và danh sách phiếu</summary>
+    <div class="slip-options-actions">
+      <button class="ghost" type="button" id="slipChoose">Đổi thư mục</button>
+      <button class="ghost" type="button" id="slipLast" hidden>Xem kết quả gần nhất</button>
+      <button class="ghost" type="button" onclick="openLog()">Nhật ký xử lý</button>
     </div>
-    <details id="mergedReview" style="display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px">
-      <summary style="cursor:pointer;color:var(--pri);font-weight:700">Xem trước Excel đã xuất và kết quả tổng hợp</summary>
-      <div id="reviewContent" style="margin-top:12px"></div>
-    </details>
-    
-  </div>
+    <label class="sw"><input type="checkbox" id="only"> Chỉ gộp Excel có sẵn</label>
+    <ul id="slipFiles"></ul>
+    <button class="ghost dng" type="button" id="slipDelete" hidden>Xóa RPT gốc…</button>
+  </details>
 </section>
-
-<section class="card legacy-controls" id="legacyFolder">
-  <h2><b>1</b>Chọn thư mục phiếu</h2>
-  <div class="folderbox">
-    <div class="folderactions">
-      <button class="go" type="button" onclick="chooseFolder()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Chọn thư mục</button>
-      <button class="ghost" type="button" onclick="refreshFolder()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Làm mới</button>
-      <button class="ghost dng" type="button" onclick="clearRptFolder()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>Làm sạch RPT</button>
-    </div>
-    <div class="folderpath" id="folderPath">Chưa chọn thư mục nguồn.</div>
-  </div>
-
-
-  <div class="file-list-inner" style="margin-top:18px">  <div class="lbl"><span>Phiếu RPT (<span id="nr">0</span>)</span><a onclick="clr('rpt')">Xóa hết</a></div>
-  <div class="files" id="lr"></div>
-  <div class="lbl"><span>Excel đã xuất (<span id="nx">0</span>)</span><a onclick="clr('xls')">Xóa hết</a></div>
-  <div class="files" id="lx"></div></div>
-</section>
-
-
-<section class="card legacy-controls" id="legacyProcess">
-  <h2><b>2</b>Xử lý</h2>
-  <label class="sw"><input type="checkbox" id="only"> Chỉ gộp (bỏ qua bước xuất RPT, dùng .xls có sẵn)</label>
-  <button class="go" id="run" onclick="run()">Bắt đầu tổng hợp</button>
-  <div class="prog" id="prog"><i></i></div>
-  <div id="note"></div>
-  <div class="logbar"><small>Nhật ký xử lý · Bản rút gọn</small><button class="ghost" type="button" onclick="openLog()">Mở rộng nhật ký</button></div>
-  <pre id="log">Sẵn sàng.</pre>
-</section>
-
-<section class="card wide" id="legacyPreview">
-  <h2><b>3</b>Xem trước Excel đã xuất <span id="psub" style="color:var(--mute);font-weight:400;font-size:14px"></span>
-    <button class="ghost" style="margin-left:auto;padding:6px 14px" onclick="loadPreview()">Làm mới</button></h2>
+<details class="card wide" id="legacyPreview" hidden>
+  <summary>Phiếu đã tổng hợp <span id="psub"></span></summary>
   <div class="tw" style="max-height:300px"><table><thead><tr><th>File</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
-</section>
-<section class="card wide res" id="legacyResult">
-  <h2><b>4</b>Kết quả <span id="sub" style="color:var(--mute);font-weight:400;font-size:14px"></span></h2>
+</details>
+<section class="card wide res" id="legacyResult" hidden>
+  <h2>Kết quả <span id="sub" style="color:var(--mute);font-weight:400;font-size:14px"></span></h2>
   <div class="stats">
     <div class="stat"><small>Tổng các phiếu gộp</small><div id="s1">0</div></div>
     <div class="stat"><small>Mã thuốc</small><div id="s2">0</div></div>
@@ -741,7 +656,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <button type="button" id="aiForget" hidden>Quên khóa đã lưu</button>
       </div>
       <p id="aiKeyStatus" role="status" hidden></p>
-      <label class="ai-choice"><input type="checkbox" id="aiShareContext">Gửi thông tin phiên (phân hệ, bước và số đếm)</label>
+      <label class="ai-choice"><input type="checkbox" id="aiShareContext">Gửi thông tin phiên (phân hệ, trạng thái và số đếm)</label>
       <label class="ai-choice"><input type="checkbox" id="aiShareHistory">Gửi kèm tối đa 4 lượt hỏi đáp Gemini kể từ khi bật</label>
     </div>
   </details>
@@ -806,82 +721,13 @@ document.addEventListener('keydown',event=>{
  }
 });
 
-let items=[],PV=[],resultMode=null,resultRequest=0;
+let items=[],PV=[],resultMode=null;
 const api=(u,o)=>fetch(u,o).then(r=>r.json());
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function toast(m,t){t=t||(/không|lỗi|chưa|cần/i.test(m)?'er':'ok');const e=document.createElement('div');e.className='t '+t;e.textContent=m;$('toast').appendChild(e);setTimeout(()=>e.remove(),t==='er'?6000:3500)}
-function setLog(value){$('log').textContent=value;$('logFull').textContent=value}
-function openLog(){$('logFull').textContent=$('log').textContent;$('logModal').showModal()}
+function setLog(value){$('logFull').textContent=value}
+function openLog(){$('logModal').showModal()}
 function closeLog(){$('logModal').close()}
-
-function chips(el,list,kind){
- el.replaceChildren();
- for(const x of list){const span=document.createElement('span'),button=document.createElement('i');
-  span.className='chip';span.append(document.createTextNode(String(x.name??'')));
-  button.textContent='×';button.addEventListener('click',()=>del(kind,x.name));span.append(button);el.append(span);
- }
- if(!list.length){const empty=document.createElement('span');empty.textContent='Chưa có file';el.append(empty);}
-}
-async function refresh(includePreview=true){const [s]=await Promise.all([api('/api/state'),includePreview?loadPreview():Promise.resolve(null)]);chips($('lr'),s.rpt,'rpt');chips($('lx'),s.xls,'xls');$('nr').textContent=s.rpt.length;$('nx').textContent=s.xls.length;
-  $('sessionRpt').textContent=f(s.rpt.length);$('sessionExcel').textContent=f(s.xls.length);if(s.folder&&!$('folderPath').textContent.includes('Thư mục nguồn:'))$('folderPath').textContent='Thư mục nguồn: '+s.folder;
-  const excelOnly=!s.windows || (!s.rpt.length && s.xls.length>0);
-  if(excelOnly || $('only').disabled)$('only').checked=excelOnly;
-  $('only').disabled=excelOnly;
-  if(!s.template)$('note').innerHTML='<div class="msg er">Thiếu file Mau tong.xlsx trong thư mục gốc.</div>'}
-const del=(kind,name)=>post('/api/remove',{kind,name}).then(refresh);
-const clr=kind=>confirm('Xóa tất cả file?')&&post('/api/remove',{kind}).then(refresh);
-async function clearRptFolder(){
-  try{
-    const {folder}=await api('/api/state');
-    if(!folder){toast('Bạn chưa chọn thư mục nguồn. Hãy bấm Chọn thư mục trước.','er');return}
-    if(!confirm('Xóa vĩnh viễn các file .rpt trong thư mục nguồn này và các thư mục con và làm sạch bản sao tạm?\n\n'+folder))return;
-    setS('ĐANG LÀM SẠCH RPT','busy');
-    const r=await post('/api/clear-rpt',{folder});
-    await refresh();
-    if(!r.ok){
-      setS('CÓ LỖI','err');
-      const count=r.removed_source===undefined?'':'\nĐã xóa '+r.removed_source+' file RPT gốc.';
-      const errors=r.errors?.length?'\n'+r.errors.join('\n'):'';
-      toast((r.msg||'Không làm sạch được RPT.')+count+errors,'er');
-      return;
-    }
-    setS('ĐÃ LÀM SẠCH RPT','');
-    toast(r.msg+' Đã làm sạch '+r.removed_staging+' bản RPT và '+r.removed_xls+' bản Excel tạm.','ok');
-  }catch(e){setS('CÓ LỖI','err');toast('Không làm sạch được thư mục RPT.','er')}
-}
-async function chooseFolder(){
-  setS('ĐANG CHỌN THƯ MỤC','busy');
-  try{
-    const r=await post('/api/select-folder',{});
-    if(!r.ok){setS('CÓ LỖI','err');toast(r.msg||'Không mở được hộp thoại chọn thư mục.');return}
-    if(r.cancelled){setS('SẴN SÀNG','');return}
-    $('folderPath').textContent='Thư mục nguồn: '+r.folder;
-    await refresh();
-    setS('ĐÃ NẠP '+r.saved+' FILE','');
-    folderLoaded(r.saved);
-    if(!r.saved)toast('Thư mục đã chọn không có file .rpt, .xls hoặc .xlsx.');
-    else if(r.skipped)toast('Đã nạp '+r.saved+' file; bỏ qua '+r.skipped+' file không đọc/chép được.');
-  }catch(e){setS('CÓ LỖI','err');toast('Không kết nối được chức năng chọn thư mục.')}
-}
-async function refreshFolder(){
-  setS('ĐANG LÀM MỚI','busy');
-  try{
-    const r=await post('/api/refresh-folder',{});
-    if(!r.ok){setS('CHƯA CÓ THƯ MỤC','err');toast(r.msg||'Không làm mới được thư mục.');return}
-    $('folderPath').textContent='Thư mục nguồn: '+r.folder;
-    await refresh();
-    setS('ĐÃ CẬP NHẬT '+r.saved+' FILE','');
-    folderLoaded(r.saved);
-  }catch(e){setS('CÓ LỖI','err');toast('Không làm mới được danh sách thư mục.')}
-}
-function folderLoaded(saved){
-  resultRequest++;
-  displayReport({});
-  $('mergedReview').open=false;
-  guideIndex=saved?1:0;
-  guideMaxStep=guideIndex;
-  guideRender();
-}
 
 function escDiag(v){
   return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -897,7 +743,7 @@ function runDiagnosis(logText){
   if((m=s.match(/RESULT_FILE_OPEN\|([^\r\n]+)/i))){
     return {title:'File Excel kết quả đang mở',
       detail:'Phần mềm không thể ghi đè file kết quả: '+m[1],
-      action:'Đóng file Excel kết quả đang mở, chờ Excel lưu xong rồi bấm Bắt đầu tổng hợp lại.'};
+      action:'Đóng file Excel kết quả đang mở, chờ Excel lưu xong rồi bấm Tổng hợp lại.'};
   }
   if((m=s.match(/EXCEL_TEMP_OPEN\|([^|\r\n]+)(?:\|([^\r\n]+))?/i))){
     return {title:'File Excel trung gian đang được sử dụng',
@@ -907,7 +753,7 @@ function runDiagnosis(logText){
   if((m=s.match(/WARNING:\s*Cannot delete old file\s+(.+?)\s+\(is it open in Excel\?\)/i))){
     return {title:'File Excel cũ đang mở hoặc bị khóa',
       detail:'Không xóa được file trung gian '+m[1]+'.',
-      action:'Đóng file XLS trong thư mục Excel_xuat rồi bấm Bắt đầu tổng hợp lại.'};
+      action:'Đóng file XLS trong thư mục Excel_xuat rồi bấm Tổng hợp lại.'};
   }
   if((m=s.match(/OPEN ERROR:\s*([^|]+)\|\s*([^\r\n]+)/i))){
     return {title:'Không mở được file RPT',
@@ -966,8 +812,8 @@ function runDiagnosis(logText){
   }
   if(/Khong co file RPT|không có file RPT|No RPT files/i.test(s)){
     return {title:'Không tìm thấy file RPT để xuất',
-      detail:'Thư mục RPT nội bộ đang không có phiếu .rpt.',
-      action:'Quay lại bước chọn thư mục và nạp lại các file RPT, hoặc bật Chỉ gộp nếu đã có sẵn Excel trong Excel_xuat.'};
+      detail:'Thư mục nguồn đang không có phiếu .rpt.',
+      action:'Kiểm tra thư mục nguồn, sau đó bấm Làm mới hoặc Tổng hợp.'};
   }
   if(/Mau tong\.xlsx.*(không|khong)|Thiếu file Mau tong\.xlsx/i.test(s)){
     return {title:'Thiếu file mẫu tổng hợp',
@@ -989,10 +835,6 @@ function showGuideError(title,detail,action){
     panel.style.setProperty('display','block','important');
     panel.setAttribute('data-visible','true');
   }
-  const workarea=document.querySelector('.guide-workarea');
-  if(workarea)workarea.classList.add('has-guide-error');
-  const legacy=$('note');
-  if(legacy)legacy.innerHTML='<div class="msg er"><b>⚠ '+escDiag(title)+'</b><div style="margin-top:6px">'+escDiag(detail)+'</div><div style="margin-top:8px"><b>Cách xử lý:</b> '+escDiag(action)+'</div></div>';
 }
 function clearGuideError(){
   const panel=$('guideErrorPanel');
@@ -1001,10 +843,6 @@ function clearGuideError(){
     panel.style.setProperty('display','none','important');
     panel.removeAttribute('data-visible');
   }
-  const workarea=document.querySelector('.guide-workarea');
-  if(workarea)workarea.classList.remove('has-guide-error');
-  const legacy=$('note');
-  if(legacy)legacy.innerHTML='';
 }
 function renderRunError(logText){
   try{
@@ -1015,39 +853,6 @@ function renderRunError(logText){
       'Mở nhật ký xử lý để xem chi tiết. Lỗi hiển thị cảnh báo: '+(error&&error.message?error.message:'không xác định'));
   }
 }
-async function run(){
-  if($('run').disabled)return;
-  const b=$('run');
-  setS('ĐANG XỬ LÝ','busy');
-  b.disabled=$('guideRunBtn').disabled=true;
-  b.textContent=$('guideRunBtn').textContent='Đang xử lý…';
-  setLog('Đang chạy, vui lòng chờ...');
-  clearGuideError();
-  let errorToShow='';
-  try{
-    const r=await post('/api/run',{export:!$('only').checked});
-    const logText=String(r.log||'');
-    setLog(logText);
-    const containsError=/RESULT_FILE_OPEN\||EXCEL_TEMP_OPEN\||OPEN ERROR:|EXCEL EXPORT ERROR:|RPT_OPEN_ERROR\||RPT_EXPORT_ERROR\||CRYSTAL_RUNTIME_ERROR\||PermissionError|Permission denied|ERROR:/i.test(logText);
-    const failed=!r.ok||containsError;
-    setS(failed?'CÓ LỖI':'HOÀN TẤT',failed?'err':'');
-    if(failed)errorToShow=logText;
-    else{
-      $('note').innerHTML='<div class="msg ok">Hoàn tất! Kiểm tra kết quả bên dưới.</div>';
-      await load(r.mode);
-      guideIndex=2;guideMaxStep=2;guideRender();
-    }
-  }catch(e){
-    setS('CÓ LỖI','err');
-    errorToShow='CONNECTION_ERROR '+(e&&e.message?e.message:'');
-  }finally{
-    b.disabled=$('guideRunBtn').disabled=false;
-    b.textContent=$('guideRunBtn').textContent='Bắt đầu tổng hợp';
-    refresh(false);
-  }
-  if(errorToShow)renderRunError(errorToShow);
-}
-
 function doPrint(){if(!items.length)return toast('Chưa có dữ liệu để in.');print()}
 async function openXl(){const r=await post('/api/open?mode='+resultMode,{});if(!r.ok)toast(r.msg)}
 async function quitApp(){if(!confirm('Thoát phần mềm?'))return;await fetch('/api/quit',{method:'POST'}).catch(()=>{});document.body.innerHTML='<p style="padding:60px;text-align:center;font-size:18px">Đã thoát phần mềm. Có thể đóng tab này.</p>'}
@@ -1055,14 +860,9 @@ function displayReport(report){
   resultMode=report.mode || null;
   items=report.items || [];
   $('sub').textContent=report.title?'· '+report.title+(report.sub?' — '+report.sub.replace(/\n/g,' · '):''):'';
-  $('guideOutcome').textContent=report.title || '';
+  $('legacyResult').hidden=!resultMode;
   document.querySelectorAll('[data-report-action]').forEach(button=>button.disabled=!resultMode);
   draw();
-}
-async function load(mode){
-  const requestId=++resultRequest;
-  const report=await api('/api/result'+(mode?'?mode='+mode:''));
-  if(requestId===resultRequest)displayReport(report);
 }
 function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.code??'')+String(i.name??'')).toLowerCase().includes(q));
   const mergedSlips=new Set((PV||[]).map(x=>(x.px||'').trim()).filter(Boolean));
@@ -1074,136 +874,15 @@ function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.c
   for(const i of L){if(i.group!==g){g=i.group;const row=document.createElement('tr'),cell=document.createElement('td');row.className='g';cell.colSpan=5;cell.textContent='Nhóm '+String(g??'');row.append(cell);body.append(row);}
    const row=document.createElement('tr');[i.code,i.name,f(i.qty),i.unit||'',f(i.amount)].forEach((v,j)=>{const cell=document.createElement('td');cell.textContent=String(v??'');if(j===2||j===4)cell.className='n';row.append(cell);});body.append(row);
   }
-  if(!L.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='empty';cell.textContent='Chưa có dữ liệu. Thêm phiếu và bấm "Bắt đầu tổng hợp".';row.append(cell);body.append(row);}
+  if(!L.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='empty';cell.textContent='Chưa có dòng thuốc phù hợp.';row.append(cell);body.append(row);}
 }
-async function loadPreview(){const r=await api('/api/preview'),F=r.files;PV=F;const mergedSlipsNow=new Set(F.map(x=>(x.px||'').trim()).filter(Boolean));$('s1').textContent=mergedSlipsNow.size||F.length;
+function showPreview(r){const F=r.files;PV=F;const mergedSlipsNow=new Set(F.map(x=>(x.px||'').trim()).filter(Boolean));$('s1').textContent=mergedSlipsNow.size||F.length;
   $('psub').textContent=F.length?`· ${F.length} file · ${r.wards.length} khoa nhận`:'';
   $('pv').innerHTML=F.map(x=>{const bad=x.error||!x.px||!x.pl||!x.kho;
     return `<tr><td>${escapeHtml(x.file)}</td><td>${escapeHtml(x.px||'-')}</td><td>${escapeHtml(x.pl||'-')}</td><td>${escapeHtml(x.kho||'-')}</td><td>${escapeHtml(x.ngay||'-')}</td><td class="n">${escapeHtml(x.lines||'-')}</td><td><span class="bd ${bad?'er':'ok'}">${x.error?'Không đọc được':bad?'Thiếu thông tin':'Đủ'}</span></td></tr>`}).join('')
     ||'<tr><td colspan="7" class="empty">Chưa có file Excel. Chạy bước xuất RPT hoặc kéo thả file .xls vào.</td></tr>'}
-const setS=(t,c)=>{$('status').textContent=t;$('status').className='status '+(c||'');$('prog').classList.toggle('on',c==='busy')};
-
-function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-let guideIndex=0,guideMaxStep=0,guideHidden=false;
-const guideSteps=Array.from($('guideSteps').children);
-function guideRender(){
- const folder=$('folderPath').textContent.includes('Thư mục nguồn:');
- guideSteps.forEach((step,i)=>{
-   const active=i===guideIndex, completed=i<guideMaxStep;
-   step.classList.toggle('active',active);
-   step.classList.toggle('done',completed);
-   step.disabled=i>guideMaxStep;
-   step.setAttribute('aria-current',active?'step':'false');
-   let state='Có thể mở';
-   if(active) state='Đang mở';
-   else if(completed) state='Đã xong';
-   else if(step.disabled) state='Chưa mở';
-   step.querySelector('.step-state').textContent=state;
- });
- const texts=[
- 'Chọn thư mục đang chứa các phiếu RPT hoặc Excel cần tổng hợp.',
- 'Bấm “Bắt đầu tổng hợp” để phần mềm đọc khoa nhận và lập phiếu.',
- 'Phần mềm đã tự mở xem trước Excel đã xuất và bảng kết quả tổng hợp. Bạn kiểm tra lại dữ liệu trước khi in hoặc mở bằng Excel.'
- ];
- $('guideInstruction').textContent=texts[guideIndex];
- $('guideSummary').textContent='Bước '+(guideIndex+1)+'/'+guideSteps.length;
- $('guideFolderActions').style.display=guideIndex===0?'flex':'none';
- $('guideRunActions').style.display=guideIndex===1?'flex':'none';
- $('guideReviewActions').style.display=guideIndex===2?'flex':'none';
- $('guideOutcome').hidden=guideIndex!==2 || !resultMode;
- if(guideIndex===2){$('guideReviewActions').style.justifyContent='flex-start';if(!$('mergedReview').open && !reviewLoading) showMergedReview();}
- $('guideBackBtn').hidden=guideIndex===0;
- $('guideFolderName').textContent=folder?$('folderPath').textContent.replace('Thư mục nguồn: ',''):'';
- const manual=!!manualAreaVisible;
- const reviewPanel=$('mergedReview');
- if(reviewPanel) reviewPanel.style.display=(manual || guideIndex===2)?'block':'none';
- $('legacyFolder').classList.toggle('step-visible',manual || guideIndex===1);
- $('legacyFolder').classList.toggle('manual-visible',manual);
- $('legacyProcess').classList.toggle('manual-visible',manual);
- const reviewOpen=!!$('mergedReview').open;
- const showReview=manual || (guideIndex===2 && reviewOpen);
- if($('legacyPreview').parentElement.id!=='reviewContent'){
-   $('legacyPreview').classList.toggle('step-visible',showReview);
-   $('legacyResult').classList.toggle('step-visible',showReview);
- }
-
-}
-let manualAreaVisible=false;
-function toggleManualArea(){
- manualAreaVisible=!manualAreaVisible;
- document.querySelectorAll('.legacy-controls').forEach(el=>el.classList.toggle('manual-visible',manualAreaVisible));
- ['legacyFolder','legacyProcess','legacyPreview','legacyResult'].forEach(id=>{
-   const el=$(id); if(el) el.classList.toggle('manual-visible',manualAreaVisible);
- });
- const fp=$('fileListPanel'); if(fp) fp.classList.toggle('step-visible',manualAreaVisible || guideIndex===1);
- $('manualToggle').setAttribute('aria-pressed',String(manualAreaVisible));
- guideRender();
- if(manualAreaVisible){
-   ['legacyFolder','legacyProcess','legacyPreview','legacyResult'].forEach(id=>{
-     const el=$(id); if(el) el.classList.add('manual-visible');
-   });
-   if(fp) fp.classList.add('step-visible');
-   toast('Đã hiện đầy đủ khu vực làm thủ công: mục 1, 2, 3 và 4.');
- }else{
-   ['legacyFolder','legacyProcess','legacyPreview','legacyResult'].forEach(id=>{
-     const el=$(id); if(el) el.classList.remove('manual-visible');
-   });
- }
-}
-function toggleGuide(){
- guideHidden=!guideHidden;
- $('guideBody').hidden=guideHidden;
- $('guideSteps').hidden=guideHidden;
- $('guideToggle').setAttribute('aria-expanded',String(!guideHidden));
- $('guideToggle').querySelector('span').textContent=guideHidden?'Mở rộng':'Thu gọn';
-}
-function guideGo(i){
- if(!Number.isInteger(i) || i<0 || i>=guideSteps.length || i>guideMaxStep)return;
- guideIndex=i;
- guideRender();
-}
-function guideBack(){
- guideIndex=Math.max(0,guideIndex-1);
- guideRender();
- $('guideInstruction').focus({preventScroll:true});
-}
-async function guideRestart(){
- clearGuideError();
- guideIndex=0;guideMaxStep=0;
- $('mergedReview').open=false;$('mergedReview').style.display='none';
- $('legacyPreview').classList.remove('step-visible');
- $('legacyResult').classList.remove('step-visible');
- try{
-   const r=await post('/api/reset-session',{});
-   if(!r.ok)toast('Không làm sạch hết file tạm: '+(r.errors||[]).join('; '),'er');
-   PV=[];resultRequest++;displayReport({});await refresh();
-   setS('ĐÃ BẮT ĐẦU LẠI','');
- }catch(e){toast('Không làm sạch được dữ liệu tạm khi bắt đầu lại.','er')}
- guideRender();
-}
-let reviewLoading=false;
-async function showMergedReview(){
- const d=$('mergedReview'), content=$('reviewContent');
- if(!d || !content || reviewLoading)return;
- d.open=true; d.style.display='block';
- reviewLoading=true;
- let status=document.getElementById('reviewLoadingMessage');
- if(!status){status=document.createElement('div');status.id='reviewLoadingMessage';status.style.cssText='padding:12px;color:var(--mute)';content.prepend(status)}
- status.textContent='Đang tải dữ liệu xem trước...';
- try{
-   await loadPreview();
-   const preview=$('legacyPreview'), result=$('legacyResult');
-   if(!preview || !result) throw new Error('Thiếu khu vực xem trước hoặc kết quả trong giao diện.');
-   if(preview.parentElement!==content)content.appendChild(preview);
-   if(result.parentElement!==content)content.appendChild(result);
-   preview.classList.add('step-visible'); result.classList.add('step-visible');
-   status.remove();
- }catch(err){
-   status.textContent='Không tải được phần xem trước: '+(err?.message||'lỗi dữ liệu/API');
-   console.error('PharmaDesk preview error:',err);
-   toast('Không tải được phần xem trước: '+(err?.message||'lỗi dữ liệu/API'),'er');
- }finally{reviewLoading=false}
-}
+const setS=(text,style)=>{$('status').textContent=text;$('status').className='status '+(style||'')};
+function escapeHtml(value){return escDiag(value)}
 function abcToggleSource(){const four=$('abcUseFour').checked;$('abcFourInputs').style.display=four?'':'none';$('abcSingleInputs').style.display=four?'none':'';}
 let abcReviewId="", abcInspectSeq=0;
 function abcFourFD(){const f=new FormData();for(const [id,key] of [['abcKhu','khu'],['abcBhyt','bhyt'],['abcNoi','noi'],['abcDm','dm']]){const file=$(id).files[0];if(!file)return null;f.append(key,file)}if($('abcReviewAck').checked)f.append('review_id',abcReviewId);return f;}
@@ -1246,7 +925,6 @@ function showTab(t){
  }
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
  $('mergeContext').hidden=t!=='gop';
- $('guideSteps').hidden=t!=='gop'||guideHidden;
  $('screenDescription').textContent=moduleDescriptions[t];
  $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
  if(mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
@@ -1254,6 +932,7 @@ function showTab(t){
    mobileNav.focus({preventScroll:true});
  }
  window.scrollTo({top:0,behavior:'instant'});
+ if(t==='gop')scanVisibleSlips();
  if(t==='abc'&&!ABC.loaded)abcInit();
  if(t==='ttt'&&!TTT.loaded)tttInit();
  if(t==='tdm'&&!TDM.loaded)tdmInit();
@@ -1660,7 +1339,7 @@ async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang t
  h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
  $('adrOut').innerHTML=h;$('adrOut').scrollIntoView({behavior:'smooth'})}
 api('/api/version').then(r=>$('ver').textContent=r.v);
-refresh();load();guideRender();
+
 // Không tự nạp lại thư mục nguồn khi mở app; người dùng chủ động bấm Chọn thư mục/Làm mới.
 </script>
 
@@ -1701,6 +1380,7 @@ async function runTestCompare(){
  finally{btn.disabled=false;before.disabled=false;after.disabled=false;}
 }
 </script>
+<script src="/ui/assets/slip-workspace.js"></script>
 <script src="/ui/assets/assistant.js"></script>
 </body>
 </html>

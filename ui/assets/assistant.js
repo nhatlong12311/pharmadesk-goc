@@ -59,7 +59,7 @@
     $('aiRefresh').hidden = isCloud();
     $('aiSetup').textContent = isCloud()
       ? 'Google xử lý câu hỏi qua Internet. Hãy bỏ thông tin nhận dạng người bệnh trước khi gửi.'
-      : select.value ? 'Mô hình trên máy nhận hội thoại, phân hệ, bước và số đếm.'
+      : select.value ? 'Mô hình trên máy nhận hội thoại, phân hệ, trạng thái và số đếm.'
                      : 'Tra cứu hướng dẫn có sẵn ngay cả khi ngoại tuyến.';
     $('aiComposeHint').textContent = isCloud() ? 'Câu hỏi sẽ gửi đến Google' : 'Enter để gửi';
     updateControls();
@@ -150,7 +150,7 @@
     };
     return {
       module: tab.getAttribute('aria-controls').replace(/Main$/, ''),
-      step: guideIndex + 1, rpt: count('sessionRpt'), excel: count('sessionExcel'), drugs: count('sessionDrugs')
+      step: resultMode ? 3 : (slipInventory?.rpt.length || slipInventory?.xls.length) ? 2 : 1, rpt: count('sessionRpt'), excel: count('sessionExcel'), drugs: count('sessionDrugs')
     };
   }
 
