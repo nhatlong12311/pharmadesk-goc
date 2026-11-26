@@ -25,6 +25,7 @@ def _proc_age():
 _AGE0 = _proc_age()
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
+from assistant_ai import blueprint as assistant_blueprint
 from common import atomic_write_json
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
@@ -44,6 +45,7 @@ for d in (RPT, XLS):
     d.mkdir(exist_ok=True)
 
 app = Flask(__name__, static_folder=str(ROOT / 'ui' / 'assets'), static_url_path='/ui/assets')
+app.register_blueprint(assistant_blueprint)
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()
@@ -64,6 +66,8 @@ def validate_request():
             return jsonify(ok=False, msg='Nguồn yêu cầu không hợp lệ.'), 403
         if not secrets.compare_digest(request.headers.get('X-PharmaDesk-Token', ''), SESSION_TOKEN):
             return jsonify(ok=False, msg='Phiên làm việc đã thay đổi. Hãy tải lại trang.'), 403
+        if request.endpoint == 'assistant_ai.chat':
+            request.max_content_length = 96 * 1024
         if request.is_json and not isinstance(request.get_json(silent=True), dict):
             return jsonify(ok=False, msg='Nội dung yêu cầu phải là một đối tượng JSON.'), 400
         if request.path in _STAGING_MUTATIONS:

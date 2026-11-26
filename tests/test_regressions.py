@@ -64,6 +64,15 @@ class Regressions(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get('/api/state', headers={'Host':'review.invalid'}).status_code, 403)
 
+    def test_chat_requires_session_and_limits_payload(self):
+        body = {"question": "Số phiếu PL hiển thị thế nào?"}
+        self.assertEqual(self.client.post('/api/assistant/chat', json=body).status_code, 403)
+        allowed = self.post('/api/assistant/chat', json=body)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertIn("ba chữ số cuối", allowed.json["answer"])
+        oversized = self.post('/api/assistant/chat', json={"question": "x"*100_000})
+        self.assertEqual(oversized.status_code, 413)
+
     def test_03_cleanup_preserves_originals(self):
         source = self.scratch/'source'
         source.mkdir(exist_ok=True)

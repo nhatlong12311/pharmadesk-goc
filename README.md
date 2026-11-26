@@ -16,6 +16,22 @@ Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu c�
 
 Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk_V3_0`.
 
+## Hỏi PharmaDesk AI
+
+Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn Enter. Shift+Enter xuống dòng. Nút bên dưới câu trả lời mở phân hệ tương ứng. Bạn có thể đóng khung rồi mở lại để tiếp tục. Nút **Cuộc trò chuyện mới** hoặc tải lại trang sẽ xóa hội thoại của tab đó.
+
+**Tra cứu tích hợp** dùng ngay khi mở phần mềm, kể cả khi ngoại tuyến. Chế độ này tìm hướng dẫn có sẵn và đọc các số đếm của phiên. Bạn có thể hỏi “Bước tiếp theo của tôi là gì?” hoặc “Số PL và PX hiển thị thế nào?”.
+
+**Hỏi đáp bằng mô hình trên máy** cần một mô hình hội thoại cục bộ. Trên Windows, cài và mở [Ollama](https://ollama.com/download/windows), sau đó tải một mô hình bằng PowerShell. Lần tải đầu cần Internet.
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+Trong khung trợ lý, mở **Nguồn trả lời → Làm mới** rồi chọn tên mô hình. PharmaDesk kết nối đến dịch vụ trên `127.0.0.1:11434`. Nếu dùng LM Studio hoặc llama.cpp, bật máy chủ tương thích OpenAI và đặt biến môi trường `PHARMADESK_AI_PORT` bằng số cổng trước khi mở PharmaDesk.
+
+Khi chọn mô hình, dữ liệu đầu vào gồm câu hỏi, tối đa bốn lượt hỏi đáp trước, tên phân hệ, bước hiện tại và ba số đếm của phiên. PharmaDesk giữ hội thoại trong bộ nhớ của tab. Mô hình được cài riêng với mã nguồn PharmaDesk.
+
 ## Chỉnh sửa và kiểm thử
 
 Từ thư mục dự án trong PowerShell, dùng các lệnh sau để làm việc trong một môi trường Python riêng.
@@ -30,6 +46,7 @@ py -3.12 -m venv .venv
 | Phần cần sửa | Tệp |
 | --- | --- |
 | Giao diện, bố cục và chuyển động | `ui/index.html`, `ui/assets/workspace.css` |
+| Trợ lý PharmaDesk AI | `assistant_ai.py`, `ui/assets/assistant.js`, `ui/assets/assistant.css` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
 | So sánh hai phiếu trước và sau | `rpt_test.py` |
