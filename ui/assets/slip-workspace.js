@@ -6,6 +6,7 @@ let reportSignature = null;
 
 function setSessionCount(id, count) {
   const metric = $(id);
+  if (count == null) metric.style.removeProperty('--file-share');
   metric.textContent = count == null ? '—' : f(count);
   metric.toggleAttribute('data-zero', count === 0);
 }
@@ -47,6 +48,10 @@ function updateInventory(data) {
   $('folderPath').textContent = data.folder;
   setSessionCount('sessionRpt', data.rpt.length);
   setSessionCount('sessionExcel', data.xls.length);
+  const total = data.rpt.length + data.xls.length;
+  for (const [id, count] of [['sessionRpt', data.rpt.length], ['sessionExcel', data.xls.length]]) {
+    $(id).style.setProperty('--file-share', total ? count / total : 0);
+  }
   $('slipLast').hidden = !data.has_result;
   if (!changed) return;
   if ($('slipOptions').open) renderSlipFiles();
@@ -156,7 +161,22 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   setSlipStep(1);
   $('slipRunLabel').textContent = 'Đang gộp…';
   $('slipStatus').textContent = 'Đang đọc phiếu và tổng hợp…';
-  const result = await post('/api/slips/run', {excelOnly: $('only').checked, folder: slipInventory?.folder});
+  const clock = $('mergeClock');
+  const started = performance.now();
+  const updateClock = () => {
+    const seconds = Math.floor((performance.now() - started) / 1000);
+    clock.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  };
+  updateClock();
+  clock.hidden = false;
+  const timer = setInterval(updateClock, 1000);
+  let result;
+  try {
+    result = await post('/api/slips/run', {excelOnly: $('only').checked, folder: slipInventory?.folder});
+  } finally {
+    clearInterval(timer);
+    clock.hidden = true;
+  }
   if (!result.ok) throw new Error(result.msg || result.log);
   setLog(result.log);
   reportSignature = result.signature;

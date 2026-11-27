@@ -430,8 +430,8 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/pharmacy-workstation.webp" width="800" height="637" alt="">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
           <dl class="session-metrics">
-            <div><dt>RPT</dt><dd id="sessionRpt">—</dd></div>
-            <div><dt>Excel</dt><dd id="sessionExcel">—</dd></div>
+            <div><dt title="Phiếu RPT trong thư mục">RPT</dt><dd id="sessionRpt">—</dd></div>
+            <div><dt title="Tệp Excel trong thư mục">Excel</dt><dd id="sessionExcel">—</dd></div>
             <div><dt>Mã thuốc</dt><dd id="sessionDrugs">—</dd></div>
           </dl>
         </div>
@@ -488,7 +488,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h10v5h6v11H4z M14 4l6 5 M7 12h10 M7 16h10 M11 12v5"/></svg>Mở Excel</button>
     </div>
   </div>
-  <p id="slipStatus" role="status">Đang nhận diện phiếu…</p>
+  <div class="slip-feedback"><p id="slipStatus" role="status">Đang nhận diện phiếu…</p><time id="mergeClock" role="timer" aria-label="Thời gian đang tổng hợp" hidden>0:00</time></div>
   <aside id="guideErrorPanel" class="guide-error-panel" aria-live="assertive" style="display:none"></aside>
   <details id="slipOptions">
     <summary>Thư mục và danh sách phiếu</summary>
