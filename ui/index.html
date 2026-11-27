@@ -475,7 +475,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <div class="slip-toolbar">
     <div class="slip-source">
       <h2 id="slipHeading">Phiếu trong thư mục</h2>
-      <div id="folderPath"></div>
+      <div class="source-picker">
+        <button class="ghost" type="button" id="slipChoose">Chọn thư mục</button>
+        <div id="folderPath"></div>
+      </div>
       <div id="wardSummary" role="status"></div>
     </div>
     <div class="slip-actions">
@@ -490,7 +493,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <details id="slipOptions">
     <summary>Thư mục và danh sách phiếu</summary>
     <div class="slip-options-actions">
-      <button class="ghost" type="button" id="slipChoose">Đổi thư mục</button>
       <button class="ghost" type="button" id="slipLast" hidden>Xem kết quả gần nhất</button>
       <button class="ghost" type="button" onclick="openLog()">Nhật ký xử lý</button>
     </div>

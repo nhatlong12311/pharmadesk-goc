@@ -10,7 +10,7 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 2. Nhấp đúp vào `Mo_phan_mem.bat`. Lần đầu, ứng dụng có thể cần Internet để cài thư viện.
 3. Giao diện mở trong trình duyệt trên máy, mặc định tại `http://127.0.0.1:5173`. Bạn có thể nhập trực tiếp các phiếu Excel. Để chuyển phiếu `.rpt` sang Excel, máy cần Crystal Reports 10 RDC.
 
-Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã chọn trước đây hoặc thư mục `RPT` cạnh phần mềm, kể cả thư mục con. Danh sách tự cập nhật khi màn hình đang mở. Để dùng nơi khác, mở **Thư mục và danh sách phiếu → Đổi thư mục** một lần.
+Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã chọn trước đây hoặc thư mục `RPT` cạnh phần mềm, kể cả thư mục con. Danh sách tự cập nhật khi màn hình đang mở. Để dùng nơi khác, bấm **Chọn thư mục** ở bên trái một lần.
 
 - **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
 - **Làm mới** bắt đầu phiên mới, đóng kết quả đang xem và quét lại thư mục. Phiếu nguồn và tệp Excel đã xuất vẫn được giữ.

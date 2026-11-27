@@ -21,7 +21,7 @@ TOPICS = (
     ("wards", "gop", ("bồi hoàn", "tủ trực", "nhiều khoa", "một khoa", "khoa nhận", "phân loại"),
      "PharmaDesk đọc khoa nhận trong các phiếu. Một khoa nhận tạo phiếu lĩnh khoa. Từ hai khoa nhận khác nhau, phần mềm lập phiếu bồi hoàn tủ trực. Nếu còn thiếu khoa nhận khiến loại phiếu chưa rõ, hãy kiểm tra tệp được nêu trong thông báo."),
     ("gop", "gop", ("gộp phiếu", "tổng hợp phiếu", "chọn thư mục", "nhập phiếu", "file rpt", "tệp rpt", "crystal reports"),
-     "PharmaDesk tự nhận diện phiếu trong thư mục đã lưu hoặc thư mục RPT cạnh phần mềm. Bấm “Tổng hợp” để quét lại và chạy ngay. “Làm mới” bắt đầu phiên mới và quét lại thư mục. Có thể đổi thư mục trong “Thư mục và danh sách phiếu”. Sau khi gộp, kiểm tra kết quả rồi tải Excel hoặc in. Để đọc RPT, máy Windows cần Crystal Reports 10 RDC."),
+     "PharmaDesk tự nhận diện phiếu trong thư mục đã lưu hoặc thư mục RPT cạnh phần mềm. Bấm “Tổng hợp” để quét lại và chạy ngay. “Làm mới” bắt đầu phiên mới và quét lại thư mục. Để đổi nơi lấy phiếu, bấm “Chọn thư mục” ở bên trái. Sau khi gộp, kiểm tra kết quả rồi tải Excel hoặc in. Để đọc RPT, máy Windows cần Crystal Reports 10 RDC."),
     ("reset", "gop", ("làm mới", "làm sạch", "bắt đầu lại", "đặt lại", "làm lại phiên"),
      "Bấm “Làm mới” để bắt đầu phiên mới và quét lại thư mục. Nút đỏ “Làm sạch” dọn phiên và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn cùng các thư mục con sau khi bạn xác nhận. Phần mềm cũng xóa Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và các bản tạm của phiên."),
     ("print", "gop", ("in kết quả", "tải excel", "in phiếu", "xuất phiếu", "mở bằng excel", "mở excel"),

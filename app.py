@@ -557,7 +557,7 @@ def slip_folder():
         if path.is_file():
             config = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(config, dict) or not isinstance(config.get("folder", ""), str):
-                raise ValueError("Không đọc được thư mục đã lưu. Hãy chọn Đổi thư mục.")
+                raise ValueError("Không đọc được thư mục đã lưu. Hãy bấm Chọn thư mục.")
             folder = config.get("folder")
             if folder:
                 return Path(folder).resolve()

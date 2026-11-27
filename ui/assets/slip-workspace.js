@@ -44,7 +44,7 @@ function updateInventory(data) {
   $('slipLast').hidden = !data.has_result;
   if (!changed) return;
   if ($('slipOptions').open) renderSlipFiles();
-  $('slipStatus').textContent = !data.rpt.length && !data.xls.length ? 'Chưa có phiếu. Thêm RPT vào thư mục trên hoặc chọn Đổi thư mục.'
+  $('slipStatus').textContent = !data.rpt.length && !data.xls.length ? 'Chưa có phiếu. Thêm RPT vào thư mục trên hoặc bấm Chọn thư mục.'
     : data.rpt.length && !$('only').checked ? 'Đã nhận diện ' + f(data.rpt.length) + ' phiếu RPT.'
     : 'Đã nhận diện ' + f(data.xls.length) + ' tệp Excel.';
   if (outdated) $('slipStatus').textContent = 'Danh sách phiếu đã thay đổi. Bấm Tổng hợp để lập phiếu mới.';

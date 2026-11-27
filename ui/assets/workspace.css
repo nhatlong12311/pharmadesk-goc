@@ -181,6 +181,9 @@ h2 > b { border-radius: 8px; }
 #slipPanel { min-width: 0; padding: clamp(16px,2vw,26px); }
 .slip-toolbar { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; }
 .slip-source { min-width: 0; flex: 1 1 240px; }
+.source-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.source-picker button { width: auto; min-height: 40px; margin: 0; }
+.source-picker #folderPath { flex: 1 1 16ch; min-width: 0; }
 .slip-source h2 { margin: 0 0 5px; }
 #folderPath, #slipStatus, #psub { color: var(--mute); font-size: 13px; overflow-wrap: anywhere; }
 .slip-actions, .slip-options-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
