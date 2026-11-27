@@ -423,7 +423,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <div class="screen-heading">
     <div class="module-banner" id="moduleBanner">
       <div class="banner-text">
-        <span class="module-group" id="moduleGroup">Nghiệp vụ dược</span>
         <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
         <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
       </div>
@@ -431,14 +430,19 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/pharmacy-workstation.webp" width="800" height="637" alt="">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
           <dl class="session-metrics">
-            <div><dt><span class="metric-qualifier">Phiếu </span>RPT</dt><dd id="sessionRpt">—</dd></div>
-            <div><dt><span class="metric-qualifier">Tệp </span>Excel</dt><dd id="sessionExcel">—</dd></div>
-            <div><dt>Mã thuốc<span class="metric-qualifier"> đã gộp</span></dt><dd id="sessionDrugs">—</dd></div>
+            <div><dt>RPT</dt><dd id="sessionRpt">—</dd></div>
+            <div><dt>Excel</dt><dd id="sessionExcel">—</dd></div>
+            <div><dt>Mã thuốc</dt><dd id="sessionDrugs">—</dd></div>
           </dl>
         </div>
       </div>
     </div>
   </div>
+  <ol id="mergeSteps" class="slip-steps" aria-label="Tiến trình tổng hợp phiếu">
+    <li aria-current="step"><span aria-hidden="true">1</span>Nhận phiếu</li>
+    <li><span aria-hidden="true">2</span>Tổng hợp</li>
+    <li><span aria-hidden="true">3</span>Kết quả</li>
+  </ol>
 </header>
 
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
@@ -467,11 +471,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 
 <section class="card wide" id="slipPanel" aria-labelledby="slipHeading">
-  <ol class="slip-steps" aria-label="Tiến trình tổng hợp phiếu">
-    <li aria-current="step"><span aria-hidden="true">1</span>Nhận phiếu</li>
-    <li><span aria-hidden="true">2</span>Tổng hợp</li>
-    <li><span aria-hidden="true">3</span>Kết quả</li>
-  </ol>
+
   <div class="slip-toolbar">
     <div class="slip-source">
       <h2 id="slipHeading">Phiếu trong thư mục</h2>
@@ -894,7 +894,7 @@ function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.c
   const mergedSlips=new Set((PV||[]).map(x=>(x.px||'').trim()).filter(Boolean));
   $('s1').textContent=mergedSlips.size||((PV||[]).length)||0;
   $('s2').textContent=items.length;
-  $('sessionDrugs').textContent=f(items.length);
+  setSessionCount('sessionDrugs', items.length);
   $('s3').textContent=f(items.reduce((a,i)=>a+(+i.qty||0),0));$('s4').textContent=f(items.reduce((a,i)=>a+(+i.amount||0),0));
   const body=$('tb');body.replaceChildren();let g=Symbol();
   for(const i of L){if(i.group!==g){g=i.group;const row=document.createElement('tr'),cell=document.createElement('td');row.className='g';cell.colSpan=5;cell.textContent='Nhóm '+String(g??'');row.append(cell);body.append(row);}
@@ -952,7 +952,7 @@ function showTab(t){
  $('screenTitle').textContent=t==='gop'?'Tổng hợp phiếu thuốc':$(tabs[t]).textContent;
  $('mergeContext').hidden=t!=='gop';
  $('screenDescription').textContent=moduleDescriptions[t];
- $('moduleGroup').textContent=['ttt','tdm','adr'].includes(t)?'Dược lâm sàng':'Nghiệp vụ dược';
+ $('mergeSteps').hidden=t!=='gop';
  if(mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
    mobileNav.setAttribute('aria-expanded','false');
    mobileNav.focus({preventScroll:true});

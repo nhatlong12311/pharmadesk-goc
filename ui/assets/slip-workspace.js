@@ -4,6 +4,12 @@ let slipScan = 0;
 let scanning = false;
 let reportSignature = null;
 
+function setSessionCount(id, count) {
+  const metric = $(id);
+  metric.textContent = count == null ? '—' : f(count);
+  metric.toggleAttribute('data-zero', count === 0);
+}
+
 function setSlipStep(current) {
   document.querySelectorAll('.slip-steps li').forEach((step, index) => {
     const done = index < current;
@@ -39,8 +45,8 @@ function updateInventory(data) {
   if (changed) $('wardSummary').textContent = '';
   slipInventory = data;
   $('folderPath').textContent = data.folder;
-  $('sessionRpt').textContent = f(data.rpt.length);
-  $('sessionExcel').textContent = f(data.xls.length);
+  setSessionCount('sessionRpt', data.rpt.length);
+  setSessionCount('sessionExcel', data.xls.length);
   $('slipLast').hidden = !data.has_result;
   if (!changed) return;
   if ($('slipOptions').open) renderSlipFiles();
@@ -65,7 +71,8 @@ $('slipOptions').ontoggle = () => { if ($('slipOptions').open) renderSlipFiles()
 function clearInventory() {
   slipInventory = null;
   $('slipFiles').replaceChildren();
-  $('sessionRpt').textContent = $('sessionExcel').textContent = '—';
+  setSessionCount('sessionRpt', null);
+  setSessionCount('sessionExcel', null);
 }
 
 async function scanSlips(force = false) {
