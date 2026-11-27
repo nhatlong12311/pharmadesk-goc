@@ -109,6 +109,7 @@ async function slipAction(label, operation) {
     renderRunError(text);
     setS('CÓ LỖI', 'err');
   } finally {
+    $('slipRunLabel').textContent = 'Tổng hợp';
     slipBusy = false;
     $('slipPanel').removeAttribute('aria-busy');
     controls.forEach(button => button.disabled = button.hasAttribute('data-report-action') && !resultMode);
@@ -146,6 +147,7 @@ $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () =
 $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   resetSlipView();
   setSlipStep(1);
+  $('slipRunLabel').textContent = 'Đang gộp…';
   $('slipStatus').textContent = 'Đang đọc phiếu và tổng hợp…';
   const result = await post('/api/slips/run', {excelOnly: $('only').checked, folder: slipInventory?.folder});
   if (!result.ok) throw new Error(result.msg || result.log);

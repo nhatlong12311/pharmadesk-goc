@@ -81,8 +81,8 @@
 .ai-compose > div > span { color: var(--mute); font-size: 11px; margin-left: 6px; }
 #aiSend { min-height: 33px; padding: 5px 14px; border-radius: 99px; color: var(--on-primary); background: var(--pri); font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) {
-  .ai-panel[open] { animation: ai-open .18s ease-out; }
-  @keyframes ai-open { from { opacity: 0; transform: translateX(12px); } }
+  .ai-panel[open] { animation: ai-open .2s var(--ease); }
+  @keyframes ai-open { from { opacity: .8; transform: translateX(8px); } }
 }
 @media (max-width: 520px) {
   .ai-panel { inset: 0; width: 100%; height: 100dvh; border: 0; border-radius: 0; }

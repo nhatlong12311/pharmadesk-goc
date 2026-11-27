@@ -12,7 +12,7 @@
   --sky-muted: #365878;
   --shadow: 0 3px 12px -6px #2847641a, 0 12px 29px -18px #42659225;
   --lift: 0 5px 16px -6px #2a52822b, 0 13px 24px -14px #24487740;
-  --ease: cubic-bezier(.2,.75,.24,1);
+  --ease: cubic-bezier(.23,1,.32,1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -190,6 +190,7 @@ h1, h2, .ai-heading { text-wrap: balance; }
 .stat, .session-metrics dd, td.n, #slipStatus { font-variant-numeric: tabular-nums; }
 .slip-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 40px; font-weight: 600; }
 .slip-actions svg { flex: none; }
+#slipRunLabel { min-inline-size: 5.6em; text-align: center; }
 #slipOpen { background: var(--success-container); color: var(--ok); }
 #slipPanel[aria-busy="true"] .slip-actions button:disabled { cursor: progress; }
 @media screen and (max-width: 560px) {
@@ -222,22 +223,22 @@ input[type=file] { min-width: 0; }
 .tdm-err, .tdm-warn, .abc-warn { border-inline-start: 3px solid currentColor; }
 :where(button,input,textarea,select,summary,a):focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .go:not(:disabled):hover { box-shadow: var(--lift); }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
-  button, .tab {
-    transition: background-color .16s, border-color .16s, color .16s, transform .2s var(--ease), box-shadow .2s var(--ease);
+  button:not(.tab) {
+    transition: background-color .12s, border-color .12s, color .12s, transform .16s var(--ease);
   }
   #legacyResult:not([hidden]), .logmodal[open] {
-    animation: reveal-panel .24s var(--ease);
+    animation: reveal-panel .16s var(--ease);
   }
   .status.busy::before { animation: pulse 1.3s ease-in-out infinite; }
-  @keyframes reveal-panel { from { opacity: .35; transform: translateY(6px); } }
-  @media (hover: hover) {
-    .go:not(:disabled):hover { transform: translateY(-2px); }
+  @keyframes reveal-panel { from { opacity: .8; transform: translateY(3px); } }
+  button:not(.tab):not(:disabled):not(:focus-visible):active {
+    transform: scale(.97);
+    transition-duration: .1s;
   }
-  button:not(:disabled):active { transform: scale(.96); }
 }
 
 /* The full module names remain available in a menu at narrow widths. */
@@ -362,17 +363,17 @@ input[type=file] { min-width: 0; }
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .slip-steps li[aria-current] {
-  color: #163f70;
-  background: #eaf5ff;
+  color: var(--on-primary-container);
+  background: var(--primary-container);
   font-weight: 700;
   box-shadow: 0 3px 9px #20487222;
   transform: translateY(-2px);
 }
-.slip-steps .done span { background: #d7f3e4; color: #115e41; }
+.slip-steps .done span { background: var(--success-container); color: var(--ok); }
 #wardSummary { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 #wardSummary:not(:empty) { margin-top: 4px; }
 @media (prefers-reduced-motion: no-preference) {
-  .slip-steps li { transition: transform .16s ease, box-shadow .16s ease; }
+  .slip-steps li { transition: transform .16s var(--ease); }
 }
 
 @media screen {
