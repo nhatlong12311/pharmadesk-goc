@@ -4,7 +4,26 @@ let slipScan = 0;
 let scanning = false;
 let reportSignature = null;
 
+function setSlipStep(current) {
+  document.querySelectorAll('.slip-steps li').forEach((step, index) => {
+    const done = index < current;
+    step.classList.toggle('done', done);
+    if (index === current) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+    step.firstElementChild.textContent = done ? '✓' : String(index + 1);
+  });
+}
+
+function showWardSummary(count, wards, missing) {
+  const detail = missing || !wards.length ? 'Chưa xác định đủ khoa nhận'
+    : wards.length === 1 ? '1 khoa · Phiếu lĩnh khoa ' + wards[0]
+    : f(wards.length) + ' khoa · Bồi hoàn tủ trực';
+  $('wardSummary').textContent = f(count) + ' phiếu · ' + detail;
+}
+
 function resetSlipView() {
+  setSlipStep(0);
+  $('wardSummary').textContent = '';
   reportSignature = null;
   showPreview({files: [], wards: []});
   displayReport({});
@@ -17,6 +36,7 @@ function updateInventory(data) {
   const changed = !slipInventory || slipInventory.signature !== data.signature;
   const outdated = reportSignature && reportSignature !== data.signature;
   if (outdated) resetSlipView();
+  if (changed) $('wardSummary').textContent = '';
   slipInventory = data;
   $('folderPath').textContent = data.folder;
   $('sessionRpt').textContent = f(data.rpt.length);
@@ -108,6 +128,14 @@ $('slipRefresh').onclick = () => slipAction('ĐANG LÀM MỚI', async () => {
   const data = await api('/api/slips');
   if (!data.ok) throw new Error(data.msg);
   updateInventory(data);
+  const hasInputs = data.xls.length || (!$('only').checked && data.rpt.length);
+  if (hasInputs) {
+    $('slipStatus').textContent = 'Đang đọc khoa nhận trên phiếu…';
+    const info = await post('/api/slips/inspect', {folder: data.folder, excelOnly: $('only').checked});
+    if (!info.ok) throw new Error(info.msg || info.log);
+    if (info.signature !== data.signature) throw new Error('Danh sách phiếu vừa thay đổi. Hãy làm mới lại.');
+    showWardSummary(info.count, info.wards, info.missing);
+  }
   $('slipStatus').textContent = 'Đã bắt đầu phiên mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.';
 });
 $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () => {
@@ -117,6 +145,7 @@ $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () =
 });
 $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   resetSlipView();
+  setSlipStep(1);
   $('slipStatus').textContent = 'Đang đọc phiếu và tổng hợp…';
   const result = await post('/api/slips/run', {excelOnly: $('only').checked, folder: slipInventory?.folder});
   if (!result.ok) throw new Error(result.msg || result.log);
@@ -133,12 +162,17 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
     updateInventory(data);
     if (resultMode) $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
   }
+  if (resultMode) {
+    setSlipStep(2);
+    showWardSummary(result.preview.files.length, result.preview.wards, result.preview.files.some(row => !row.kho));
+  }
 });
 $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
   resetSlipView();
   const report = await api('/api/result?preview=1');
   displayReport(report);
   reportSignature = slipInventory?.signature || null;
+  if (resultMode) setSlipStep(2);
   if (report.preview) {
     showPreview(report.preview);
     draw();

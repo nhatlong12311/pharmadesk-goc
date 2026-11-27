@@ -400,6 +400,11 @@ class Regressions(unittest.TestCase):
             slip(source / 'Khoa' / 'first.xlsx', 'Ngoại')
             (source / '~$open.xlsx').touch()
             (source / app.OUTS['khoa'].name).touch()
+            with patch.object(app, 'merge', side_effect=AssertionError('Inspection must not merge')):
+                info = self.post('/api/slips/inspect', json={}).json
+                self.assertEqual(sorted(info['wards']), ['Ngoại', 'Nội'])
+                self.assertEqual((info['count'], info['missing']), (2, 0))
+                self.assertEqual(info['signature'], self.client.get('/api/slips').json['signature'])
             merged = self.post('/api/slips/run', json={}).json
             self.assertTrue(merged['ok'], merged)
             self.assertEqual(merged['mode'], 'boi')

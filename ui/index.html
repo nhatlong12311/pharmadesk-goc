@@ -460,10 +460,16 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 
 <section class="card wide" id="slipPanel" aria-labelledby="slipHeading">
+  <ol class="slip-steps" aria-label="Tiến trình tổng hợp phiếu">
+    <li aria-current="step"><span aria-hidden="true">1</span>Nhận phiếu</li>
+    <li><span aria-hidden="true">2</span>Tổng hợp</li>
+    <li><span aria-hidden="true">3</span>Kết quả</li>
+  </ol>
   <div class="slip-toolbar">
     <div class="slip-source">
       <h2 id="slipHeading">Phiếu trong thư mục</h2>
       <div id="folderPath"></div>
+      <div id="wardSummary" role="status"></div>
     </div>
     <div class="slip-actions">
       <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và quét lại thư mục phiếu"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5 M19.2 12a7.2 7.2 0 1 0-2 5 M20 12l-3-4"/></svg>Làm mới</button>

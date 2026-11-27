@@ -54,7 +54,7 @@ VERSION = "V3.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/open'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/open'}
 
 
 @app.before_request
@@ -595,8 +595,9 @@ def clean_slips():
     return jsonify(ok=True)
 
 
-@app.post("/api/slips/run")
-def run_slips():
+@app.post("/api/slips/inspect", defaults={"inspect_only": True})
+@app.post("/api/slips/run", defaults={"inspect_only": False})
+def run_slips(inspect_only=False):
     global _slip_review
     options = request.get_json() or {}
     try:
@@ -626,6 +627,11 @@ def run_slips():
                 for name, relative in mapping.items():
                     if not (excel / name).is_file() or not (excel / name).stat().st_size:
                         raise ValueError(f"Phiếu {relative} chưa chuyển được sang Excel. Hãy kiểm tra tệp RPT.")
+            if inspect_only:
+                preview = preview_rows(excel, mapping)
+                missing = sum(not row.get("kho") for row in preview["files"])
+                return jsonify(ok=True, signature=signature, wards=preview["wards"],
+                               missing=missing, count=len(preview["files"]))
             mode, merge_log = merge(excel)
             if not mode:
                 return jsonify(ok=False, log=log + "\n" + merge_log)
