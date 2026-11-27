@@ -72,6 +72,7 @@ async function scanSlips(force = false) {
 async function slipAction(label, operation) {
   if (slipBusy) return;
   slipBusy = true;
+  $('slipPanel').setAttribute('aria-busy', 'true');
   slipScan++;
   scanning = false;
   const controls = document.querySelectorAll('#slipPanel button, #only, [data-report-action]');
@@ -89,6 +90,7 @@ async function slipAction(label, operation) {
     setS('CÓ LỖI', 'err');
   } finally {
     slipBusy = false;
+    $('slipPanel').removeAttribute('aria-busy');
     controls.forEach(button => button.disabled = button.hasAttribute('data-report-action') && !resultMode);
   }
 }

@@ -466,10 +466,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div id="folderPath"></div>
     </div>
     <div class="slip-actions">
-      <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và quét lại thư mục phiếu">Làm mới</button>
-      <button class="ghost" type="button" id="slipClean" title="Xóa các tệp RPT, Excel và bản tạm sau khi xác nhận.">Làm sạch</button>
-      <button class="go" type="button" id="slipRun">Tổng hợp</button>
-      <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()">Mở Excel</button>
+      <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và quét lại thư mục phiếu"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5 M19.2 12a7.2 7.2 0 1 0-2 5 M20 12l-3-4"/></svg>Làm mới</button>
+      <button class="ghost" type="button" id="slipClean" title="Xóa các tệp RPT, Excel và bản tạm sau khi xác nhận."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M9 6V4h6v2 M6 6l1 14h10l1-14 M10 10v6 M14 10v6"/></svg>Làm sạch</button>
+      <button class="go" type="button" id="slipRun"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v5H4z M14 4h6v5h-6z M7 9v3l5 3 5-3V9 M12 15v5 M9 18l3 3 3-3"/></svg>Tổng hợp</button>
+      <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h10v5h6v11H4z M14 4l6 5 M7 12h10 M7 16h10 M11 12v5"/></svg>Mở Excel</button>
     </div>
   </div>
   <p id="slipStatus" role="status">Đang nhận diện phiếu…</p>
@@ -497,7 +497,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <div class="stat"><small>Tổng số lượng</small><div id="s3">0</div></div>
     <div class="stat"><small>Tổng thành tiền</small><div id="s4">0</div></div>
   </div>
-  <div class="bar"><input id="q" placeholder="Tìm theo mã hoặc tên thuốc..." oninput="draw()">
+  <div class="bar"><input id="q" aria-label="Tìm thuốc trong kết quả tổng hợp" placeholder="Tìm theo mã hoặc tên thuốc..." oninput="draw()">
     <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="tw"><table><thead><tr><th>Mã</th><th>Tên dược</th><th class="n">Thực xuất</th><th>ĐVT</th><th class="n">Thành tiền</th></tr></thead><tbody id="tb"></tbody></table></div>

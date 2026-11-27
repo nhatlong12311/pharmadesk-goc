@@ -28,7 +28,7 @@
   }
 }
 @media screen {
-  html { background: var(--desktop); }
+  html { background: var(--desktop); -webkit-font-smoothing: antialiased; }
   body {
     display: flex;
     flex-direction: column;
@@ -185,11 +185,24 @@ h2 > b { border-radius: 8px; }
 #folderPath, #slipStatus, #psub { color: var(--mute); font-size: 13px; overflow-wrap: anywhere; }
 .slip-actions, .slip-options-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .slip-actions button, .slip-options-actions button { width: auto; min-height: 36px; margin: 0; padding: 6px 14px; }
+h1, h2, .ai-heading { text-wrap: balance; }
+#screenDescription, #slipStatus { text-wrap: pretty; }
+.stat, .session-metrics dd, td.n, #slipStatus { font-variant-numeric: tabular-nums; }
+.slip-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 40px; font-weight: 600; }
+.slip-actions svg { flex: none; }
+#slipOpen { background: var(--success-container); color: var(--ok); }
+#slipPanel[aria-busy="true"] .slip-actions button:disabled { cursor: progress; }
+@media screen and (max-width: 560px) {
+  .slip-actions { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .slip-actions button { min-height: 44px; }
+  .slip-actions:has(#slipOpen[hidden]) #slipRun { grid-column: 1 / -1; }
+  #slipOptions summary, #legacyPreview summary { padding-block: 12px; }
+}
 #slipClean { background: #b42332; color: white; border-color: #b42332; }
 #slipClean:hover:not(:disabled) { background: #941b28; }
 #slipStatus { margin: 12px 0; }
 #slipOptions { border-top: 1px solid var(--line); padding-top: 10px; }
-#slipOptions summary, #legacyPreview summary { cursor: pointer; width: fit-content; color: var(--pri); font-weight: 600; }
+#slipOptions summary, #legacyPreview summary { line-height: 1.45; cursor: pointer; width: fit-content; color: var(--pri); font-weight: 600; }
 .slip-options-actions, #slipOptions .sw { margin: 12px 0; }
 #slipFiles { margin: 6px 0; padding-left: 20px; max-height: 190px; overflow: auto; overflow-wrap: anywhere; }
 #slipFiles:empty { display: none; }
@@ -216,7 +229,7 @@ input[type=file] { min-width: 0; }
   button, .tab {
     transition: background-color .16s, border-color .16s, color .16s, transform .2s var(--ease), box-shadow .2s var(--ease);
   }
-  main, #legacyResult:not([hidden]), .logmodal[open] {
+  #legacyResult:not([hidden]), .logmodal[open] {
     animation: reveal-panel .24s var(--ease);
   }
   .status.busy::before { animation: pulse 1.3s ease-in-out infinite; }
@@ -224,7 +237,7 @@ input[type=file] { min-width: 0; }
   @media (hover: hover) {
     .go:not(:disabled):hover { transform: translateY(-2px); }
   }
-  button:not(:disabled):active { transform: translateY(1px); }
+  button:not(:disabled):active { transform: scale(.96); }
 }
 
 /* The full module names remain available in a menu at narrow widths. */
