@@ -23,7 +23,7 @@ TOPICS = (
     ("gop", "gop", ("gộp phiếu", "tổng hợp phiếu", "chọn thư mục", "nhập phiếu", "file rpt", "tệp rpt", "crystal reports"),
      "PharmaDesk tự nhận diện phiếu trong thư mục đã lưu hoặc thư mục RPT cạnh phần mềm. Bấm “Tổng hợp” để quét lại và chạy ngay. “Làm mới” bắt đầu phiên mới và quét lại thư mục. Có thể đổi thư mục trong “Thư mục và danh sách phiếu”. Sau khi gộp, kiểm tra kết quả rồi tải Excel hoặc in. Để đọc RPT, máy Windows cần Crystal Reports 10 RDC."),
     ("reset", "gop", ("làm mới", "làm sạch", "bắt đầu lại", "đặt lại", "làm lại phiên"),
-     "Bấm “Làm mới” để bắt đầu phiên mới và quét lại thư mục. “Làm sạch” dọn bản tạm và đóng kết quả đang xem. Thư mục đã chọn, phiếu gốc và báo cáo đã xuất vẫn được giữ."),
+     "Bấm “Làm mới” để bắt đầu phiên mới và quét lại thư mục. Nút đỏ “Làm sạch” dọn phiên và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn cùng các thư mục con sau khi bạn xác nhận. Các tệp Excel được giữ lại."),
     ("print", "gop", ("in kết quả", "tải excel", "in phiếu", "xuất phiếu", "mở bằng excel", "mở excel"),
      "Sau khi tổng hợp xong, bấm “Mở Excel” cạnh “Tổng hợp” để mở tệp kết quả. Trong phần Kết quả, chọn “Tải Excel” hoặc “In”."),
     ("tru", "tru", ("trừ tổng", "chênh lệch", "đối chiếu hai phiếu", "so sánh hai phiếu"),

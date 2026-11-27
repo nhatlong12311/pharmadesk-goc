@@ -14,7 +14,7 @@ Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã ch
 
 - **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
 - **Làm mới** bắt đầu phiên mới, đóng kết quả đang xem và quét lại thư mục. Phiếu nguồn và tệp Excel đã xuất vẫn được giữ.
-- **Làm sạch** dọn các bản tạm của lần tổng hợp và đóng kết quả đang xem. Phiếu nguồn, thư mục đã chọn và bản Excel kết quả vẫn được giữ.
+- **Làm sạch** đóng kết quả đang xem và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn, kể cả thư mục con, sau khi bạn xác nhận. Các tệp Excel được giữ lại.
 
 Khi gộp xong, bấm **Mở Excel** ngay cạnh **Tổng hợp** để mở tệp vừa tạo. Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
 

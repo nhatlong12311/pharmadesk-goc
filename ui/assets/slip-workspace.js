@@ -21,7 +21,6 @@ function updateInventory(data) {
   $('folderPath').textContent = data.folder;
   $('sessionRpt').textContent = f(data.rpt.length);
   $('sessionExcel').textContent = f(data.xls.length);
-  $('slipDelete').hidden = !data.rpt.length;
   $('slipLast').hidden = !data.has_result;
   if (!changed) return;
   if ($('slipOptions').open) renderSlipFiles();
@@ -47,7 +46,6 @@ function clearInventory() {
   slipInventory = null;
   $('slipFiles').replaceChildren();
   $('sessionRpt').textContent = $('sessionExcel').textContent = '—';
-  $('slipDelete').hidden = true;
 }
 
 async function scanSlips(force = false) {
@@ -134,10 +132,6 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
     if (resultMode) $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
   }
 });
-$('slipClean').onclick = () => slipAction('ĐANG LÀM SẠCH', async () => {
-  await clearSlipSession();
-  $('slipStatus').textContent = 'Đã làm sạch phiên. Các phiếu gốc vẫn nằm trong thư mục nguồn.';
-});
 $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
   resetSlipView();
   const report = await api('/api/result?preview=1');
@@ -157,9 +151,10 @@ $('only').onchange = () => {
   slipInventory = null;
   scanSlips(true);
 };
-$('slipDelete').onclick = () => {
+$('slipClean').onclick = () => {
   const folder = slipInventory?.folder;
-  if (!folder || !confirm('Xóa vĩnh viễn tất cả tệp RPT gốc trong thư mục này và các thư mục con?\n\n' + folder)) return;
+  if (!folder) { toast('Hãy làm mới để kiểm tra thư mục nguồn.', 'er'); return; }
+  if (!confirm('Xóa vĩnh viễn tất cả tệp RPT gốc trong thư mục này và các thư mục con?\n\n' + folder)) return;
   slipAction('ĐANG XÓA RPT', async () => {
     const result = await post('/api/clear-rpt', {quick: true, folder});
     if (!result.ok) throw new Error(result.msg || 'Chưa xóa được các phiếu.');
@@ -167,6 +162,7 @@ $('slipDelete').onclick = () => {
     const data = await api('/api/slips');
     if (!data.ok) throw new Error(data.msg);
     updateInventory(data);
+    setLog(result.msg);
     $('slipStatus').textContent = result.msg;
   });
 };

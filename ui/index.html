@@ -467,7 +467,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </div>
     <div class="slip-actions">
       <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và quét lại thư mục phiếu">Làm mới</button>
-      <button class="ghost" type="button" id="slipClean" title="Dọn bản tạm và kết quả đang xem. Giữ phiếu gốc.">Làm sạch</button>
+      <button class="ghost" type="button" id="slipClean" title="Dọn phiên và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn và các thư mục con.">Làm sạch</button>
       <button class="go" type="button" id="slipRun">Tổng hợp</button>
       <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()">Mở Excel</button>
     </div>
@@ -483,7 +483,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </div>
     <label class="sw"><input type="checkbox" id="only"> Chỉ gộp Excel có sẵn</label>
     <ul id="slipFiles"></ul>
-    <button class="ghost dng" type="button" id="slipDelete" hidden>Xóa RPT gốc…</button>
   </details>
 </section>
 <details class="card wide" id="legacyPreview" hidden>

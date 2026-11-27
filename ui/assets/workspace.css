@@ -185,6 +185,8 @@ h2 > b { border-radius: 8px; }
 #folderPath, #slipStatus, #psub { color: var(--mute); font-size: 13px; overflow-wrap: anywhere; }
 .slip-actions, .slip-options-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .slip-actions button, .slip-options-actions button { width: auto; min-height: 36px; margin: 0; padding: 6px 14px; }
+#slipClean { background: #b42332; color: white; border-color: #b42332; }
+#slipClean:hover:not(:disabled) { background: #941b28; }
 #slipStatus { margin: 12px 0; }
 #slipOptions { border-top: 1px solid var(--line); padding-top: 10px; }
 #slipOptions summary, #legacyPreview summary { cursor: pointer; width: fit-content; color: var(--pri); font-weight: 600; }
