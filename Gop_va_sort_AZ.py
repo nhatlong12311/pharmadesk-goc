@@ -443,8 +443,10 @@ def write_merge_report(job, log=print):
     if input_errors:
         raise ValueError("Chưa gộp đủ đầu vào; chưa tạo báo cáo mới. Kiểm tra các file: " + "; ".join(input_errors))
     profile_event("KET_THUC_DOC_EXCEL", f"So file hop le={len(all_data)} | Tong dong={sum(len(x) for x in all_data)}")
-    if is_test and (len(all_data) != 2 or {m["file"] for m in report_meta} != {"before.xls", "after.xls"}):
-        raise ValueError("Chưa đọc đủ hai phiếu trước và sau bằng quy trình tổng hợp phiếu lĩnh. Tải hai Excel trung gian để kiểm tra.")
+    if is_test:
+        expected = {"after.xls"} if job.get("zero_baseline") else {"before.xls", "after.xls"}
+        if {m["file"] for m in report_meta} != expected:
+            raise ValueError("Chưa đọc đủ phiếu đã chọn. Hãy kiểm tra các tệp Excel trung gian.")
     if not all_data:
         raise RuntimeError("Khong tim thay file Excel nao co cau truc phieu xuat hop le.")
 

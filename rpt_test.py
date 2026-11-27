@@ -20,7 +20,7 @@ def init(root, data):
 def merge_test(folder, output, before_name, after_name, khoa=""):
     from Gop_va_sort_AZ import merge_reports
     return merge_reports({
-        'test': True, 'mode': 'khoa', 'root': ROOT,
+        'test': True, 'zero_baseline': before_name is None, 'mode': 'khoa', 'root': ROOT,
         'source_dir': folder / 'Excel_xuat', 'log_dir': folder / 'Logs',
         'output': output, 'before_name': before_name, 'after_name': after_name, 'khoa': khoa,
     })
@@ -35,7 +35,7 @@ def convert_rpt(files, folder):
     p=subprocess.run([str(cs) if cs.exists() else 'cscript','//nologo',str(script)],cwd=folder,
                      capture_output=True,timeout=180,creationflags=0x08000000)
     if p.returncode:
-        raise ValueError('Không xuất được hai RPT. Kiểm tra Crystal Reports và dữ liệu đã lưu trong phiếu.\n'+(p.stdout+p.stderr).decode('utf-8','replace'))
+        raise ValueError('Không xuất được phiếu RPT. Kiểm tra Crystal Reports và dữ liệu đã lưu trong phiếu.\n'+(p.stdout+p.stderr).decode('utf-8','replace'))
     paths={k:folder/'Excel_xuat'/f'{k}.xls' for k in files}
     if not all(p.is_file() for p in paths.values()): raise ValueError('Thiếu file Excel sau khi chuyển RPT.')
     return paths
@@ -53,10 +53,14 @@ def make_blueprint():
     def compare():
         if not LOCK.acquire(blocking=False): return jsonify(ok=False,msg='Đang tổng hợp, vui lòng chờ.')
         try:
-            files={k:request.files.get(k) for k in ('before','after')}
-            if not all(files.values()): raise ValueError('Chọn đủ file trước và file sau.')
-            if any(Path(f.filename).suffix.lower()!='.rpt' for f in files.values()): raise ValueError('Chỉ nhận file .rpt.')
-            before,after=(files[k].filename.replace('\\','/').split('/')[-1] for k in ('before','after'))
+            files = {key: request.files[key] for key in ('before', 'after')
+                     if key in request.files and request.files[key].filename}
+            if 'after' not in files:
+                raise ValueError('Hãy chọn file RPT sau.')
+            if any(Path(f.filename).suffix.lower() != '.rpt' for f in files.values()):
+                raise ValueError('Chỉ nhận file .rpt.')
+            before = files['before'].filename if 'before' in files else None
+            after = files['after'].filename
             token=uuid.uuid4().hex
             with tempfile.TemporaryDirectory(prefix='pharmadesk_test_') as tmp:
                 folder=Path(tmp)

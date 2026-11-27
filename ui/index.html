@@ -445,14 +445,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
 <h2>Dữ liệu đối chiếu</h2>
 <label><b>Tên khoa trên phiếu in</b><br><input id="testKhoa" type="text" placeholder="Tự lấy từ Kho nhập / Kho nhận; có thể nhập để thay thế" style="width:min(600px,100%)" onchange="resetTestResult()"></label><br><br><div style="display:flex;gap:18px;flex-wrap:wrap">
-<label><b>1. File RPT trước</b><br><input id="testBefore" type="file" accept=".rpt" onchange="resetTestResult()"></label>
+<label><b>1. File RPT trước (có thể bỏ trống)</b><br><input id="testBefore" type="file" accept=".rpt" onchange="resetTestResult()"></label>
 <label><b>2. File RPT sau</b><br><input id="testAfter" type="file" accept=".rpt" onchange="resetTestResult()"></label>
 
 </div>
-<p style="color:var(--mute)">Hai phiếu cần cùng phạm vi khoa/kho và đơn vị tính. Chuyển RPT dùng Crystal Reports như phần tổng hợp hiện tại.</p>
+<p style="color:var(--mute)">Bỏ trống phiếu trước để tính số lượng ban đầu bằng 0. Khi chọn hai phiếu, hãy dùng cùng phạm vi khoa/kho và đơn vị tính. Chuyển RPT dùng Crystal Reports như phần tổng hợp hiện tại.</p>
 <button class="go" id="testRun" style="width:auto" onclick="runTestCompare()">Tổng hợp</button>
 <p id="testMessage" role="status" style="white-space:pre-wrap"></p>
-<div id="testDiagnostics" hidden style="margin:12px 0"><p>Không tạo kết quả để tránh tính sai. Tải và gửi lại hai Excel dưới đây để kiểm tra mẫu:</p><a id="testDiagBefore" class="ghost">Tải before.xls (trước)</a> <a id="testDiagAfter" class="ghost">Tải after.xls (sau)</a></div>
+<div id="testDiagnostics" hidden style="margin:12px 0"><p>Không tạo kết quả để tránh tính sai. Tải tệp Excel trung gian để kiểm tra mẫu.</p><a id="testDiagBefore" class="ghost">Tải before.xls (trước)</a> <a id="testDiagAfter" class="ghost">Tải after.xls (sau)</a></div>
 <div id="testLinks" hidden><button class="go" id="testOpen" type="button" style="width:auto" onclick="openTestExcel()">Mở bằng Excel</button> <a id="testExcel" class="ghost">Tải Excel Trừ tổng</a> <a id="testPrint" class="ghost" target="_blank" rel="noopener">Xem bản in / In kết quả</a></div>
 <div id="testPreview" style="overflow:auto;max-height:500px;margin-top:14px"></div>
 </section></main>
@@ -921,7 +921,7 @@ async function abcInspectFour(){
 const ABC={fields:[],watch:[],loaded:false};
 const moduleDescriptions={
  gop:'Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.',
- tru:'Đối chiếu hai phiếu RPT để tìm thuốc tăng, giảm giữa hai lần xuất.',
+ tru:'Tính chênh lệch số lượng xuất theo từng mã thuốc.',
  abc:'Phân tích giá trị sử dụng thuốc, phân hạng ABC/VEN và so sánh kinh phí theo tháng.',
  ttt:'Rà soát các cặp thuốc chống chỉ định từ dữ liệu kê đơn và xuất báo cáo Word.',
  tdm:'Nhập số liệu bệnh nhân và thời điểm lấy mẫu để theo dõi nồng độ thuốc.',
@@ -1371,21 +1371,22 @@ function resetTestResult(){testResultToken=null;document.getElementById('testDia
 async function runTestCompare(){
  const before=document.getElementById('testBefore'),after=document.getElementById('testAfter'),btn=document.getElementById('testRun'),msg=document.getElementById('testMessage');
  resetTestResult();
- if(!before.files.length||!after.files.length){msg.textContent='Hãy chọn đủ file RPT trước và sau.';return;}
- const data=new FormData();data.append('before',before.files[0]);data.append('after',after.files[0]);data.append('khoa',document.getElementById('testKhoa').value.trim());
- btn.disabled=true;before.disabled=true;after.disabled=true;msg.textContent='Đang chuyển hai RPT và tính chênh lệch…';
+ if(!after.files.length){msg.textContent='Hãy chọn file RPT sau.';return;}
+ const data=new FormData();if(before.files.length)data.append('before',before.files[0]);data.append('after',after.files[0]);data.append('khoa',document.getElementById('testKhoa').value.trim());
+ btn.disabled=true;before.disabled=true;after.disabled=true;msg.textContent='Đang chuyển phiếu RPT và tính chênh lệch…';
  try{
   const response=await fetch('/api/test/compare',{method:'POST',body:data});if(!response.ok)throw new Error('Máy chủ trả lỗi '+response.status);
   const r=await response.json();
   if(!r.ok){
    if(r.diagnostic_token){
+    document.getElementById('testDiagBefore').hidden=!before.files.length;
     document.getElementById('testDiagBefore').href='/api/test/'+r.diagnostic_token+'/before';
     document.getElementById('testDiagAfter').href='/api/test/'+r.diagnostic_token+'/after';
     document.getElementById('testDiagnostics').hidden=false;
    }
    throw new Error(r.msg||'Không thể so sánh.');
   }
-  msg.textContent=r.rows.length?'Có '+r.rows.length+' thuốc thay đổi. Số dương: tăng; số âm: giảm.':'Hai phiếu không có chênh lệch số lượng.';
+  msg.textContent=r.rows.length?'Có '+r.rows.length+' thuốc thay đổi. Số dương: tăng; số âm: giảm.':'Không có chênh lệch số lượng.';
   testResultToken=r.token;document.getElementById('testExcel').href='/api/test/'+r.token+'/excel';document.getElementById('testPrint').href='/api/test/'+r.token+'/print';document.getElementById('testLinks').hidden=false;
   const table=document.createElement('table'),head=table.createTHead().insertRow();
   ['Nhóm','Mã thuốc','Tên thuốc / hàm lượng','Thực xuất','ĐVT','Đơn giá'].forEach(x=>{const c=document.createElement('th');c.textContent=x;head.appendChild(c)});

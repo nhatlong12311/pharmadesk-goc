@@ -27,7 +27,7 @@ TOPICS = (
     ("print", "gop", ("in kết quả", "tải excel", "in phiếu", "xuất phiếu", "mở bằng excel", "mở excel"),
      "Sau khi tổng hợp xong, bấm “Mở Excel” cạnh “Tổng hợp” để mở tệp kết quả. Trong phần Kết quả, chọn “Tải Excel” hoặc “In”."),
     ("tru", "tru", ("trừ tổng", "chênh lệch", "đối chiếu hai phiếu", "so sánh hai phiếu"),
-     "Trong Trừ tổng, chọn hai phiếu RPT trước và sau có cùng phạm vi khoa hoặc kho, rồi bấm “Tổng hợp”. Số dương là lượng tăng, số âm là lượng giảm. Bạn có thể tải bảng đối chiếu hoặc mở bản in."),
+     "Trong Trừ tổng, chọn phiếu RPT sau. Có thể bỏ trống phiếu trước để lấy số lượng ban đầu bằng 0, hoặc chọn phiếu trước cùng phạm vi khoa hoặc kho, rồi bấm “Tổng hợp”. Số dương là lượng tăng, số âm là lượng giảm. Bạn có thể tải bảng đối chiếu hoặc mở bản in."),
     ("abc", "abc", ("abc", "ven", "phân hạng", "kinh phí", "sử dụng thuốc"),
      "Trong Báo cáo ABC/VEN, chọn kỳ báo cáo và nguồn Excel. Nếu dùng bốn tệp, rà soát các mã thuốc cần đối chiếu rồi xác nhận trước khi xuất. Phân hệ cũng hỗ trợ so sánh kinh phí giữa các tháng."),
     ("ttt", "ttt", ("ttt", "tương tác", "chống chỉ định", "dữ liệu kê đơn"),
