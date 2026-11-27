@@ -154,14 +154,23 @@ $('only').onchange = () => {
 $('slipClean').onclick = () => {
   const folder = slipInventory?.folder;
   if (!folder) { toast('Hãy làm mới để kiểm tra thư mục nguồn.', 'er'); return; }
-  if (!confirm('Xóa vĩnh viễn tất cả tệp RPT gốc trong thư mục này và các thư mục con?\n\n' + folder)) return;
-  slipAction('ĐANG XÓA RPT', async () => {
-    const result = await post('/api/clear-rpt', {quick: true, folder});
-    if (!result.ok) throw new Error(result.msg || 'Chưa xóa được các phiếu.');
+  slipAction('ĐANG LÀM SẠCH', async () => {
+    const plan = await post('/api/slips/purge', {folder});
+    if (!plan.ok) throw new Error(plan.msg);
+    const {rpt, excel, temp} = plan.counts;
+    const shown = plan.paths.slice(0, 8).join('\n');
+    const more = plan.paths.length > 8 ? '\n… và ' + (plan.paths.length - 8) + ' tệp khác.' : '';
+    if (!confirm('Xóa vĩnh viễn ' + rpt + ' RPT, ' + excel + ' Excel và ' + temp + ' tệp tạm?\n\n'
+      + 'Thư mục nguồn (gồm thư mục con): ' + folder
+      + '\nBao gồm Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và bản tạm của PharmaDesk.\n\n'
+      + shown + more)) return;
+    const result = await post('/api/slips/purge', {folder, signature: plan.signature});
+    if (!result.ok && result.removed === undefined) throw new Error(result.msg);
     resetSlipView();
     const data = await api('/api/slips');
     if (!data.ok) throw new Error(data.msg);
     updateInventory(data);
+    if (!result.ok) throw new Error(result.msg);
     setLog(result.msg);
     $('slipStatus').textContent = result.msg;
   });

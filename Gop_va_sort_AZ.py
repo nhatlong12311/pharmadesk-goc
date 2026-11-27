@@ -731,7 +731,7 @@ def write_merge_report(job, log=print):
                         cell.data_type='s'
 
     # Publish a complete workbook in one replacement; keep the last good report on failure.
-    fd, temporary_output = tempfile.mkstemp(suffix='.xlsx', dir=output_path.parent)
+    fd, temporary_output = tempfile.mkstemp(prefix='pharmadesk-merge-', suffix='.xlsx', dir=output_path.parent)
     os.close(fd)
     try:
         wb.save(temporary_output)

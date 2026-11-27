@@ -54,7 +54,7 @@ VERSION = "V3.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean', '/api/open'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/open'}
 
 
 @app.before_request
@@ -654,6 +654,47 @@ def upload():
             f.save(dest / name)
             n += 1
     return jsonify(saved=n)
+
+
+@app.post("/api/slips/purge")
+def purge_slips():
+    global _slip_review
+    body = request.get_json() or {}
+    folder = slip_folder()
+    if body.get("folder") != str(folder):
+        return jsonify(ok=False, msg="Thư mục đã thay đổi. Hãy làm mới rồi thử lại."), 409
+    files, directories, signature = slip_source.cleanup_plan(folder, ROOT.resolve(), CONFIG_DIR.resolve(), OUTS.values())
+    if "signature" not in body:
+        counts = {kind: list(files.values()).count(kind) for kind in ("rpt", "excel", "temp")}
+        return jsonify(ok=True, signature=signature, counts=counts, paths=[str(p) for p in sorted(files)])
+    if body["signature"] != signature:
+        return jsonify(ok=False, msg="Danh sách tệp đã thay đổi. Hãy bấm Làm sạch để kiểm tra lại."), 409
+    errors = []
+    removed = 0
+    # A failed Excel deletion can be retried while its matching source RPT still exists.
+    for path in sorted(files, key=lambda p: files[p] == "rpt"):
+        if files[path] == "rpt" and errors:
+            break
+        try:
+            if path.resolve() != path:
+                raise OSError("Đường dẫn đã thay đổi")
+            path.unlink()
+            removed += 1
+        except OSError as exc:
+            errors.append(f"{path}: {exc}")
+    for directory in sorted(directories, key=lambda p: len(p.parts), reverse=True):
+        try:
+            if directory.resolve() == directory:
+                directory.rmdir()
+        except OSError as exc:
+            errors.append(str(exc))
+    _slip_review = None
+    _RES.clear()
+    _META.clear()
+    msg = f"Đã xóa {removed} tệp."
+    if errors:
+        msg += " Hãy đóng tệp đang mở rồi thử lại. " + "\n".join(errors)
+    return jsonify(ok=not errors, msg=msg, removed=removed)
 
 
 @app.post("/api/clear-rpt")

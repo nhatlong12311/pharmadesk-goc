@@ -421,6 +421,38 @@ class Regressions(unittest.TestCase):
             old_config.write_text(json.dumps({'folder': str(source / 'missing')}))
             self.assertFalse(self.post('/api/slips/run', json={}).json['ok'])
 
+    def test_purge_requires_current_plan_and_preserves_unrelated_workbooks(self):
+        app = self.appmod
+        with tempfile.TemporaryDirectory(dir=self.scratch) as temporary:
+            root = Path(temporary)
+            source = root / "RPT"
+            config = root / "settings"
+            excel = root / "Excel_xuat"
+            for directory in (source, config, excel):
+                directory.mkdir()
+            report = root / "Tong_hop_phieu_linh_khoa.xlsx"
+            rpt = source / "slip.RPT"
+            converted = source / "slip.xls"
+            other = source / "catalog.xlsx"
+            for file in (report, rpt, converted, other, excel / "previous.xlsx"):
+                file.touch()
+            with patch.object(app, "ROOT", root), patch.object(app, "CONFIG_DIR", config), \
+                 patch.object(app, "slip_folder", return_value=source), patch.object(app, "OUTS", {"khoa": report}):
+                url = "/api/slips/purge"
+                body = {"folder": str(source)}
+                plan = self.post(url, json=body).json
+                self.assertEqual(plan["counts"], {"rpt": 1, "excel": 3, "temp": 0})
+                tmp = source / "slip.tmp"
+                tmp.touch()
+                self.assertEqual(self.post(url, json={**body, "signature": plan["signature"]}).status_code, 409)
+                self.assertTrue(rpt.exists())
+                plan = self.post(url, json=body).json
+                done = self.post(url, json={**body, "signature": plan["signature"]}).json
+                self.assertEqual(done["removed"], 5)
+                self.assertTrue(done["ok"])
+                self.assertEqual(list(source.iterdir()), [other])
+                self.assertFalse(report.exists())
+
     def test_quick_folder_choice_is_remembered_without_staging(self):
         app = self.appmod
         source = self.scratch / 'quick-picker'

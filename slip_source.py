@@ -30,7 +30,7 @@ def scan(folder, app_root, config_dir):
         parent = Path(directory)
         dirs[:] = [d for d in dirs if parent / d not in (app_root, config_dir) and (parent / d).resolve() == parent / d]
         for name in names:
-            path = parent/name
+            path = parent / name
             if (name.startswith("~$") or name.casefold() in IGNORED or
                     path.suffix.lower() not in (".rpt", ".xls", ".xlsx") or path.is_symlink()):
                 continue
@@ -63,3 +63,69 @@ def stage(folder, rows, target):
         names.add(dest.name.casefold())
         staged[dest.name] = relative
     return staged
+
+
+def cleanup_plan(folder, root, config, exports):
+    """Collect only ordinary files within the explicitly named cleanup locations."""
+    folder = Path(folder)
+    scan(folder, root, config)  # apply the same source restrictions as a merge
+    files = {}
+    directories = []
+    output_names = {name.casefold() for name in OUTPUT_NAMES.values()}
+
+    def fail(exc):
+        raise exc
+
+    def collect(base, kind):
+        if not base.exists() or base.resolve() != base:
+            return
+        for directory, children, names in os.walk(base, onerror=fail):
+            parent = Path(directory)
+            children[:] = [n for n in children if parent / n not in (root, config) and (parent / n).resolve() == parent / n]
+            if kind == "workspace":
+                directories.append(parent)
+            rpt_stems = {Path(n).stem.casefold() for n in names if n.lower().endswith(".rpt")}
+            for name in names:
+                path = parent / name
+                suffix = path.suffix.lower()
+                if path.resolve() != path or not path.is_file():
+                    continue
+                if kind == "workspace":
+                    files[path] = "temp"
+                elif name.casefold() == "mau tong.xlsx" or name.startswith("~$"):
+                    continue
+                elif suffix == ".rpt" and kind == "source":
+                    files[path] = "rpt"
+                elif suffix in (".xls", ".xlsx") and (
+                        kind == "excel" or name.casefold() in output_names or path.stem.casefold() in rpt_stems):
+                    files[path] = "excel"
+                elif suffix == ".tmp" or (kind in ("stage", "excel") and
+                                          name.startswith("tmp") and len(name) == 11 and not suffix):
+                    files[path] = "temp"
+
+    collect(folder, "source")
+    collect(root / "Excel_xuat", "excel")
+    collect(root / "RPT", "stage")
+    # Only synchronized copies are owned by PharmaDesk when an external source is in use.
+    manifest = config / "SelectedFolder.json"
+    if manifest.is_file():
+        managed = json.loads(manifest.read_text(encoding="utf-8")).get("managed", {})
+        for name in managed.get("rpt", []):
+            if Path(name).name == name and name.lower().endswith(".rpt"):
+                path = root / "RPT" / name
+                if path.resolve() == path and path.is_file():
+                    files.setdefault(path, "temp")
+    for path in exports:
+        if path.resolve() == path and path.is_file():
+            files[path] = "excel"
+    for path in root.glob("pharmadesk-merge-*.xlsx"):
+        if path.resolve() == path and path.is_file():
+            files[path] = "temp"
+    for path in config.glob("pharmadesk-slips-*"):
+        if path.is_dir():
+            collect(path, "workspace")
+    digest = hashlib.sha256(str(folder).encode())
+    for path in sorted(files):
+        st = path.stat()
+        digest.update(json.dumps([str(path), st.st_mtime_ns, st.st_size, st.st_ino]).encode())
+    return files, directories, digest.hexdigest()
