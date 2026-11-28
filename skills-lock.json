@@ -106,6 +106,13 @@
       "skillPath": "skills/make-interfaces-feel-better/SKILL.md",
       "computedHash": "076aa566b86b44e1691a4167ea88a85d6853c5f2eb00c39cc719ce5fa21d0731"
     },
+    "material-3": {
+      "source": "hamen/material-3-skill",
+      "commit": "14385f2bf3804d8779f8b4db2604211f1e70b4c1",
+      "sourceType": "github",
+      "skillPath": "skills/material-3/SKILL.md",
+      "computedHash": "eb072deb6fb42a9e3ce1853ffd8420adb99dfbe1d6327bc22c5ad47edb77f56c"
+    },
     "mobile-native": {
       "source": "emilkowalski/skills",
       "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
