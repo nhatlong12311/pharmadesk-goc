@@ -430,15 +430,27 @@ input[type=file] { min-width: 0; }
   .tw thead th { background: var(--surface-container); color: var(--mute); }
 }
 
-/* The merge header uses its own sky palette and inherits semantic status colors. */
+/* Shared Material color roles for the active merge workspace. */
 @media screen {
+  :root:has(.merge-context:not([hidden])) {
+    --md-sys-color-surface: #f4f8fc;
+    --md-sys-color-surface-container-lowest: #fff;
+    --md-sys-color-surface-container-low: #eff5fb;
+    --md-sys-color-surface-container: #e9f1f9;
+    --md-sys-color-surface-container-high: #e3edf7;
+    --md-sys-color-on-surface: #172e49;
+    --md-sys-color-on-surface-variant: #425a72;
+    --md-sys-color-outline-variant: #cbdbe8;
+    --md-sys-color-outline: #72879a;
+    --md-sys-color-primary: #275f93;
+    --md-sys-color-on-primary: #fff;
+    --md-sys-color-primary-container: #d9eaff;
+    --md-sys-color-on-primary-container: #234c76;
+    --md-sys-color-secondary-container: #e1eefb;
+    --md-sys-color-on-secondary-container: #244e76;
+    --hover: color-mix(in srgb, var(--pri) 9%, transparent);
+  }
   .workspace-header:has(.merge-context:not([hidden])) {
-    --sky-ink: #172e49;
-    --sky-muted: #425a72;
-    --pri: #275f93;
-    --on-primary: #fff;
-    --primary-container: #d9eaff;
-    --on-primary-container: #234c76;
     --glass: #ffffffb8;
     --glass-edge: #b9cfe3;
     --step-rest: #eef5fbab;
@@ -480,13 +492,25 @@ input[type=file] { min-width: 0; }
   .session-metrics dt { font-size: 12px; }
 }
 @media screen and (prefers-color-scheme: dark) {
+  :root:has(.merge-context:not([hidden])) {
+    --md-sys-color-surface: #112232;
+    --md-sys-color-surface-container-lowest: #1b3043;
+    --md-sys-color-surface-container-low: #192c40;
+    --md-sys-color-surface-container: #172b3d;
+    --md-sys-color-surface-container-high: #22394f;
+    --md-sys-color-on-surface: #e8f3ff;
+    --md-sys-color-on-surface-variant: #c1d1e1;
+    --md-sys-color-outline-variant: #39546b;
+    --md-sys-color-outline: #839ab0;
+    --md-sys-color-primary: #a4ceff;
+    --md-sys-color-on-primary: #113452;
+    --md-sys-color-primary-container: #163858;
+    --md-sys-color-on-primary-container: #c6e1ff;
+    --md-sys-color-secondary-container: #29445c;
+    --md-sys-color-on-secondary-container: #d1e7fc;
+    --hover: color-mix(in srgb, var(--pri) 9%, transparent);
+  }
   .workspace-header:has(.merge-context:not([hidden])) {
-    --sky-ink: #e8f3ff;
-    --sky-muted: #c1d1e1;
-    --pri: #a4ceff;
-    --on-primary: #113452;
-    --on-primary-container: #c6e1ff;
-    --primary-container: #163858;
     --glass: #213b50;
     --glass-edge: #425f77;
     --step-rest: #20384a;
