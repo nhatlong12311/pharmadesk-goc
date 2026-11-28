@@ -739,7 +739,7 @@ class Regressions(unittest.TestCase):
                     self.assertEqual(len(updated.value.json()['drafts']), total - 1)
                     expect(select).to_have_value(draft)
                     expect(select.locator('option:checked')).to_contain_text('Bản nháp đã chỉnh sửa')
-                    page.get_by_role('button', name='Xoá', exact=True).click()
+                    page.get_by_role('button', name='Xóa nháp', exact=True).click()
                     expect(select).to_have_value('')
                     expect(select.locator('option')).to_have_count(total - 1)
                     page.locator('#tabGop').click()
