@@ -110,16 +110,17 @@ button svg { flex-shrink: 0; margin: 0; }
   padding-block: 6px 2px;
 }
 .module-banner:has(.merge-context:not([hidden])) {
-  grid-template-columns: minmax(0,max-content) auto minmax(0,1fr);
-  gap: clamp(12px,1.7vw,26px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 0;
+  padding-block: 10px;
+  gap: 6px 14px;
 }
 .banner-text { min-width: 0; max-width: 66ch; }
 .merge-context { display: contents; }
-.merge-illustration {
-  display: block;
-  height: clamp(78px,6.5vw,98px);
-  width: auto;
-}
+.merge-context:not([hidden]) .session-tools { margin-inline-start: auto; }
+.module-banner:has(.merge-context:not([hidden])) #screenDescription { display: none; }
 .session-tools, .session-metrics, .session-metrics > div {
   display: flex;
   align-items: center;
@@ -253,29 +254,11 @@ input[type=file] { min-width: 0; }
   .tab, .tab.on { justify-content: flex-start; min-height: 42px; padding: 8px 10px; white-space: normal; text-align: start; color: var(--ink); }
   .tab.on { background: var(--primary-container); color: var(--on-primary-container); }
 }
-@media screen and (max-width: 920px) {
-  .module-banner:has(.merge-context:not([hidden])) {
-    grid-template-columns: minmax(0,1fr) auto;
-    grid-template-areas: "title illustration" "session illustration";
-    gap: 6px 14px;
-  }
-  .module-banner:has(.merge-context:not([hidden])) .banner-text { grid-area: title; }
-  .merge-illustration { grid-area: illustration; height: 92px; }
-  .session-tools { grid-area: session; justify-self: start; justify-content: flex-start; }
-  .session-metrics { justify-content: flex-start; }
-}
 @media (max-width: 650px) {
   :root { --gutter: 12px; --edge: 0px; }
   body { border: 0; border-radius: 0; }
   .workspace-header { border-radius: 0; padding-block: 8px 12px; }
   .module-banner { min-height: 0; padding-block: 7px 9px; }
-  .module-banner:has(.merge-context:not([hidden])) {
-    grid-template-areas: "title illustration" "session session";
-    gap: 7px 8px;
-  }
-  .merge-illustration { height: clamp(64px,15vw,86px); }
-  .session-tools { justify-self: end; justify-content: flex-end; gap: 4px; }
-
   .session-metrics > div { min-height: 28px; padding: 3px 7px; gap: 3px; font-size: 11px; }
   .screen-heading h1 { font-size: 24px; }
   .banner-text p { font-size: 12px; }
@@ -469,7 +452,7 @@ input[type=file] { min-width: 0; }
     border-radius: 14px;
   }
   .workspace-header:has(.merge-context:not([hidden])) h1 {
-    font-size: clamp(24px, 2.1vw, 32px);
+    font-size: clamp(19px, 1.6vw, 24px);
     font-weight: 650;
     letter-spacing: -.032em;
   }
@@ -480,16 +463,6 @@ input[type=file] { min-width: 0; }
     border-color: var(--pri);
     box-shadow: 0 3px 9px #234c7619;
   }
-}
-@media screen and (min-width: 921px) {
-  .module-banner:has(.merge-context:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
-    padding-block: 8px;
-    min-height: 80px;
-  }
-  .merge-illustration { height: 70px; }
-  .session-metrics > div { display: grid; gap: 2px; padding-inline: 14px; white-space: normal; }
-  .session-metrics dt { font-size: 12px; }
 }
 @media screen and (prefers-color-scheme: dark) {
   :root:has(.merge-context:not([hidden])) {
@@ -517,62 +490,4 @@ input[type=file] { min-width: 0; }
     --card: #263f55;
     background: linear-gradient(110deg, #152636, #1c374f);
   }
-}
-
-/* Keep the workflow and its controls together beside the session overview. */
-@media screen and (min-width: 1024px) {
-  body:has(.merge-context:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr);
-    grid-template-rows: auto auto auto 1fr;
-    gap: 16px clamp(18px, 2.5vw, 40px);
-    padding: 14px var(--gutter) 0;
-    background: linear-gradient(130deg, var(--surface-container-low), var(--bg) 65%);
-  }
-  .workspace-header:has(.merge-context:not([hidden])) { display: contents; }
-  .workspace-header:has(.merge-context:not([hidden])) .topbar {
-    grid-column: 1 / -1;
-    padding-bottom: 14px;
-  }
-  .workspace-header:has(.merge-context:not([hidden])) .screen-heading {
-    grid-column: 1;
-    grid-row: 2 / 4;
-    align-self: start;
-    width: 100%;
-    margin: 0;
-  }
-  .module-banner:has(.merge-context:not([hidden])) {
-    grid-template-columns: 1fr;
-    justify-items: start;
-    gap: 18px;
-    padding: clamp(18px, 2vw, 32px);
-    border: 1px solid var(--glass-edge);
-    border-radius: 24px;
-    background: linear-gradient(145deg, var(--card), var(--primary-container));
-  }
-  .workspace-header:has(.merge-context:not([hidden])) h1 {
-    max-width: 12ch;
-    font-size: clamp(34px, 3.3vw, 48px);
-    line-height: 1.1;
-  }
-  .merge-illustration { justify-self: center; height: clamp(92px, 8vw, 126px); }
-  .session-tools { justify-self: stretch; justify-content: start; }
-  #mergeSteps { grid-column: 2; grid-row: 2; align-self: end; }
-  #gopMain {
-    grid-column: 2;
-    grid-row: 3;
-    width: 100%;
-    align-self: start;
-    margin: 0;
-    padding: 0;
-    background: transparent;
-  }
-  #slipPanel { display: grid; gap: 12px; }
-  .slip-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .slip-actions { justify-content: flex-end; }
-  .slip-source h2 { margin-bottom: 12px; }
-  .source-picker { padding: 8px; border-radius: 16px; background: var(--surface-container-low); }
-  #wardSummary:not(:empty) { margin-top: 10px; }
-  #slipStatus { margin: 0; }
-  body:has(.merge-context:not([hidden])) .feedback-note { grid-column: 1 / -1; align-self: end; }
 }
