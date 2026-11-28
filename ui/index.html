@@ -8,23 +8,38 @@
 [hidden]{display:none!important}
 :root {
   color-scheme: light dark;
-  --bg: #f1f5fb;
-  --card: #ffffff;
-  --surface-container-low: #f6f8fd;
-  --surface-container: #eef3fa;
-  --surface-container-high: #e3ebf7;
-  --ink: #172b49;
-  --mute: #4c607b;
-  --line: #dce5f1;
-  --outline: #7588a3;
-  --pri: #225da5;
+  --md-sys-color-surface: #f5f9f3;
+  --bg: var(--md-sys-color-surface);
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --card: var(--md-sys-color-surface-container-lowest);
+  --md-sys-color-surface-container-low: #f0f6ef;
+  --surface-container-low: var(--md-sys-color-surface-container-low);
+  --md-sys-color-surface-container: #e9f1e8;
+  --surface-container: var(--md-sys-color-surface-container);
+  --md-sys-color-surface-container-high: #e1eadf;
+  --surface-container-high: var(--md-sys-color-surface-container-high);
+  --md-sys-color-on-surface: #18211a;
+  --ink: var(--md-sys-color-on-surface);
+  --md-sys-color-on-surface-variant: #435147;
+  --mute: var(--md-sys-color-on-surface-variant);
+  --md-sys-color-outline-variant: #c9d5c9;
+  --line: var(--md-sys-color-outline-variant);
+  --md-sys-color-outline: #748477;
+  --outline: var(--md-sys-color-outline);
+  --md-sys-color-primary: #286343;
+  --pri: var(--md-sys-color-primary);
   --pri2: var(--pri);
-  --on-primary: #fff;
-  --primary-container: #e2efff;
-  --on-primary-container: #144f95;
-  --chip: #eef4fc;
-  --on-chip: #304e77;
-  --hover: #225da510;
+  --md-sys-color-on-primary: #ffffff;
+  --on-primary: var(--md-sys-color-on-primary);
+  --md-sys-color-primary-container: #c8efd3;
+  --primary-container: var(--md-sys-color-primary-container);
+  --md-sys-color-on-primary-container: #10462a;
+  --on-primary-container: var(--md-sys-color-on-primary-container);
+  --md-sys-color-secondary-container: #dfecdf;
+  --chip: var(--md-sys-color-secondary-container);
+  --md-sys-color-on-secondary-container: #304d39;
+  --on-chip: var(--md-sys-color-on-secondary-container);
+  --hover: #28634312;
   --ok: #146c42;
   --success-container: #d2f3dd;
   --err: #a32b25;
@@ -37,22 +52,37 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101c2e;
-    --card: #1b2b40;
-    --surface-container-low: #19283c;
-    --surface-container: #21354b;
-    --surface-container-high: #2b405b;
-    --ink: #eaf2ff;
-    --mute: #b8cae2;
-    --line: #334961;
-    --outline: #92aac5;
-    --pri: #9dc9ff;
-    --on-primary: #102e50;
-    --primary-container: #203f65;
-    --on-primary-container: #e2efff;
-    --chip: #243951;
-    --on-chip: #d3e5ff;
-    --hover: #9dc9ff16;
+    --md-sys-color-surface: #101510;
+    --bg: var(--md-sys-color-surface);
+    --md-sys-color-surface-container-lowest: #171e18;
+    --card: var(--md-sys-color-surface-container-lowest);
+    --md-sys-color-surface-container-low: #1b231c;
+    --surface-container-low: var(--md-sys-color-surface-container-low);
+    --md-sys-color-surface-container: #202a22;
+    --surface-container: var(--md-sys-color-surface-container);
+    --md-sys-color-surface-container-high: #2a342c;
+    --surface-container-high: var(--md-sys-color-surface-container-high);
+    --md-sys-color-on-surface: #e1e9df;
+    --ink: var(--md-sys-color-on-surface);
+    --md-sys-color-on-surface-variant: #bdcabe;
+    --mute: var(--md-sys-color-on-surface-variant);
+    --md-sys-color-outline-variant: #404e43;
+    --line: var(--md-sys-color-outline-variant);
+    --md-sys-color-outline: #909f92;
+    --outline: var(--md-sys-color-outline);
+    --md-sys-color-primary: #98d5ae;
+    --pri: var(--md-sys-color-primary);
+    --md-sys-color-on-primary: #083821;
+    --on-primary: var(--md-sys-color-on-primary);
+    --md-sys-color-primary-container: #194c32;
+    --primary-container: var(--md-sys-color-primary-container);
+    --md-sys-color-on-primary-container: #c8efd3;
+    --on-primary-container: var(--md-sys-color-on-primary-container);
+    --md-sys-color-secondary-container: #34473a;
+    --chip: var(--md-sys-color-secondary-container);
+    --md-sys-color-on-secondary-container: #d6ead8;
+    --on-chip: var(--md-sys-color-on-secondary-container);
+    --hover: #98d5ae16;
     --ok: #9addad;
     --success-container: #143a25;
     --err: #ffb4ab;
@@ -1279,7 +1309,7 @@ function rATwo(r,v){const P=r.pk,c=r.current,n=r.new,mode=r.mode,d=v.tdrug||'gen
  const dfp=(o)=>o>0?nf(o,1):'<span style="color:var(--mute)">không có</span>';
  if(mode==='once')rows.push(['Khoảng không thuốc — Gentamicin · Amikacin (giờ)',[dfp(c.dfp.gentamicin)+' · '+dfp(c.dfp.amikacin),dfp(n.dfp.gentamicin)+' · '+dfp(n.dfp.amikacin)]]);
  let h=`<div class="kpis">${kpi('Hằng số thải trừ Ke',nf(P.ke,4),'h⁻¹',`T½ = ${nf(P.t12,1)} giờ`)}${kpi('Cmax ước tính',nf(P.cmax,1),'mg/L',`Cmin ${nf(P.cmin,2)} mg/L`)}${kpi('Thể tích phân bố',nf(P.vd,1),'L','')}${kpi('Độ thanh thải',nf(P.cl,2),'L/h','')}</div>`
- +(r.target?`<div class="tdm-warn" style="background:#3b82f61f;color:var(--ink)">Theo mục tiêu Cmax ${nf(r.target.cmax_t,0)} / Cmin ${nf(r.target.cmin_t,0)} mg/L: khoảng cách liều ước tính <b>${nf(r.target.tau_est,1)} giờ</b>, liều mới ước tính <b>${nf(r.target.dose_est,0)} mg</b>.</div>`:'')
+ +(r.target?`<div class="tdm-warn" style="background:var(--primary-container);color:var(--on-primary-container)">Theo mục tiêu Cmax ${nf(r.target.cmax_t,0)} / Cmin ${nf(r.target.cmin_t,0)} mg/L: khoảng cách liều ước tính <b>${nf(r.target.tau_est,1)} giờ</b>, liều mới ước tính <b>${nf(r.target.dose_est,0)} mg</b>.</div>`:'')
  +rtable(['Hiện tại','Liều mới'],rows);
  r._after=()=>{const mic=r.mics[d],lname=d==='amikacin'?'Amikacin':'Gentamicin';const aucb=(x,t,id)=>`<div class="aucbox"><small>${t}</small><b>${nf(x.auc24,0)}<i>mg·h/L</i></b><span>Cmax ${nf(x.cmax,1)} · Cmin ${nf(x.cmin,2)} mg/L`+(mode==='once'?` · AUC24h/MIC (${lname}) ${nf(x.auc24/mic,0)}${pill(stv(x.auc24/mic,tg.au[0],tg.au[1]))}`:'')+`</span></div>${boxHtml(id)}`;
   const c1=$('v2r1'),c2=$('v2r2');if(c1)c1.innerHTML=aucb(c,'AUC24h – liều đang dùng','at1');if(c2)c2.innerHTML=aucb(n,'AUC24h – liều mới','at2');
