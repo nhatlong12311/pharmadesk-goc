@@ -397,3 +397,33 @@ input[type=file] { min-width: 0; }
   .slip-feedback { display: flex; align-items: center; gap: 8px; }
   #mergeClock { font: 500 12px/1.4 ui-monospace, monospace; color: var(--pri); }
 }
+
+/* Clinical workspaces */
+.clinical-controls { align-items: flex-start; gap: 16px 30px; }
+.clinical-controls > div { min-width: 0; }
+.clinical-controls > div > span, .adr-drafts > label {
+  display: block; margin-bottom: 6px; color: var(--mute); font-size: 13px; font-weight: 650;
+}
+.clinical-controls .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; background: var(--chip); border-radius: 12px; }
+.clinical-controls .seg .on { background: var(--pri); color: var(--on-primary); }
+#tdmTitle { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 650; }
+.clinical-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.clinical-heading a { color: var(--pri); text-underline-offset: 3px; font-size: 14px; }
+#tdmMain .tdm-sec { color: var(--on-primary-container); background: var(--primary-container); padding: 6px 10px; border-radius: 7px; }
+#tdmMain .card, #adrMain .card { min-width: 0; }
+#tdmMain .tdm-grid label[hidden] { display: none; }
+.adr-drafts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.adr-drafts > label { margin: 0 4px 0 0; }
+.adr-drug > summary { cursor: pointer; color: var(--pri); font-weight: 650; padding: 6px 2px; }
+.adr-drug[open] > summary { margin-bottom: 8px; }
+@media (max-width: 650px) {
+  .clinical-controls { display: grid; }
+  .clinical-controls .seg button, .adr-bar button, .adr-drug > summary { min-height: 44px; }
+  .adr-drafts { width: 100%; }
+  .adr-drafts select { flex: 1; min-width: 0; }
+  .adr-bar #adrGo { width: 100%; }
+}
+@media (max-width: 720px) {
+  .adr-con { grid-template-columns: 24px repeat(2,minmax(0,1fr)); }
+  .adr-con > .n { grid-row: span 2; }
+}

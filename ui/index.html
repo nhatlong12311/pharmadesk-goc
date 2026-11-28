@@ -589,11 +589,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 <main id="tdmMain" aria-labelledby="screenTitle" style="display:none">
 <section class="card wide">
-  <div class="tdm-bar"><div class="seg" id="tdmDrugSeg"></div><div class="seg" id="tdmModeSeg"></div></div>
-  <div class="tdm-hint" id="tdmTitle" style="font-weight:700;color:var(--ink);font-size:14px"></div>
+  <div class="tdm-bar clinical-controls">
+    <div><span id="tdmDrugLabel">Nhóm thuốc</span><div class="seg" id="tdmDrugSeg" role="group" aria-labelledby="tdmDrugLabel"></div></div>
+    <div><span id="tdmModeLabel">Phương pháp</span><div class="seg" id="tdmModeSeg" role="group" aria-labelledby="tdmModeLabel"></div></div>
+  </div>
+  <div id="tdmTitle"></div>
 </section>
-<section class="card wide" id="tdmFormCard"><h2><b>1</b>Nhập số liệu <span style="color:var(--mute);font-weight:400;font-size:14px">· kết quả tự cập nhật khi bạn sửa</span></h2><div id="tdmForm"></div></section>
-<section class="card wide"><h2><b>2</b>Kết quả &amp; biểu đồ</h2><div id="tdmOut"></div></section>
+<section class="card wide" id="tdmFormCard"><div class="clinical-heading"><h2>Nhập số liệu</h2><a href="#tdmResultTitle">Xem kết quả ↓</a></div><div id="tdmForm"></div></section>
+<section class="card wide"><h2 id="tdmResultTitle" tabindex="-1">Kết quả &amp; biểu đồ</h2><div id="tdmOut"></div></section>
 </main>
 <dialog class="logmodal" id="logModal" aria-labelledby="logTitle" onclick="if(event.target===this)closeLog()">
   <div class="logpanel">
@@ -640,7 +643,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <main id="adrMain" aria-labelledby="screenTitle" style="display:none">
 <section class="card wide" style="padding:0;background:transparent;box-shadow:none;border:0">
  <div id="adrNoTpl" class="msg er" style="display:none;margin:0 0 12px">Không thấy mẫu ADR\\Mau_bao_cao_ADR.pdf hoặc font ADR\\fonts cạnh phần mềm.</div>
- <div class="adr-bar"><select id="adrDraftSel" aria-label="Bản nháp ADR"></select><button class="ghost" onclick="adrLoad()">Mở</button><button class="ghost" onclick="adrSave()">Lưu bản nháp</button><button class="ghost dng" onclick="adrDel()">Xoá</button><button class="ghost" onclick="adrNew()">Báo cáo mới</button><span class="sp"></span><button class="go" id="adrGo" onclick="adrRun()">Tạo báo cáo ADR (PDF + Word)</button></div>
+ <div class="adr-bar"><div class="adr-drafts"><label for="adrDraftSel">Bản nháp</label><select id="adrDraftSel" aria-label="Bản nháp ADR"></select><button class="ghost" onclick="adrLoad()">Mở</button><button class="ghost" onclick="adrSave()">Lưu bản nháp</button><button class="ghost dng" onclick="adrDel()">Xóa nháp</button></div><button class="ghost" onclick="adrNew()">Báo cáo mới</button><span class="sp"></span><button class="go" id="adrGo" onclick="adrRun()">Tạo báo cáo ADR (PDF + Word)</button></div>
 </section>
 <div id="adrForm" style="display:contents"></div>
 <section class="card wide"><h2>Kết quả</h2><div id="adrOut"><div class="tdm-hint" style="margin:0">Điền các mục cần thiết rồi bấm “Tạo báo cáo ADR”. Chỉ cần điền phần bạn có thông tin; phần mềm in thẳng vào mẫu PDF chính thức, đồng thời xuất bản Word để chỉnh sửa.</div></div></section>
@@ -1190,9 +1193,9 @@ function presetHtml(d){const P=[['1 lần/ngày 30/1',30,1],['1 lần/ngày 60/1
 function tdmPreset(d,a,b){const v=TDM.vals['a-start'];v[d+'_cmax']=a;v[d+'_cmin']=b;tdmForm();tdmCalc()}
 const NAV={vanco:[['v-emp','Liều khởi đầu'],['v-2','Chỉnh liều (2 nồng độ)']],amg:[['a-start','Liều khởi đầu'],['a-once','1 lần/ngày – 2 nồng độ'],['a-trad','Truyền thống – 2 nồng độ'],['a-ref','Mục tiêu TDM']]};
 function tdmInit(){TDM.loaded=true;tdmNav()}
-function tdmNav(){$('tdmDrugSeg').innerHTML=[['vanco','Vancomycin'],['amg','Aminoglycosid']].map(d=>`<button class="${TDM.drug===d[0]?'on':''}" onclick="tdmSetDrug('${d[0]}')">${d[1]}</button>`).join('');
- $('tdmModeSeg').innerHTML=NAV[TDM.drug].map(m=>`<button class="${TDM.mode===m[0]?'on':''}" onclick="tdmSetMode('${m[0]}')">${m[1]}</button>`).join('');
- const m=TM[TDM.mode];$('tdmTitle').textContent=m.t;$('tdmFormCard').style.display=m.ref?'none':'';tdmForm();tdmCalc()}
+function tdmNav(){$('tdmDrugSeg').innerHTML=[['vanco','Vancomycin'],['amg','Aminoglycosid']].map(d=>`<button aria-pressed="${TDM.drug===d[0]}" class="${TDM.drug===d[0]?'on':''}" onclick="tdmSetDrug('${d[0]}')">${d[1]}</button>`).join('');
+ $('tdmModeSeg').innerHTML=NAV[TDM.drug].map(m=>`<button aria-pressed="${TDM.mode===m[0]}" class="${TDM.mode===m[0]?'on':''}" onclick="tdmSetMode('${m[0]}')">${m[1]}</button>`).join('');
+ const m=TM[TDM.mode];$('tdmResultTitle').textContent=m.ref?'Mục tiêu TDM':'Kết quả & biểu đồ';$('tdmTitle').textContent=m.t;$('tdmFormCard').style.display=m.ref?'none':'';tdmForm();tdmCalc()}
 function tdmSetDrug(d){TDM.drug=d;TDM.mode=NAV[d][0][0];tdmNav()}
 function tdmSetMode(m){TDM.mode=m;tdmNav()}
 function tdmForm(){const m=TM[TDM.mode];if(m.ref){$('tdmForm').innerHTML='';return}const v=TDM.vals[TDM.mode]||(TDM.vals[TDM.mode]={});const parts=['','',''];let side=0;
@@ -1213,7 +1216,7 @@ function tdmForm(){const m=TM[TDM.mode];if(m.ref){$('tdmForm').innerHTML='';retu
   updateDoseQuestion();
  }
  if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}clearTimeout(TDM.timer);TDM.timer=setTimeout(tdmCalc,320)})})}
-async function tdmCalc(){const m=TM[TDM.mode],out=$('tdmOut');if(m.ref){out.innerHTML=refHtml();return}const v={...TDM.vals[TDM.mode]};if(m.mode)v.mode=m.mode;const my=++TDM.seq;
+async function tdmCalc(){const m=TM[TDM.mode],out=$('tdmOut');if(m.ref){++TDM.seq;out.innerHTML=refHtml();return}const v={...TDM.vals[TDM.mode]};if(m.mode)v.mode=m.mode;const my=++TDM.seq;
  const r=await post(m.url,v).catch(e=>({ok:false,msg:String(e)}));if(my!==TDM.seq)return;
  if(!r.ok){['v2r1','v2r2'].forEach(id=>{const e=$(id);if(e)e.innerHTML=''});out.innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Không tính được')}</div>`;return}
  out.innerHTML=(r.warnings||[]).map(w=>`<div class="tdm-warn">${escapeHtml(w)}</div>`).join('')+m.render(r,v);r._after&&r._after()}
@@ -1309,12 +1312,13 @@ function aset(p,v){const ks=p.split('.');let o=ADR.d;ks.slice(0,-1).forEach(k=>o
 const ei=s=>escapeHtml(s==null?'':String(s));
 function aIn(p,l,o={}){return `<label class="adr-q ${o.full?'adr-full':''}"><span>${l}</span><input data-ap="${p}" type="text" value="${ei(aget(p))}" placeholder="${o.ph||''}"></label>`}
 function aArea(p,l,rows){return `<label class="adr-q adr-full"><span>${l}</span><textarea data-ap="${p}" rows="${rows||4}">${ei(aget(p))}</textarea></label>`}
-function aChips(p,l,key,multi,full){const cur=aget(p),on=v=>multi?(cur||[]).includes(v):String(cur)===v;return `<div class="adr-q ${full?'adr-full':''}"><span>${l}</span><div class="adr-chips">${AOPT[key].map(o=>`<button type="button" class="adr-chip ${on(o[0])?'on':''}" data-ac="${p}" data-v="${o[0]}" data-m="${multi?1:0}">${o[1]}</button>`).join('')}</div></div>`}
+function aChips(p,l,key,multi,full){const cur=aget(p),on=v=>multi?(cur||[]).includes(v):String(cur)===v;return `<div class="adr-q ${full?'adr-full':''}"><span>${l}</span><div class="adr-chips">${AOPT[key].map(o=>`<button type="button" aria-pressed="${on(o[0])}" class="adr-chip ${on(o[0])?'on':''}" data-ac="${p}" data-v="${o[0]}" data-m="${multi?1:0}">${o[1]}</button>`).join('')}</div></div>`}
 function adrForm(){const D=ADR.d,sec=(n,t,b)=>`<section class="card wide"><h2><b>${n}</b>${t}</h2>${b}</section>`;
  let h=sec('','Thông tin đơn vị báo cáo',`<div class="tdm-grid">${aIn('noi_bc','Nơi báo cáo')}${aIn('ma_donvi','Mã số báo cáo của đơn vị')}</div>`).replace('<b></b>','');
  h+=sec('A','Thông tin về bệnh nhân',`<div class="tdm-grid">${aIn('ten_bn','1. Họ và tên')}${aIn('ngay_sinh','2. Ngày sinh','dd/mm/yyyy'?{ph:'dd/mm/yyyy'}:{})}${aIn('tuoi','Hoặc tuổi')}${aIn('can_nang','4. Cân nặng (kg)')}${aChips('gioi','3. Giới tính','gioi',false,true)}</div>`);
  h+=sec('B','Thông tin về phản ứng có hại (ADR)',`<div class="tdm-grid">${aIn('ngay_pu','5. Ngày xuất hiện phản ứng',{ph:'dd/mm/yyyy'})}${aIn('thoi_gian','6. Phản ứng xuất hiện sau bao lâu (tính từ lần dùng cuối cùng của thuốc nghi ngờ)')}${aArea('mo_ta','7. Mô tả biểu hiện ADR',6)}${aArea('xet_nghiem','8. Các xét nghiệm liên quan đến phản ứng',3)}${aArea('tien_su','9. Tiền sử (dị ứng, thai nghén, nghiện thuốc lá, nghiện rượu, bệnh gan, bệnh thận…)',3)}${aArea('xu_tri','10. Cách xử trí phản ứng',3)}${aChips('muc_do','11. Mức độ nghiêm trọng của phản ứng (chọn được nhiều)','muc_do',true,true)}${aChips('ket_qua','12. Kết quả sau khi xử trí phản ứng','ket_qua',false,true)}</div>`);
- let dr='';for(let i=0;i<4;i++){const P=`thuoc.${i}.`;dr+=`<div class="adr-drug"><h4><b>${['i','ii','iii','iv'][i]}</b>Thuốc nghi ngờ ${i+1}${i?' (tuỳ chọn)':''}</h4><div class="tdm-grid">${aIn(P+'ten','13. Tên gốc và tên thương mại')}${aIn(P+'dang','Dạng bào chế, hàm lượng')}${aIn(P+'nsx','Nhà sản xuất')}${aIn(P+'lo','Số lô')}${aIn(P+'lieu','Liều dùng một lần')}${aIn(P+'solan','Số lần dùng trong ngày/tuần/tháng')}${aIn(P+'duong','Đường dùng')}${aIn(P+'bd','Ngày bắt đầu',{ph:'dd/mm/yyyy'})}${aIn(P+'kt','Ngày kết thúc',{ph:'dd/mm/yyyy'})}${aIn(P+'lydo','Lý do dùng thuốc')}${aChips(P+'q14','14. Sau khi ngừng/giảm liều, phản ứng có được cải thiện không?','q14',false,true)}${aChips(P+'q15','15. Tái sử dụng thuốc nghi ngờ có xuất hiện lại phản ứng không?','q15',false,true)}</div></div>`}
+ let dr='';for(let i=0;i<4;i++){const P=`thuoc.${i}.`;const populated=Object.values(D.thuoc?.[i]||{}).some(v=>String(v??'').trim());
+ dr+=`<details class="adr-drug" ${i===0||populated?'open':''}><summary>Thuốc nghi ngờ ${i+1}${i?' (tuỳ chọn)':''}</summary><div class="tdm-grid">${aIn(P+'ten','13. Tên gốc và tên thương mại')}${aIn(P+'dang','Dạng bào chế, hàm lượng')}${aIn(P+'nsx','Nhà sản xuất')}${aIn(P+'lo','Số lô')}${aIn(P+'lieu','Liều dùng một lần')}${aIn(P+'solan','Số lần dùng trong ngày/tuần/tháng')}${aIn(P+'duong','Đường dùng')}${aIn(P+'bd','Ngày bắt đầu',{ph:'dd/mm/yyyy'})}${aIn(P+'kt','Ngày kết thúc',{ph:'dd/mm/yyyy'})}${aIn(P+'lydo','Lý do dùng thuốc')}${aChips(P+'q14','14. Sau khi ngừng/giảm liều, phản ứng có được cải thiện không?','q14',false,true)}${aChips(P+'q15','15. Tái sử dụng thuốc nghi ngờ có xuất hiện lại phản ứng không?','q15',false,true)}</div></details>`}
  h+=sec('C','Thông tin về thuốc nghi ngờ gây ADR',dr);
  let cn='<div class="adr-hint tdm-hint" style="margin:0 0 10px">Tối đa 10 thuốc (mỗi hàng của mẫu có 2 thuốc: dòng 1 vào cột trái, dòng 2 vào cột phải…). Ngoại trừ thuốc dùng để điều trị/khắc phục hậu quả của ADR.</div>';
  for(let i=0;i<10;i++){const P=`con.${i}.`;cn+=`<div class="adr-con"><span class="n">${i+1}</span><input data-ap="${P}ten" placeholder="Tên thuốc" value="${ei(aget(P+'ten'))}"><input data-ap="${P}dang" placeholder="Dạng bào chế, hàm lượng" value="${ei(aget(P+'dang'))}"><input data-ap="${P}bd" placeholder="Bắt đầu" value="${ei(aget(P+'bd'))}"><input data-ap="${P}kt" placeholder="Kết thúc" value="${ei(aget(P+'kt'))}"></div>`}
@@ -1324,7 +1328,7 @@ function adrForm(){const D=ADR.d,sec=(n,t,b)=>`<section class="card wide"><h2><b
  $('adrForm').innerHTML=h;
  $('adrForm').querySelectorAll('[data-ap]').forEach(e=>e.addEventListener('input',()=>aset(e.dataset.ap,e.value)));
  $('adrForm').querySelectorAll('[data-ac]').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.ac,v=b.dataset.v;if(b.dataset.m==='1'){const a=aget(p)||[];aset(p,a.includes(v)?a.filter(x=>x!==v):a.concat(v))}else aset(p,String(aget(p))===v?'':v);
-  b.parentElement.querySelectorAll('.adr-chip').forEach(c=>{const on=b.dataset.m==='1'?(aget(p)||[]).includes(c.dataset.v):String(aget(p))===c.dataset.v;c.classList.toggle('on',on)})}))}
+  b.parentElement.querySelectorAll('.adr-chip').forEach(c=>{const on=b.dataset.m==='1'?(aget(p)||[]).includes(c.dataset.v):String(aget(p))===c.dataset.v;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on))})}))}
 async function adrInit(){const s=await api('/api/adr/state');ADR.loaded=true;ADR.defaults=s.defaults||{};ADR.today=s.today;ADR.d=adrBlank();
  $('adrNoTpl').style.display=s.template&&s.font?'none':'block';adrForm();adrDrafts()}
 async function adrDrafts(){
@@ -1363,7 +1367,7 @@ async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang t
  const r=await post('/api/adr/generate',ADR.d).catch(e=>({ok:false,msg:String(e)}));$('adrGo').disabled=false;$('adrGo').textContent='Tạo báo cáo ADR (PDF + Word)';
  if(!r.ok){$('adrOut').innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
  let h=`<div class="msg ok">Đã tạo báo cáo: <b>${ei(r.pdf)}</b> và bản Word. Lần sau thông tin đơn vị/người báo cáo được điền sẵn.</div>`+(r.warnings||[]).map(w=>`<div class="tdm-warn">${ei(w)}</div>`).join('');
- h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
+ h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe title="Bản xem trước báo cáo ADR" class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
  $('adrOut').innerHTML=h;$('adrOut').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
 api('/api/version').then(r=>$('ver').textContent=r.v);
 
