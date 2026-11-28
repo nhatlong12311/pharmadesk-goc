@@ -388,74 +388,12 @@ input[type=file] { min-width: 0; }
 @media print { #legacyPreview { display: none !important; } }
 
 @media screen {
-  .workspace-header, #gopMain {
-    --paper: #f8f7f4;
-    --paper-ink: #141416;
-    --paper-caption: #625f58;
-    --paper-accent: #2b36ff;
-    --paper-shadow: inset 0 1px #ffffff80, 0 3px 7px -4px #322c2140;
-  }
-  .session-metrics { padding: 0; gap: 5px; background: none; }
-  .session-metrics > div, #legacyResult .stat {
-    position: relative;
-    display: grid;
-    align-content: center;
-    gap: 2px;
-    padding: 8px 14px;
-    min-width: 0;
-    border: 0;
-    border-radius: 15px;
-    background: var(--paper);
-    box-shadow: var(--paper-shadow);
-    color: var(--paper-ink);
-  }
-  .session-metrics > div + div { border: 0; }
-  .session-metrics dt, #legacyResult .stat small {
-    font: 500 12px/1.4 system-ui, sans-serif;
-    color: var(--paper-caption);
-  }
-  .session-metrics dd, #legacyResult .stat div {
-    font-size: clamp(20px, 2vw, 28px);
-    font-weight: 400;
-    line-height: 1.1;
-    letter-spacing: -.035em;
-    font-variant-numeric: tabular-nums;
-    color: var(--paper-ink);
-    overflow-wrap: anywhere;
-  }
-  .session-metrics dd { order: 0; padding-bottom: 5px; }
-  .session-metrics dd[data-zero] { color: var(--paper-caption); }
-  .session-metrics :is(#sessionRpt,#sessionExcel)::after {
-    content: "";
-    position: absolute;
-    inset: auto 14px 7px;
-    height: 2px;
-    background: var(--paper-accent);
-    transform: scaleX(var(--file-share,0));
-    transform-origin: left;
-  }
-  .slip-steps li[aria-current] { color: var(--paper-ink); background: var(--paper); box-shadow: var(--paper-shadow); }
-  .slip-steps li[aria-current] span { color: white; background: #2b36ff; }
+  .session-tools { min-width: 0; }
+  .session-metrics { max-width: 100%; }
+  .session-metrics > div { min-width: 0; flex-wrap: wrap; }
+  .session-metrics dd { order: 0; white-space: normal; overflow-wrap: anywhere; }
   #legacyResult .stats { gap: 8px; }
-  #legacyResult .stat { padding: 12px 16px; }
-  #legacyResult .stat small::before {
-    content: ""; display: inline-block; width: 5px; height: 5px;
-    border-radius: 50%; background: var(--paper-accent); margin-inline-end: 6px; vertical-align: middle;
-  }
+  #legacyResult .stat { background: var(--chip); color: var(--ink); }
   .slip-feedback { display: flex; align-items: center; gap: 8px; }
-  #mergeClock { font: 500 12px/1.4 ui-monospace, monospace; color: var(--paper-accent); }
-}
-@media screen and (prefers-color-scheme: dark) {
-  .workspace-header, #gopMain {
-    --paper: #242426; --paper-ink: #f4f3f0; --paper-caption: #c1bfb8;
-    --paper-accent: #a9afff; --paper-shadow: inset 0 1px #ffffff18, 0 2px 6px #0002;
-  }
-}
-@media screen and (max-width: 650px) {
-  .session-metrics > div { padding: 4px 9px; }
-  .session-metrics dd { font-size: 18px; }
-  .session-metrics :is(#sessionRpt,#sessionExcel)::after { inset: auto 9px 4px; }
-}
-@media screen and (prefers-reduced-motion: no-preference) {
-  .session-metrics dd::after { transition: transform .2s var(--ease); }
+  #mergeClock { font: 500 12px/1.4 ui-monospace, monospace; color: var(--pri); }
 }

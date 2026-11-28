@@ -637,6 +637,11 @@ def run_slips(inspect_only=False):
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)
             preview = preview_rows(excel, mapping)
+            numbers = {str(row.get("px") or "").strip() for row in preview["files"]}
+            summary = {"count": len(numbers - {""}) or len(preview["files"]), "wards": preview["wards"]}
+            report["merge_summary"] = summary
+            atomic_write_json(CONFIG_DIR / f"MergeSummary-{mode}.json",
+                              {"revision": report["revision"], "summary": summary})
             _slip_review = (report["revision"], preview)
             return jsonify(ok=True, mode=mode, signature=signature, log=log + "\n" + merge_log,
                            report=report, preview=preview)
@@ -835,6 +840,13 @@ def read_result(mode):
 @app.get("/api/result")
 def result():
     report = read_result(result_mode())
+    if report.get("revision"):
+        try:
+            saved = json.loads((CONFIG_DIR / f"MergeSummary-{report['mode']}.json").read_text(encoding="utf-8"))
+            if isinstance(saved, dict) and saved.get("revision") == report["revision"]:
+                report["merge_summary"] = saved["summary"]
+        except (OSError, ValueError, KeyError):
+            pass
     review = _slip_review
     if request.args.get("preview") and review and review[0] == report.get("revision"):
         report["preview"] = review[1]

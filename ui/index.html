@@ -430,9 +430,8 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         <img class="merge-illustration" id="mergeIllustration" src="/ui/assets/pharmacy-workstation.webp" width="800" height="637" alt="">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
           <dl class="session-metrics">
-            <div><dt title="Phiếu RPT trong thư mục">RPT</dt><dd id="sessionRpt">—</dd></div>
-            <div><dt title="Tệp Excel trong thư mục">Excel</dt><dd id="sessionExcel">—</dd></div>
-            <div><dt>Mã thuốc</dt><dd id="sessionDrugs">—</dd></div>
+            <div><dt>Đã gộp</dt><dd id="mergedCount">0 phiếu</dd></div>
+            <div><dt>Khoa</dt><dd id="mergedWards">—</dd></div>
           </dl>
         </div>
       </div>
@@ -737,7 +736,7 @@ document.addEventListener('keydown',event=>{
  }
 });
 
-let items=[],PV=[],resultMode=null,resultRevision=null;
+let items=[],resultMode=null,resultRevision=null;
 const api=(u,o)=>fetch(u,o).then(r=>r.json());
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function toast(m,t){t=t||(/không|lỗi|chưa|cần/i.test(m)?'er':'ok');const e=document.createElement('div');e.className='t '+t;e.textContent=m;$('toast').appendChild(e);setTimeout(()=>e.remove(),t==='er'?6000:3500)}
@@ -882,6 +881,10 @@ async function openXl(){
 async function quitApp(){if(!confirm('Thoát phần mềm?'))return;await fetch('/api/quit',{method:'POST'}).catch(()=>{});document.body.innerHTML='<p style="padding:60px;text-align:center;font-size:18px">Đã thoát phần mềm. Có thể đóng tab này.</p>'}
 function displayReport(report){
   resultMode=report.mode || null;
+  const summary = report.merge_summary;
+  $('mergedCount').textContent = summary ? f(summary.count) + ' phiếu' : resultMode ? '—' : '0 phiếu';
+  $('s1').textContent = summary ? f(summary.count) : resultMode ? '—' : '0';
+  $('mergedWards').textContent = summary?.wards.join(', ') || '—';
   resultRevision=report.revision || null;
   $('slipOpen').hidden=!resultMode;
   items=report.items || [];
@@ -891,10 +894,8 @@ function displayReport(report){
   draw();
 }
 function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.code??'')+String(i.name??'')).toLowerCase().includes(q));
-  const mergedSlips=new Set((PV||[]).map(x=>(x.px||'').trim()).filter(Boolean));
-  $('s1').textContent=mergedSlips.size||((PV||[]).length)||0;
   $('s2').textContent=items.length;
-  setSessionCount('sessionDrugs', items.length);
+
   $('s3').textContent=f(items.reduce((a,i)=>a+(+i.qty||0),0));$('s4').textContent=f(items.reduce((a,i)=>a+(+i.amount||0),0));
   const body=$('tb');body.replaceChildren();let g=Symbol();
   for(const i of L){if(i.group!==g){g=i.group;const row=document.createElement('tr'),cell=document.createElement('td');row.className='g';cell.colSpan=5;cell.textContent='Nhóm '+String(g??'');row.append(cell);body.append(row);}
@@ -902,7 +903,7 @@ function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.c
   }
   if(!L.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='empty';cell.textContent='Chưa có dòng thuốc phù hợp.';row.append(cell);body.append(row);}
 }
-function showPreview(r){const F=r.files;PV=F;const mergedSlipsNow=new Set(F.map(x=>(x.px||'').trim()).filter(Boolean));$('s1').textContent=mergedSlipsNow.size||F.length;
+function showPreview(r){const F=r.files;
   $('psub').textContent=F.length?`· ${F.length} file · ${r.wards.length} khoa nhận`:'';
   $('pv').innerHTML=F.map(x=>{const bad=x.error||!x.px||!x.pl||!x.kho;
     return `<tr><td>${escapeHtml(x.file)}</td><td>${escapeHtml(x.px||'-')}</td><td>${escapeHtml(x.pl||'-')}</td><td>${escapeHtml(x.kho||'-')}</td><td>${escapeHtml(x.ngay||'-')}</td><td class="n">${escapeHtml(x.lines||'-')}</td><td><span class="bd ${bad?'er':'ok'}">${x.error?'Không đọc được':bad?'Thiếu thông tin':'Đủ'}</span></td></tr>`}).join('')
