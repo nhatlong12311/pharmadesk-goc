@@ -429,3 +429,68 @@ input[type=file] { min-width: 0; }
   }
   .tw thead th { background: var(--surface-container); color: var(--mute); }
 }
+
+/* The merge header uses its own sky palette and inherits semantic status colors. */
+@media screen {
+  .workspace-header:has(.merge-context:not([hidden])) {
+    --sky-ink: #172e49;
+    --sky-muted: #425a72;
+    --pri: #275f93;
+    --on-primary: #fff;
+    --primary-container: #d9eaff;
+    --on-primary-container: #234c76;
+    --glass: #ffffffb8;
+    --glass-edge: #b9cfe3;
+    --step-rest: #eef5fbab;
+    --card: #fff;
+    color: var(--sky-ink);
+    background: linear-gradient(110deg, #f5faff, #e1effc 64%, #cfe5fa);
+    padding-bottom: 20px;
+  }
+  .workspace-header:has(.merge-context:not([hidden])) .topbar {
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--glass-edge);
+  }
+  .merge-context:not([hidden]) .session-metrics {
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    border-radius: 14px;
+  }
+  .workspace-header:has(.merge-context:not([hidden])) h1 {
+    font-size: clamp(24px, 2.1vw, 32px);
+    font-weight: 650;
+    letter-spacing: -.032em;
+  }
+  #mergeSteps li { background: var(--step-rest); color: var(--sky-muted); border-color: var(--glass-edge); }
+  #mergeSteps li[aria-current] {
+    color: var(--on-primary-container);
+    background: var(--card);
+    border-color: var(--pri);
+    box-shadow: 0 3px 9px #234c7619;
+  }
+}
+@media screen and (min-width: 921px) {
+  .module-banner:has(.merge-context:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
+    padding-block: 8px;
+    min-height: 80px;
+  }
+  .merge-illustration { height: 70px; }
+  .session-metrics > div { display: grid; gap: 2px; padding-inline: 14px; white-space: normal; }
+  .session-metrics dt { font-size: 12px; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  .workspace-header:has(.merge-context:not([hidden])) {
+    --sky-ink: #e8f3ff;
+    --sky-muted: #c1d1e1;
+    --pri: #a4ceff;
+    --on-primary: #113452;
+    --on-primary-container: #c6e1ff;
+    --primary-container: #163858;
+    --glass: #213b50;
+    --glass-edge: #425f77;
+    --step-rest: #20384a;
+    --card: #263f55;
+    background: linear-gradient(110deg, #152636, #1c374f);
+  }
+}
