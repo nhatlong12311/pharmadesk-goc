@@ -324,7 +324,7 @@ input[type=file] { min-width: 0; }
   box-shadow: 0 4px 10px #1e402928;
   transform: translateY(-4px);
 }
-.slip-steps .done span { background: var(--success-container); color: var(--ok); }
+.slip-steps .done span { background: var(--primary-container); color: var(--on-primary-container); }
 #wardSummary { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 #wardSummary:not(:empty) { margin-top: 4px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -415,9 +415,9 @@ input[type=file] { min-width: 0; }
   .tw thead th { background: var(--surface-container); color: var(--mute); }
 }
 
-/* Shared Material color roles for the active merge workspace. */
+/* Shared Material color roles for every workspace. */
 @media screen {
-  :root:has(.merge-context:not([hidden])) {
+  :root {
     --md-sys-color-surface: #f4f8fc;
     --md-sys-color-surface-container-lowest: #fff;
     --md-sys-color-surface-container-low: #eff5fb;
@@ -435,7 +435,7 @@ input[type=file] { min-width: 0; }
     --md-sys-color-on-secondary-container: #244e76;
     --hover: color-mix(in srgb, var(--pri) 9%, transparent);
   }
-  .workspace-header:has(.merge-context:not([hidden])) {
+  .workspace-header {
     --glass: #ffffffb8;
     --glass-edge: #b9cfe3;
     --step-rest: #eef5fbab;
@@ -467,7 +467,7 @@ input[type=file] { min-width: 0; }
   }
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root:has(.merge-context:not([hidden])) {
+  :root {
     --md-sys-color-surface: #112232;
     --md-sys-color-surface-container-lowest: #1b3043;
     --md-sys-color-surface-container-low: #192c40;
@@ -485,7 +485,7 @@ input[type=file] { min-width: 0; }
     --md-sys-color-on-secondary-container: #d1e7fc;
     --hover: color-mix(in srgb, var(--pri) 9%, transparent);
   }
-  .workspace-header:has(.merge-context:not([hidden])) {
+  .workspace-header {
     --glass: #213b50;
     --glass-edge: #425f77;
     --step-rest: #20384a;
