@@ -29,7 +29,6 @@ function resetSlipView() {
   displayReport({});
   $('legacyPreview').hidden = true;
   $('legacyPreview').open = false;
-  $('q').value = '';
 }
 
 function updateInventory(data) {
@@ -166,10 +165,12 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   setLog(result.log);
   reportSignature = result.signature;
   showPreview(result.preview);
+  $('legacyPreview').open = true;
   $('legacyPreview').hidden = false;
   displayReport(result.report);
   $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
   $('slipLast').hidden = false;
+  await openXl();
   // The click may have detected files before the next background scan.
   const data = await api('/api/slips');
   if (data.ok) {
@@ -189,7 +190,7 @@ $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
   if (resultMode) setSlipStep(2);
   if (report.preview) {
     showPreview(report.preview);
-    draw();
+    $('legacyPreview').open = true;
     $('legacyPreview').hidden = false;
   }
   $('slipStatus').textContent = resultMode ? 'Đang xem kết quả đã lưu gần nhất.' : 'Chưa có kết quả đã lưu.';

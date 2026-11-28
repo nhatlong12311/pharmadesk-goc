@@ -530,6 +530,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 </section>
 
 <section class="card wide res" id="legacyResult" hidden>
+<details id="legacyPreview" hidden>
+  <summary>Phiếu đã tổng hợp <span id="psub"></span></summary>
+  <div class="tw" style="max-height:300px"><table><thead><tr><th>File</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
+</details>
+  <div class="bar">
+    <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
+    <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
+  <div class="print-report">
   <h2>Kết quả tổng hợp</h2>
   <p id="sub"></p>
   <div class="stats">
@@ -538,14 +546,8 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <div class="stat"><small>Tổng số lượng</small><div id="s3">0</div></div>
     <div class="stat"><small>Tổng thành tiền</small><div id="s4">0</div></div>
   </div>
-  <div class="bar"><input id="q" aria-label="Tìm thuốc trong kết quả tổng hợp" placeholder="Tìm theo mã hoặc tên thuốc..." oninput="draw()">
-    <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
-    <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="tw"><table><thead><tr><th>Mã</th><th>Tên dược</th><th class="n">Thực xuất</th><th>ĐVT</th><th class="n">Thành tiền</th></tr></thead><tbody id="tb"></tbody></table></div>
-<details id="legacyPreview" hidden>
-  <summary>Phiếu đã tổng hợp <span id="psub"></span></summary>
-  <div class="tw" style="max-height:300px"><table><thead><tr><th>File</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
-</details>
+  </div>
 </section>
 </main>
 
@@ -923,9 +925,9 @@ function displayReport(report){
   $('sub').textContent=report.title?report.title+(report.sub?' — '+report.sub.replace(/\n/g,' · '):''):'';
   $('legacyResult').hidden=!resultMode;
   document.querySelectorAll('[data-report-action]').forEach(button=>button.disabled=!resultMode);
-  draw();
 }
-function draw(){const q=$('q').value.toLowerCase(),L=items.filter(i=>(String(i.code??'')+String(i.name??'')).toLowerCase().includes(q));
+window.addEventListener('beforeprint', draw);
+function draw(){const L=items;
   $('s2').textContent=items.length;
 
   $('s3').textContent=f(items.reduce((a,i)=>a+(+i.qty||0),0));$('s4').textContent=f(items.reduce((a,i)=>a+(+i.amount||0),0));

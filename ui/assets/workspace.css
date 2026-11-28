@@ -334,7 +334,9 @@ input[type=file] { min-width: 0; }
 @media screen {
   #legacyResult h2 { margin-bottom: 3px; }
   #legacyResult #sub { margin: 0 0 16px; font-size: 14px; color: var(--mute); }
-  #legacyResult #legacyPreview { margin-top: 16px; }
+  #legacyResult #legacyPreview { margin: 0; }
+  #legacyResult .print-report { display: none; }
+  #legacyResult .bar { margin-block: 10px 0; }
   #legacyResult .bar input { min-width: min(180px,100%); }
 }
 .compare-files { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
