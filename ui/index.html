@@ -785,6 +785,10 @@ function runDiagnosis(logText){
   const s=String(logText||'');
   let m;
 
+  if((m=s.match(/Phát hiện phiếu trùng: ([^\r\n]+)/))){
+    return {title:'Phát hiện phiếu trùng',detail:m[1],
+      action:'Đã dừng tổng hợp. Kiểm tra các tệp trên, chuyển bản trùng ra khỏi thư mục nguồn rồi bấm Tổng hợp lại.'};
+  }
   if((m=s.match(/Chưa xác định được khoa nhận\. Kiểm tra Kho nhận \/ Kho nhập trong: ([^\r\n]+)/))){
     return {title:'Chưa xác định được khoa nhận',detail:m[1],
       action:'Kiểm tra trường Kho nhận hoặc Kho nhập trong các phiếu trên, rồi nạp lại thư mục.'};

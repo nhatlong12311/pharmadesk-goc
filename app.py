@@ -125,15 +125,19 @@ def sh(cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
 
-def merge(source_dir=None):
-    from Gop_va_sort_AZ import write_merge_report
+def merge(source_dir=None, source_labels=None):
+    from Gop_va_sort_AZ import DuplicateSlipError, write_merge_report
     buf = io.StringIO()
     try:
-        job = {"root": ROOT}
+        job = {"root": ROOT, "source_labels": source_labels or {}}
         if source_dir is not None:
             job["source_dir"] = source_dir
         mode, _ = write_merge_report(job, log=lambda message: print(message, file=buf))
         return mode, buf.getvalue()
+    except DuplicateSlipError as exc:
+        if source_labels is not None:
+            raise
+        return None, str(exc)
     except (ValueError, PermissionError) as exc:
         return None, buf.getvalue() + str(exc)
     except Exception:
@@ -632,7 +636,7 @@ def run_slips(inspect_only=False):
                 missing = sum(not row.get("kho") for row in preview["files"])
                 return jsonify(ok=True, signature=signature, wards=preview["wards"],
                                missing=missing, count=len(preview["files"]))
-            mode, merge_log = merge(excel)
+            mode, merge_log = merge(excel, mapping)
             if not mode:
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)

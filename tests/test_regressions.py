@@ -572,6 +572,29 @@ class Regressions(unittest.TestCase):
             self.assertTrue(any(c.text.strip() for c in table.rows[0].cells))
             self.assertTrue(all(not c.text.strip() for c in table.rows[1].cells))
 
+    def test_duplicate_slips_checked_before_replacing_output(self):
+        from Gop_va_sort_AZ import merge_reports
+        folder = self.scratch / 'duplicate_inputs'
+        folder.mkdir()
+        output = self.scratch / 'duplicate_result.xlsx'
+        first, second = folder/'a.xlsx', folder/'b.xlsx'
+        job = {'source_dir': folder, 'root': self.root, 'output': output,
+               'source_labels': {'a.xlsx': 'A/Phieu.rpt', 'b.xlsx': 'B/Phieu.rpt'}}
+        rows = [['Kho nhận: Nội', 'Số PX: PX260001'],
+                ['STT', 'Mã', 'Tên thuốc', 'Đơn giá', 'Thành tiền'], [1, 'TEST', 'Mẫu', 2, 20]]
+        workbook(first, rows)
+        workbook(second, [['Kho nhận: Nội', 'Số PX: PX270001'], *rows[1:]])
+        merge_reports(job, lambda _: None)
+        previous = output.read_bytes()
+        workbook(second, rows)
+        with self.assertRaisesRegex(ValueError, 'A/Phieu.rpt.*B/Phieu.rpt'):
+            merge_reports(job, lambda _: None)
+        for path in (first, second):
+            workbook(path, [['Kho nhận: Nội'], *rows[1:]])
+        with self.assertRaisesRegex(ValueError, 'Phát hiện phiếu trùng'):
+            merge_reports(job, lambda _: None)
+        self.assertEqual(output.read_bytes(), previous)
+
     def test_merge_recognises_uppercase_price_and_aborts_on_bad_detail(self):
         from Gop_va_sort_AZ import merge_reports
         folder = self.scratch / 'numeric_inputs'

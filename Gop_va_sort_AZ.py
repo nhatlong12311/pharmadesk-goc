@@ -1,4 +1,5 @@
 import os
+import hashlib
 import sys
 import pandas as pd
 from pathlib import Path
@@ -18,6 +19,11 @@ import tempfile
 from PIL import ImageFont
 from datetime import datetime
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
+
+
+class DuplicateSlipError(ValueError):
+    """Multiple inputs represent the same slip in one merge."""
+
 
 def norm_header(value):
     text = str(value or "").strip().lower().replace("đ", "d")
@@ -310,6 +316,7 @@ def write_merge_report(job, log=print):
     all_data = []
     report_meta = []
     input_errors = []
+    slip_groups = defaultdict(list)
     for file_index, path in enumerate(files, 1):
         file_t0 = time.perf_counter()
         profile_event("DANG_DOC_FILE", f"{file_index}/{len(files)} | {path.name}")
@@ -425,6 +432,17 @@ def write_merge_report(job, log=print):
             ingredient_cols = [c for c in data.columns if norm_header(c) in ("hoat chat", "ten hoat chat")]
             data["_ingredients"] = list(data[ingredient_cols].itertuples(index=False, name=None)) if ingredient_cols else [()] * len(data)
             meta = read_report_metadata_from_excel(raw, header_row)
+            if not is_test:
+                px = meta.get("px_full", "").casefold()
+                pl = meta.get("pl_full", "").casefold()
+                if px or pl:
+                    ward = next(iter(ward_names([meta["khoa"]])), "").casefold()
+                    identity = ("number", ward, px, pl)
+                else:
+                    # Compare exported cells, independent of filename and Excel container format.
+                    cells = raw.to_json(orient="values", date_format="iso", double_precision=15)
+                    identity = ("content", hashlib.sha256(cells.encode()).digest())
+                slip_groups[identity].append(job.get("source_labels", {}).get(path.name, path.name))
             meta["file"] = path.name
             report_meta.append(meta)
             data["Kho nhận"] = meta.get("khoa", "")
@@ -440,6 +458,9 @@ def write_merge_report(job, log=print):
             if is_test:
                 raise
 
+    duplicates = [" ↔ ".join(names) for names in slip_groups.values() if len(names) > 1]
+    if duplicates:
+        raise DuplicateSlipError("Phát hiện phiếu trùng: " + "; ".join(duplicates))
     if input_errors:
         raise ValueError("Chưa gộp đủ đầu vào; chưa tạo báo cáo mới. Kiểm tra các file: " + "; ".join(input_errors))
     profile_event("KET_THUC_DOC_EXCEL", f"So file hop le={len(all_data)} | Tong dong={sum(len(x) for x in all_data)}")
