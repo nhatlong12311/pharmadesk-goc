@@ -546,9 +546,20 @@ def detect_period(rows):
 def make_report(out_path, month, year, R, template):
     from docx import Document
     doc = Document(str(template))
-    if len(doc.tables) < 6:
-        raise ValueError("Mẫu Word phải có đủ 6 bảng (tiêu đề, tóm tắt, chữ ký, Phụ lục I, II, III).")
-    t_head, t_sum, _, t_kb, t_noi, t_ngoai = doc.tables[:6]
+    if len(doc.tables) < 5:
+        raise ValueError("Mẫu Word cần bảng tiêu đề, tóm tắt, chữ ký và hai phụ lục I, II.")
+    t_head, t_sum, _, t_kb, t_noi = doc.tables[:5]
+    t_ngoai = doc.tables[5] if len(doc.tables) > 5 else None
+    if t_ngoai is None and R["ngoai"]:
+        from copy import deepcopy
+        from docx.table import Table
+        heading = doc.add_paragraph("Phụ lục III: Chi tiết các đơn thuốc ngoại trú có tương tác chống chỉ định")
+        heading.paragraph_format.page_break_before = True
+        table = deepcopy(t_noi._tbl)
+        heading._p.addnext(table)
+        t_ngoai = Table(table, doc)
+        t_ngoai.cell(0, 2).text = "Mã y tế"
+
     nm, ny = (1, year + 1) if month == 12 else (month + 1, year)
     for p in t_head.rows[0].cells[1].paragraphs:
         if "ngày" in p.text and "tháng" in p.text:
@@ -560,6 +571,11 @@ def make_report(out_path, month, year, R, template):
     repl_group(p, r"trong tháng\s*(\d{1,2})\s*năm", f"{month:02d}")
     repl_group(p, r"năm\s*(\d{4})\.\s*Qua", str(year))
     repl_group(p, r"có\s*(\d+)\s*bệnh án", str(R["n_noi"]))
+    if R["ngoai"] and "đơn thuốc ngoại trú" not in p.text:
+        repl_group(p, r"(các y lệnh nội trú)", "các y lệnh nội trú, đơn thuốc ngoại trú")
+        repl_group(p, r"(bệnh án nội trú)", f"bệnh án nội trú, {R['n_ngoai']} đơn thuốc ngoại trú")
+        closing = find_par(doc, lambda text: text.startswith("Trên đây là thông tin"))
+        repl_group(closing, r"(đơn thuốc nội trú)", "y lệnh nội trú và đơn thuốc ngoại trú")
     repl_group(p, r",\s*(\d+)\s*đơn thuốc", str(R["n_ngoai"]))
     repl_group(find_par(doc, lambda t: t.startswith("Trên đây là thông tin")), r"tháng\s*(\d{1,2}/\d{4})", mm)
     repl_group(find_par(doc, lambda t: re.match(r"Phụ lục I:", t)), r"tháng\s*(\d{1,2}\.\d{4})", f"{month}.{year}")
@@ -572,7 +588,8 @@ def make_report(out_path, month, year, R, template):
                "Không có")
     fill_rows(t_noi, [[str(i), r["dates"], r["id"], r["ten"], r["ns"], r["a"], r["b"], r["khoa"]]
                        for i, r in enumerate(R["noi"], 1)], "Không có")
-    fill_rows(t_ngoai, [[str(i), r["dates"], r["id"], r["ten"], r["ns"], r["a"], r["b"], r["khoa"]]
+    if t_ngoai is not None:
+        fill_rows(t_ngoai, [[str(i), r["dates"], r["id"], r["ten"], r["ns"], r["a"], r["b"], r["khoa"]]
                          for i, r in enumerate(R["ngoai"], 1)], "Không có")
     if R['cross_visit']:
         doc.add_paragraph("Cặp thuốc cùng ngày ở các lượt điều trị khác nhau – cần đối chiếu")

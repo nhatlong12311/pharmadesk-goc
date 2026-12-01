@@ -566,7 +566,7 @@ class Regressions(unittest.TestCase):
 
     def test_template_contains_only_empty_data_prototypes(self):
         doc = Document(self.root / 'TUONG_TAC' / 'Mau_tuong_tac_thuoc.docx')
-        for index in (1, 3, 4, 5):
+        for index in (1, 3, 4):
             table = doc.tables[index]
             self.assertEqual(len(table.rows), 2)
             self.assertTrue(any(c.text.strip() for c in table.rows[0].cells))
@@ -641,6 +641,10 @@ class Regressions(unittest.TestCase):
         self.assertEqual(Document(out).tables[-1].rows[1].cells[1].text, 'TEST')
         both = calculate([(visit, drug) for visit in ('BA01','') for drug in ('a','b')])
         self.assertEqual((both['n_noi'],both['n_ngoai'],len(both['cross_visit'])), (1,1,0))
+        self.ttt.make_report(out, 3, 2026, both, self.root / 'TUONG_TAC' / 'Mau_tuong_tac_thuoc.docx')
+        doc = Document(out)
+        self.assertEqual(doc.tables[-1].cell(1, 2).text, 'TEST')
+        self.assertIn('1 đơn thuốc ngoại trú', ' '.join(p.text for p in doc.paragraphs))
 
     def test_late_tdm_sample_requires_dose_history(self):
         payload = dict(dose1=1000, tinf1=2, tau=12, weight=70, t1=2, c1=30, c2=15)
