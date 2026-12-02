@@ -235,3 +235,9 @@ window.addEventListener('focus', scanVisibleSlips);
 document.addEventListener('visibilitychange', scanVisibleSlips);
 resetSlipView();
 scanVisibleSlips();
+
+$('openSlipDemo').onclick = () => {
+  $('slipDemo').showModal();
+  $('slipDemoFrame').src = '/ui/assets/stageshow-demo.html';
+};
+$('slipDemo').onclose = () => $('slipDemoFrame').removeAttribute('src');

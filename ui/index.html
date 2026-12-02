@@ -458,6 +458,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       </div>
       <div class="merge-context" id="mergeContext">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
+          <button class="ghost" id="openSlipDemo" type="button" aria-haspopup="dialog" aria-controls="slipDemo">Xem demo</button>
           <dl class="session-metrics">
             <div><dt>Đã gộp</dt><dd id="mergedCount">0 phiếu</dd></div>
             <div><dt>Khoa</dt><dd id="mergedWards">—</dd></div>
@@ -629,6 +630,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <section class="card wide" id="tdmFormCard"><div class="clinical-heading"><h2>Nhập số liệu</h2><a href="#tdmResultTitle">Xem kết quả ↓</a></div><div id="tdmForm"></div></section>
 <section class="card wide"><h2 id="tdmResultTitle" tabindex="-1">Kết quả &amp; biểu đồ</h2><div id="tdmOut"></div></section>
 </main>
+<dialog id="slipDemo" aria-label="Demo tổng hợp phiếu">
+  <form method="dialog"><button class="ghost" autofocus>Đóng demo</button></form>
+  <iframe id="slipDemoFrame" title="Mô phỏng gộp phiếu và mở Excel" sandbox="allow-scripts"></iframe>
+</dialog>
 <dialog class="logmodal" id="logModal" aria-labelledby="logTitle" onclick="if(event.target===this)closeLog()">
   <div class="logpanel">
     <div class="logpanelhead"><strong id="logTitle">Nhật ký xử lý chi tiết</strong><button class="ghost" type="button" autofocus onclick="closeLog()">Đóng</button></div>

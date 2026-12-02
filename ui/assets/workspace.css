@@ -493,3 +493,16 @@ input[type=file] { min-width: 0; }
     background: linear-gradient(110deg, #152636, #1c374f);
   }
 }
+
+#slipDemo {
+  width: min(940px, 96vw);
+  max-width: 96vw;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+#slipDemo::backdrop { background: rgb(15 34 52 / 48%); }
+#slipDemo form { margin: 0; padding: 8px 12px; text-align: end; }
+#slipDemoFrame { display: block; width: 100%; height: min(600px, 76dvh); border: 0; }
