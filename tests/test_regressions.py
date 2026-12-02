@@ -7,6 +7,7 @@ import os
 import runpy
 from pathlib import Path
 import shutil
+import zipfile
 import sys
 import tempfile
 import unittest
@@ -523,6 +524,12 @@ class Regressions(unittest.TestCase):
                 report = load_workbook(io.BytesIO(response.data), read_only=True)
                 try:
                     self.assertEqual((report['In']['A1'].value, report['In']['A2'].value), (title, subtitle))
+                    self.assertEqual(report['In']['E2'].value, 'Thuốc đang mượn')
+                    self.assertEqual(report['In']['E2'].font.sz, 8)
+                    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+                        qr = self.root / 'ui' / 'assets' / 'borrowed-medicines-qr.png'
+                        self.assertIn(qr.read_bytes(), [archive.read(n) for n in archive.namelist()
+                                                        if n.startswith('xl/media/')])
                 finally:
                     report.close()
             finally:

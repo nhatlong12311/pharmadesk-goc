@@ -543,8 +543,13 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="print-report">
-  <h2>Kết quả tổng hợp</h2>
-  <p id="sub"></p>
+  <div class="printed-slip-heading">
+    <div><h2>Kết quả tổng hợp</h2><p id="sub"></p></div>
+    <figure class="borrowed-medicines">
+      <img src="/ui/assets/borrowed-medicines-qr.png" alt="Mã QR mở danh sách thuốc đang mượn" width="92" height="92">
+      <figcaption>Thuốc đang mượn</figcaption>
+    </figure>
+  </div>
   <div class="stats">
     <div class="stat"><small>Số phiếu đã gộp</small><div id="s1">0</div></div>
     <div class="stat"><small>Mã thuốc</small><div id="s2">0</div></div>

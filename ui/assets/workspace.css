@@ -540,3 +540,9 @@ input[type=file] { min-width: 0; }
 #slipDemo::backdrop { background: rgb(15 34 52 / 48%); }
 #slipDemo form { margin: 0; padding: 8px 12px; text-align: end; }
 #slipDemoFrame { display: block; width: 100%; height: min(600px, 76dvh); border: 0; }
+
+@media print {
+  .printed-slip-heading { display: flex; align-items: center; justify-content: space-between; gap: 4mm; break-inside: avoid; }
+  .borrowed-medicines { flex: none; margin: 0 0 2mm; text-align: center; font: 8pt/1.2 "Times New Roman", serif; }
+  .borrowed-medicines img { display: block; width: 24mm; height: 24mm; margin-inline: auto; }
+}

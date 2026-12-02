@@ -277,6 +277,32 @@ def _windows_lock_error(path):
         return None
 
 
+def add_borrowed_medicines_qr(ws_in, widths):
+    """Place the shared print QR above its caption in the two right-hand columns."""
+    from openpyxl.drawing.image import Image as ExcelImage
+    from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils.units import pixels_to_EMU, pixels_to_points
+
+    assets_root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    qr = ExcelImage(str(assets_root / "ui" / "assets" / "borrowed-medicines-qr.png"))
+    ws_in.merge_cells("E1:F1")
+    ws_in.merge_cells("E2:F2")
+    qr_px = 92  # About 24 mm including the four-module quiet zone.
+    offset = max(0, round(((widths["E"] + widths["F"]) * 7 - qr_px) / 2))
+    qr.anchor = OneCellAnchor(
+        _from=AnchorMarker(col=4, row=0, colOff=pixels_to_EMU(offset)),
+        ext=XDRPositiveSize2D(pixels_to_EMU(qr_px), pixels_to_EMU(qr_px))
+    )
+    ws_in.add_image(qr)
+    caption = ws_in["E2"]
+    caption.value = "Thuốc đang mượn"
+    caption.font = Font(name="Times New Roman", size=8)
+    caption.alignment = Alignment(horizontal="center", vertical="top")
+    return pixels_to_points(qr_px)
+
+
 def write_merge_report(job, log=print):
     """Publish a workbook and return its detected mode and print rows."""
     root = Path(job.get("root", Path(__file__).parent))
@@ -681,8 +707,8 @@ def write_merge_report(job, log=print):
 
     # Add report title and PL list above the existing print table.
     ws_in.insert_rows(1, 2)
-    ws_in.merge_cells("A1:F1")
-    ws_in.merge_cells("A2:F2")
+    ws_in.merge_cells("A1:F1" if is_test else "A1:D1")
+    ws_in.merge_cells("A2:F2" if is_test else "A2:D2")
     if mode == "khoa":
         title_text = "TỔNG HỢP PHIẾU LĨNH KHOA " + (", ".join(khos).upper() if khos else "KHÔNG XÁC ĐỊNH")
     else:
@@ -720,7 +746,11 @@ def write_merge_report(job, log=print):
 
     if not is_test:
         widths = {col: ws_in.column_dimensions[col].width or 8.43 for col in "ABCDEF"}
-        merged_width = sum(widths.values())
+        merged_width = sum(widths[col] for col in "ABCD")
+        qr_height = add_borrowed_medicines_qr(ws_in, widths)
+        ws_in["A1"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        title_lines = printed_line_count(ws_in["A1"], merged_width)
+        ws_in.row_dimensions[1].height = min(409, max(qr_height, title_lines * 17 + 3))
         subtitle = ws_in["A2"]
         lines = printed_line_count(subtitle, merged_width)
         ws_in.row_dimensions[2].height = min(409, max(22, lines * subtitle.font.sz * 1.2 + 3))
