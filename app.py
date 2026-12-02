@@ -838,7 +838,7 @@ def read_result(mode):
                   "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
         _RES.clear()
         _RES[key] = {"title": rows[0][0], "sub": rows[1][0], "items": items, "mtime": st.st_mtime}
-    return {"mode": mode, "revision": report_revision(mode, st), **_RES[key]}
+    return {"mode": mode, "filename": fp.name, "revision": report_revision(mode, st), **_RES[key]}
 
 
 @app.get("/api/result")

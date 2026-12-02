@@ -185,7 +185,41 @@ h1, h2, .ai-heading { text-wrap: balance; }
 #slipOptions { border-top: 1px solid var(--line); padding-top: 10px; }
 #slipOptions summary, #legacyPreview summary { line-height: 1.45; cursor: pointer; width: fit-content; color: var(--pri); font-weight: 600; }
 .slip-options-actions, #slipOptions .sw { margin: 12px 0; }
-#slipFiles { margin: 6px 0; padding-left: 20px; max-height: 190px; overflow: auto; overflow-wrap: anywhere; }
+#slipFiles {
+  margin: 0 0 10px; padding: 0; list-style: none;
+  max-height: 13rem; overflow: auto; overflow-wrap: anywhere;
+}
+#slipFiles li {
+  display: flex; align-items: center; gap: 12px; min-height: 43px;
+  padding: 6px 10px; border-top: 1px solid var(--line);
+  color: var(--ink); font-size: 14px;
+}
+.slip-file-type {
+  flex: none; min-width: 44px; padding: 6px 4px; text-align: center;
+  border-radius: 6px; background: var(--chip); color: var(--on-chip);
+  font: 600 11px/1.3 ui-monospace, monospace;
+}
+.slip-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.slip-list-heading h2 { margin: 0; }
+#slipFileCount { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
+#gopMain:has(#legacyPreview:not([hidden])) #slipFiles { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  #mergeSteps li { transition: transform .18s var(--ease), background-color .18s, border-color .18s; }
+  #slipFiles li:nth-child(-n+4) { animation: reveal-panel .18s var(--ease); }
+}
+@media screen {
+  #legacyPreview summary { font-weight: 650; color: var(--ink); }
+  #legacyPreview td:first-child { font-weight: 600; }
+  #reportFilename {
+    margin-inline-end: auto; overflow-wrap: anywhere;
+    font-size: 13px; font-weight: 600; color: var(--on-primary-container);
+  }
+  #legacyResult .bar {
+    gap: 8px; padding: 8px 12px; border-radius: 12px;
+    background: var(--surface-container-low);
+  }
+}
+
 #slipFiles:empty { display: none; }
 #slipPanel [hidden], #gopMain > [hidden] { display: none !important; }
 #legacyPreview .tw { margin-top: 10px; }

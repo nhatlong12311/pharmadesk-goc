@@ -40,7 +40,7 @@ function updateInventory(data) {
   $('folderPath').textContent = data.folder;
   $('slipLast').hidden = !data.has_result;
   if (!changed) return;
-  if ($('slipOptions').open) renderSlipFiles();
+  renderSlipFiles();
   $('slipStatus').textContent = !data.rpt.length && !data.xls.length ? 'Chưa có phiếu. Thêm RPT vào thư mục trên hoặc bấm Chọn thư mục.'
     : data.rpt.length && !$('only').checked ? 'Đã nhận diện ' + f(data.rpt.length) + ' phiếu RPT.'
     : 'Đã nhận diện ' + f(data.xls.length) + ' tệp Excel.';
@@ -49,19 +49,26 @@ function updateInventory(data) {
 
 function renderSlipFiles() {
   const list = document.createDocumentFragment();
-  for (const name of [...(slipInventory?.rpt || []), ...(slipInventory?.xls || [])]) {
+  const useRpt = !$('only').checked && slipInventory.rpt.length > 0;
+  const names = useRpt ? slipInventory.rpt : slipInventory.xls;
+  $('slipFileCount').textContent = f(names.length) + (useRpt ? ' tệp RPT' : names.length ? ' tệp Excel' : ' tệp');
+  for (const name of names) {
     const item = document.createElement('li');
-    item.textContent = name;
+    const type = document.createElement('span');
+    type.className = 'slip-file-type';
+    type.textContent = name.split('.').pop().toUpperCase();
+    const label = document.createElement('span');
+    label.textContent = name;
+    item.append(type, label);
     list.append(item);
   }
   $('slipFiles').replaceChildren(list);
 }
 
-$('slipOptions').ontoggle = () => { if ($('slipOptions').open) renderSlipFiles(); };
-
 function clearInventory() {
   slipInventory = null;
   $('slipFiles').replaceChildren();
+  $('slipFileCount').textContent = '';
 }
 
 async function scanSlips(force = false) {
@@ -99,6 +106,7 @@ async function slipAction(label, operation) {
     await operation();
     setS('SẴN SÀNG', '');
   } catch (error) {
+    if (!resultMode) setSlipStep(0);
     const text = error.message || 'Chưa hoàn thành thao tác.';
     $('slipStatus').textContent = text.split('\n')[0];
     setLog(text);
@@ -170,6 +178,10 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   displayReport(result.report);
   $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
   $('slipLast').hidden = false;
+  if (resultMode) {
+    setSlipStep(2);
+    showWardSummary(result.preview.files.length, result.preview.wards, result.preview.files.some(row => !row.kho));
+  }
   await openXl();
   // The click may have detected files before the next background scan.
   const data = await api('/api/slips');
@@ -177,10 +189,7 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
     updateInventory(data);
     if (resultMode) $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
   }
-  if (resultMode) {
-    setSlipStep(2);
-    showWardSummary(result.preview.files.length, result.preview.wards, result.preview.files.some(row => !row.kho));
-  }
+
 });
 $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
   resetSlipView();

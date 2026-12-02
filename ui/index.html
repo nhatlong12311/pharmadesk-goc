@@ -501,9 +501,12 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 <section class="card wide" id="slipPanel" aria-labelledby="slipHeading">
 
+  <div class="slip-list-heading">
+    <h2 id="slipHeading">Phiếu trong thư mục</h2>
+    <span id="slipFileCount"></span>
+  </div>
   <div class="slip-toolbar">
     <div class="slip-source">
-      <h2 id="slipHeading">Phiếu trong thư mục</h2>
       <div class="source-picker">
         <button class="ghost" type="button" id="slipChoose">Chọn thư mục</button>
         <div id="folderPath"></div>
@@ -519,14 +522,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   </div>
   <div class="slip-feedback"><p id="slipStatus" role="status">Đang nhận diện phiếu…</p><time id="mergeClock" role="timer" aria-label="Thời gian đang tổng hợp" hidden>0:00</time></div>
   <aside id="guideErrorPanel" class="guide-error-panel" aria-live="assertive" style="display:none"></aside>
+  <ul id="slipFiles" aria-label="Tệp nguồn sẽ tổng hợp"></ul>
   <details id="slipOptions">
-    <summary>Thư mục và danh sách phiếu</summary>
+    <summary>Tùy chọn xử lý</summary>
     <div class="slip-options-actions">
       <button class="ghost" type="button" id="slipLast" hidden>Xem kết quả gần nhất</button>
       <button class="ghost" type="button" onclick="openLog()">Nhật ký xử lý</button>
     </div>
     <label class="sw"><input type="checkbox" id="only"> Chỉ gộp Excel có sẵn</label>
-    <ul id="slipFiles"></ul>
   </details>
 </section>
 
@@ -536,6 +539,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <div class="tw" style="max-height:300px"><table><thead><tr><th>File</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
 </details>
   <div class="bar">
+    <span id="reportFilename"></span>
     <button class="ghost" data-report-action disabled onclick="doPrint()">In</button>
     <button class="ghost" data-report-action disabled onclick="location='/api/download?mode='+resultMode">Tải Excel</button></div>
   <div class="print-report">
@@ -924,6 +928,7 @@ async function openXl(){
 async function quitApp(){if(!confirm('Thoát phần mềm?'))return;await fetch('/api/quit',{method:'POST'}).catch(()=>{});document.body.innerHTML='<p style="padding:60px;text-align:center;font-size:18px">Đã thoát phần mềm. Có thể đóng tab này.</p>'}
 function displayReport(report){
   resultMode=report.mode || null;
+  $('reportFilename').textContent = report.filename || '';
   const summary = report.merge_summary;
   $('mergedCount').textContent = summary ? f(summary.count) + ' phiếu' : resultMode ? '—' : '0 phiếu';
   $('s1').textContent = summary ? f(summary.count) : resultMode ? '—' : '0';
