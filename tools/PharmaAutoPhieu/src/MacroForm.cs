@@ -23,8 +23,8 @@ namespace PharmaAutoPhieu
         private readonly RichTextBox logBox = new RichTextBox();
         private readonly Button lookupButton = new MacroButton();
         private readonly Button previewButton = new MacroButton();
-        private readonly Button runButton = new MacroButton();
-        private readonly Button stopButton = new MacroButton();
+        private readonly Button runButton = new MacroButton(Color.FromArgb(228, 239, 227), Color.FromArgb(49, 87, 59));
+        private readonly Button stopButton = new MacroButton(Color.FromArgb(64, 64, 64), Color.White);
         private readonly Button fastButton = new MacroButton();
         private readonly CheckBox requireSaveNotice = new CheckBox();
         private readonly CheckBox exportRpt = new CheckBox();
@@ -224,9 +224,10 @@ namespace PharmaAutoPhieu
             updateFlow();
 
             var actions = Row(43, 35, 22);
-            ButtonStyle(runButton, "Chạy liên tục · F10", Palette(Ink, SystemColors.Highlight), Palette(CardColor, SystemColors.HighlightText));
+            ActionButtonStyle(runButton, "Chạy liên tục · F10", Color.FromArgb(51, 115, 68),
+                Color.FromArgb(43, 98, 57), Color.FromArgb(33, 79, 45));
             ButtonStyle(previewButton, "Thử 1 vòng · Chưa lưu", CardColor, Ink);
-            ButtonStyle(stopButton, "Dừng · F12", Surface, Palette(Color.FromArgb(142, 32, 40), SystemColors.ControlText));
+            ActionButtonStyle(stopButton, "Dừng · F12", Color.Black, Color.FromArgb(35, 35, 35), Color.FromArgb(16, 16, 16));
             runButton.Click += delegate { StartRun(false, false); };
             previewButton.Click += delegate { StartRun(true, false); };
             stopButton.Click += delegate { RequestStop(); };
@@ -295,17 +296,20 @@ namespace PharmaAutoPhieu
             button.Dock = DockStyle.Fill;
             button.Margin = new Padding(2, 3, 3, 3);
             button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderColor = back == Ink ? Ink : Edge;
+            button.FlatAppearance.BorderColor = Edge;
             button.BackColor = back;
             button.ForeColor = fore;
-            if (button == runButton)
-            {
-                button.FlatAppearance.MouseOverBackColor = Palette(Color.FromArgb(52, 48, 43), SystemColors.Highlight);
-                button.FlatAppearance.MouseDownBackColor = Palette(Color.Black, SystemColors.Highlight);
-            }
             button.Font = new Font(Font.FontFamily, 9F, FontStyle.Bold);
             button.UseVisualStyleBackColor = false;
         }
+        private void ActionButtonStyle(Button button, string text, Color back, Color hover, Color pressed)
+        {
+            ButtonStyle(button, text, Palette(back, SystemColors.Highlight), Palette(Color.White, SystemColors.HighlightText));
+            button.FlatAppearance.BorderColor = button.BackColor;
+            button.FlatAppearance.MouseOverBackColor = Palette(hover, SystemColors.Highlight);
+            button.FlatAppearance.MouseDownBackColor = Palette(pressed, SystemColors.Highlight);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing) tips.Dispose();
