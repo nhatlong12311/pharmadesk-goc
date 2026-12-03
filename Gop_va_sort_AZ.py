@@ -1,5 +1,6 @@
 import os
 import hashlib
+import io
 import sys
 import pandas as pd
 from pathlib import Path
@@ -492,7 +493,13 @@ def write_merge_report(job, log=print):
     merged["Mã"] = merged["Mã"].astype(str).str.strip()
 
     template_t0 = time.perf_counter()
-    wb = openpyxl.load_workbook(template, rich_text=True)
+    review = job.get("catalog_review")
+    if review is None:
+        wb = openpyxl.load_workbook(template, rich_text=True)
+    else:
+        template_bytes = template.read_bytes()
+        review["digest"] = hashlib.sha256(template_bytes).hexdigest()
+        wb = openpyxl.load_workbook(io.BytesIO(template_bytes), rich_text=True)
     if "Sheet2" not in wb.sheetnames or "In" not in wb.sheetnames:
         raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
     profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {template.name}")
@@ -557,11 +564,21 @@ def write_merge_report(job, log=print):
             ingredient = ws_lookup.cell(r, 5).value
             if not is_blank(ingredient):
                 groups_by_ingredient[drug_key(ingredient)].add(group)
+        if review is not None:
+            review["items"] = []
+            review["groups"] = sorted({str(ws_lookup.cell(r, 15).value).strip() for _, r in catalog_rows
+                                       if not is_blank(ws_lookup.cell(r, 15).value)} | {"Khác"}, key=str.casefold)
         unknown = merged.loc[~merged["Mã"].isin(row_by_code)]
         for unknown_code, rows in unknown.groupby("Mã", sort=False):
             names = rows["Tên dược, vật tư, hàm lượng"].dropna().unique()
             ingredients = [value for values in rows["_ingredients"] for value in values]
             new_drugs[unknown_code] = infer_group(names, ingredients, groups_by_name, groups_by_ingredient)
+            if review is not None:
+                source_names = list(dict.fromkeys(str(n).strip() for n in names if not is_blank(n)))
+                units = [str(u).strip() for u in rows["ĐVT"].dropna().unique() if not is_blank(u)]
+                review["items"].append({"code": unknown_code, "names": source_names,
+                                        "group": new_drugs[unknown_code][0],
+                                        "unit": units[0] if len(units) == 1 else ""})
 
     show_quantity_parts = re.compile(r"\b(?:drotaverine?|eperisone?|phenytoin)\b", re.IGNORECASE)
     records = []

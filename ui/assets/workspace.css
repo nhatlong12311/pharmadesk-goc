@@ -494,3 +494,28 @@ input[type=file] { min-width: 0; }
 #slipDemo::backdrop { background: var(--scrim); }
 #slipDemo form { margin: 0; padding: 8px 12px; text-align: end; }
 #slipDemoFrame { display: block; width: 100%; height: min(600px, 76dvh); border: 0; }
+
+#catalogDialog {
+  width: min(760px, calc(100% - 24px)); max-height: 85dvh; padding: 0;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 20px;
+}
+#catalogDialog::backdrop { background: var(--scrim); }
+#catalogForm { display: flex; flex-direction: column; max-height: 84dvh; }
+#catalogForm header, #catalogForm footer { padding: 14px 20px; }
+#catalogForm h2 { margin: 0; }
+#catalogIntro { margin: 4px 0 0; color: var(--mute); font-size: 14px; }
+#catalogRows { overflow-y: auto; padding: 0 20px; }
+.catalog-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 6px 14px; padding: 14px 0; }
+.catalog-row + .catalog-row, #catalogForm footer { border-top: 1px solid var(--line); }
+.catalog-row label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
+.catalog-row .catalog-code { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; font: 600 14px var(--mono); }
+.catalog-row input[type=text] { width: 100%; }
+#catalogForm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#catalogForm footer button { width: auto; }
+#catalogNotice { flex-basis: 100%; margin: 0; color: var(--err); }
+#catalogNotice:empty { display: none; }
+@media (max-width: 560px) {
+  .catalog-row { grid-template-columns: minmax(0, 1fr); }
+  #catalogForm footer button { flex: 1; }
+}
+@media print { #catalogDialog, #catalogDialog::backdrop { display: none !important; } }

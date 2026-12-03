@@ -412,6 +412,18 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <div id="testLinks" hidden><button class="go" id="testOpen" type="button" style="width:auto" onclick="openTestExcel()">Mở bằng Excel</button> <a id="testExcel" class="ghost">Tải Excel Trừ tổng</a> <a id="testPrint" class="ghost" target="_blank" rel="noopener">Xem bản in / In kết quả</a></div>
 <div id="testPreview" style="overflow:auto;max-height:500px;margin-top:14px"></div>
 </section></main>
+<dialog id="catalogDialog" aria-labelledby="catalogTitle" aria-describedby="catalogIntro">
+  <form id="catalogForm">
+    <header><h2 id="catalogTitle">Mã thuốc mới</h2><p id="catalogIntro"></p></header>
+    <div id="catalogRows"></div>
+    <datalist id="catalogGroups"></datalist>
+    <footer>
+      <p id="catalogNotice" role="alert"></p>
+      <button type="button" class="ghost" id="catalogSkip">Dùng phiếu hiện tại</button>
+      <button type="submit" class="go" id="catalogSave">Lưu vào mẫu và mở Excel</button>
+    </footer>
+  </form>
+</dialog>
 <main id="gopMain" aria-labelledby="screenTitle">
 
 

@@ -148,6 +148,95 @@ $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () =
   if (!data.ok) throw new Error(data.msg);
   if (!data.cancelled) { resetSlipView(); updateInventory(data); }
 });
+// Resolve after the user has either saved the checked rows or chosen the original report.
+function reviewCatalog(review, revision) {
+  const dialog = $('catalogDialog');
+  const form = $('catalogForm');
+  const save = $('catalogSave');
+  const skip = $('catalogSkip');
+  const fields = [];
+  const option = value => new Option(value, value);
+  $('catalogIntro').textContent = f(review.items.length) + ' mã chưa có trong Sheet2. Chọn mã cần lưu, sửa tên hiển thị và phân nhóm để dùng cho phiếu này và những lần sau.';
+  $('catalogNotice').textContent = '';
+  $('catalogGroups').replaceChildren(...review.groups.map(option));
+  const rows = document.createDocumentFragment();
+  function textField(row, labelText, value, listId) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.required = true;
+    input.maxLength = 255;
+    input.value = value;
+    input.setAttribute('list', listId);
+    label.append(input);
+    row.append(label);
+    return input;
+  }
+  review.items.forEach((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'catalog-row';
+    const label = document.createElement('label');
+    label.className = 'catalog-code';
+    const checked = document.createElement('input');
+    checked.type = 'checkbox';
+    checked.checked = true;
+    label.append(checked, item.code);
+    row.append(label);
+    const choices = document.createElement('datalist');
+    choices.id = 'catalogNames' + index;
+    choices.append(...item.names.map(option));
+    row.append(choices);
+    const name = textField(row, 'Tên hiển thị', item.names[0] || '', choices.id);
+    const group = textField(row, 'Phân nhóm', item.group, 'catalogGroups');
+    fields.push({code: item.code, checked, name, group});
+    checked.onchange = () => {
+      name.disabled = group.disabled = !checked.checked;
+      save.disabled = !fields.some(field => field.checked.checked);
+    };
+    rows.append(row);
+  });
+  $('catalogRows').replaceChildren(rows);
+  save.disabled = skip.disabled = false;
+  save.textContent = 'Lưu vào mẫu và mở Excel';
+  let saved = 0;
+  let saving = false;
+  return new Promise(resolve => {
+    dialog.onclose = () => {
+      form.onsubmit = dialog.oncancel = skip.onclick = null;
+      $('catalogRows').replaceChildren();
+      resolve(saved);
+    };
+    dialog.oncancel = event => { if (saving) event.preventDefault(); };
+    skip.onclick = () => dialog.close();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (saving) return;
+      const entries = fields.filter(field => field.checked.checked).map(field => ({
+        code: field.code, name: field.name.value.trim(), group: field.group.value.trim()
+      }));
+      saving = true;
+      save.disabled = skip.disabled = true;
+      $('catalogRows').inert = true;
+      save.textContent = 'Đang lưu…';
+      try {
+        const result = await post('/api/slips/catalog', {revision, entries});
+        if (!result.ok) throw new Error(result.msg);
+        saved = result.count;
+        dialog.close();
+      } catch (error) {
+        $('catalogNotice').textContent = error.message || 'Chưa lưu được mẫu tổng.';
+      } finally {
+        saving = false;
+        $('catalogRows').inert = false;
+        save.disabled = skip.disabled = false;
+        save.textContent = 'Lưu vào mẫu và mở Excel';
+      }
+    };
+    dialog.showModal();
+  });
+}
+
 $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   resetSlipView();
   setSlipStep(1);
@@ -163,20 +252,36 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   clock.hidden = false;
   const timer = setInterval(updateClock, 1000);
   let result;
+  const options = {excelOnly: $('only').checked, folder: slipInventory?.folder};
   try {
-    result = await post('/api/slips/run', {excelOnly: $('only').checked, folder: slipInventory?.folder});
+    result = await post('/api/slips/run', options);
   } finally {
     clearInterval(timer);
     clock.hidden = true;
   }
   if (!result.ok) throw new Error(result.msg || result.log);
+  let saved = 0;
+  if (result.catalog_review) {
+    $('slipStatus').textContent = 'Đã tổng hợp. Đang chờ rà soát mã thuốc mới.';
+    saved = await reviewCatalog(result.catalog_review, result.report.revision);
+    if (saved) {
+      $('slipStatus').textContent = 'Đã lưu mẫu. Đang lập lại phiếu với danh mục mới…';
+      try {
+        result = await post('/api/slips/run', {...options, expectedSignature: result.signature});
+        if (!result.ok) throw new Error(result.msg || result.log);
+      } catch (error) {
+        throw new Error('Đã lưu ' + f(saved) + ' mã vào Sheet2. Chưa cập nhật được phiếu. Hãy đóng file kết quả trong Excel rồi bấm Tổng hợp lại.\n' + error.message);
+      }
+    }
+  }
   setLog(result.log);
   reportSignature = result.signature;
   showPreview(result.preview);
   $('legacyPreview').open = true;
   $('legacyPreview').hidden = false;
   displayReport(result.report);
-  $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
+  const finished = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.' + (saved ? ' Đã lưu ' + f(saved) + ' mã mới vào Sheet2.' : '');
+  $('slipStatus').textContent = finished;
   $('slipLast').hidden = false;
   if (resultMode) {
     setSlipStep(2);
@@ -187,7 +292,7 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   const data = await api('/api/slips');
   if (data.ok) {
     updateInventory(data);
-    if (resultMode) $('slipStatus').textContent = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.';
+    if (resultMode) $('slipStatus').textContent = finished;
   }
 
 });

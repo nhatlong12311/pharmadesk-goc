@@ -50,11 +50,11 @@ app.register_blueprint(assistant_blueprint)
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()
-VERSION = "V3.5.1"
+VERSION = "V3.6.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/open'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/slips/catalog', '/api/open'}
 
 
 @app.before_request
@@ -125,11 +125,11 @@ def sh(cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
 
-def merge(source_dir=None, source_labels=None):
+def merge(source_dir=None, source_labels=None, catalog_review=None):
     from Gop_va_sort_AZ import DuplicateSlipError, write_merge_report
     buf = io.StringIO()
     try:
-        job = {"root": ROOT, "source_labels": source_labels or {}}
+        job = {"root": ROOT, "source_labels": source_labels or {}, "catalog_review": catalog_review}
         if source_dir is not None:
             job["source_dir"] = source_dir
         mode, _ = write_merge_report(job, log=lambda message: print(message, file=buf))
@@ -609,6 +609,8 @@ def run_slips(inspect_only=False):
         if options.get("folder") and options["folder"] != str(folder):
             raise ValueError("Thư mục nguồn đã đổi. Hãy làm mới rồi tổng hợp lại.")
         rows, signature = slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())
+        if options.get("expectedSignature") and options["expectedSignature"] != signature:
+            raise ValueError("Danh sách phiếu đã thay đổi. Hãy làm mới và tổng hợp lại.")
         reports = [row for row in rows if row[0].lower().endswith(".rpt")]
         export = bool(reports) and not options.get("excelOnly", False)
         files = reports if export else [row for row in rows if not row[0].lower().endswith(".rpt")]
@@ -636,7 +638,8 @@ def run_slips(inspect_only=False):
                 missing = sum(not row.get("kho") for row in preview["files"])
                 return jsonify(ok=True, signature=signature, wards=preview["wards"],
                                missing=missing, count=len(preview["files"]))
-            mode, merge_log = merge(excel, mapping)
+            catalog = {}
+            mode, merge_log = merge(excel, mapping, catalog)
             if not mode:
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)
@@ -646,11 +649,40 @@ def run_slips(inspect_only=False):
             report["merge_summary"] = summary
             atomic_write_json(CONFIG_DIR / f"MergeSummary-{mode}.json",
                               {"revision": report["revision"], "summary": summary})
-            _slip_review = (report["revision"], preview)
+            _slip_review = {"revision": report["revision"], "mode": mode, "preview": preview,
+                            "folder": str(folder), "signature": signature, "catalog": catalog}
+            choices = {key: catalog[key] for key in ("items", "groups")} if catalog.get("items") else None
             return jsonify(ok=True, mode=mode, signature=signature, log=log + "\n" + merge_log,
-                           report=report, preview=preview)
+                           report=report, preview=preview, catalog_review=choices)
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         return jsonify(ok=False, msg=str(exc), log=str(exc))
+
+
+@app.post("/api/slips/catalog")
+def update_slip_catalog():
+    from catalog_store import reviewed_rows, save_catalog
+    body = request.get_json() or {}
+    review = _slip_review
+    if not review or review["revision"] != body.get("revision"):
+        return jsonify(ok=False, msg="Phiên rà soát đã đổi. Hãy tổng hợp lại."), 409
+    catalog = review["catalog"]
+    rows = reviewed_rows(catalog.get("items", []), body.get("entries"))
+    if catalog.get("saved") == rows:
+        return jsonify(ok=True, count=len(rows))
+    folder = slip_folder()
+    path = OUTS[review["mode"]]
+    if (str(folder) != review["folder"] or not path.is_file() or
+            report_revision(review["mode"], path.stat()) != review["revision"] or
+            slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())[1] != review["signature"]):
+        return jsonify(ok=False, msg="Phiếu hoặc thư mục nguồn đã thay đổi. Hãy tổng hợp lại."), 409
+    try:
+        save_catalog(ROOT / "Mau tong.xlsx", catalog["digest"], rows)
+    except (PermissionError, BlockingIOError):
+        return jsonify(ok=False, msg="Chưa ghi được mẫu. Hãy đóng Mau tong.xlsx trong Excel và kiểm tra quyền ghi thư mục PharmaDesk rồi thử lại."), 409
+    except OSError:
+        return jsonify(ok=False, msg="Không lưu được mẫu tổng. Hãy kiểm tra dung lượng và quyền ghi thư mục rồi thử lại."), 409
+    catalog["saved"] = rows
+    return jsonify(ok=True, count=len(rows))
 
 
 def export_reports(script):
@@ -852,8 +884,8 @@ def result():
         except (OSError, ValueError, KeyError):
             pass
     review = _slip_review
-    if request.args.get("preview") and review and review[0] == report.get("revision"):
-        report["preview"] = review[1]
+    if request.args.get("preview") and review and review["revision"] == report.get("revision"):
+        report["preview"] = review["preview"]
     return jsonify(report)
 
 
