@@ -341,6 +341,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <nav id="sidebarNav" class="tabs" aria-label="Phân hệ PharmaDesk">
         <div class="nav-group">Nghiệp vụ dược</div>
         <button type="button" class="tab on" id="tabGop" aria-controls="gopMain" aria-current="page" onclick="showTab('gop')" aria-label="Tổng hợp phiếu" title="Tổng hợp phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Tổng hợp phiếu</span></button>
+        <button type="button" class="tab" id="tabMacro" aria-controls="macroMain" onclick="showTab('macro')" aria-label="Ngủ xuất phiếu" title="Ngủ xuất phiếu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h10v13H6V5a2 2 0 0 1 2-2Zm2 5h4m-4 4h4M4 18v3h16v-3"/></svg><span>Ngủ xuất phiếu</span></button>
         <button type="button" class="tab" id="tabTru" aria-controls="truMain" onclick="showTab('tru')" aria-label="Trừ tổng" title="Trừ tổng"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M5 5h5v3H5zM14 16h5v3h-5z"/></svg><span>Trừ tổng</span></button>
         <button type="button" class="tab" id="tabAbc" aria-controls="abcMain" onclick="showTab('abc')" aria-label="Báo cáo ABC/VEN" title="Báo cáo ABC/VEN"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4M13 16V8M18 16V5"/></svg><span>Báo cáo ABC/VEN</span></button>
         <div class="nav-group">Dược lâm sàng</div>
@@ -379,6 +380,15 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <li><span aria-hidden="true">3</span>Kết quả</li>
   </ol>
 </header>
+
+<main id="macroMain" aria-labelledby="screenTitle" style="display:none">
+  <section class="card wide">
+    <h2>Điều khiển FPT.eHospital</h2>
+    <p>Mở cửa sổ macro để chọn khoa, hiệu chỉnh vị trí và bật hoặc tắt xuất RPT.</p>
+    <button type="button" class="go" id="launchPhieuMacro">Mở cửa sổ macro</button>
+    <p><kbd>F10</kbd> chạy từ màn hình Xuất dược nội bộ. <kbd>F12</kbd> dừng.</p>
+  </section>
+</main>
 
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
 <h2>Dữ liệu đối chiếu</h2>
@@ -666,7 +676,7 @@ function setSidebar(expanded){
 }
 try {
  const saved = localStorage.getItem('pharmadesk-sidebar');
- setSidebar(saved ? saved === 'expanded' : matchMedia('(min-width: 1560px)').matches);
+ setSidebar(saved === 'expanded');
 } catch {}
 sidebarToggle.addEventListener('click',()=>{
  const expanded=sidebarToggle.getAttribute('aria-expanded')!=='true';
@@ -692,6 +702,18 @@ let items=[],resultMode=null,resultRevision=null;
 const api=(u,o)=>fetch(u,o).then(r=>r.json());
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function toast(m,t){t=t||(/không|lỗi|chưa|cần/i.test(m)?'er':'ok');const e=document.createElement('div');e.className='t '+t;e.textContent=m;$('toast').appendChild(e);setTimeout(()=>e.remove(),t==='er'?6000:3500)}
+$('launchPhieuMacro').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await post('/api/launch-phieu-macro', {});
+    toast(result.msg, result.ok ? 'ok' : 'er');
+  } catch {
+    toast('Chưa kết nối được với PharmaDesk để mở macro.', 'er');
+  } finally {
+    button.disabled = false;
+  }
+});
 function setLog(value){$('logFull').textContent=value}
 function openLog(){$('logModal').showModal()}
 function closeLog(){$('logModal').close()}
@@ -889,6 +911,7 @@ async function abcInspectFour(){
 // ================= Bao cao ABC/VEN (V2.6) =================
 const ABC={fields:[],watch:[],loaded:false};
 const moduleDescriptions={
+ macro:'Lập phiếu trong FPT.eHospital và chuyển báo cáo RPT về thư mục Tổng hợp phiếu.',
  gop:'Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.',
  tru:'Tính chênh lệch số lượng xuất theo từng mã thuốc.',
  abc:'Phân tích giá trị sử dụng thuốc, phân hạng ABC/VEN và so sánh kinh phí theo tháng.',
@@ -897,8 +920,8 @@ const moduleDescriptions={
  adr:'Ghi nhận phản ứng có hại của thuốc, lưu bản nháp và xuất báo cáo theo mẫu.'
 };
 function showTab(t){
- const panels={gop:'gopMain',tru:'truMain',abc:'abcMain',ttt:'tttMain',tdm:'tdmMain',adr:'adrMain'};
- const tabs={gop:'tabGop',tru:'tabTru',abc:'tabAbc',ttt:'tabTtt',tdm:'tabTdm',adr:'tabAdr'};
+ const panels={gop:'gopMain',macro:'macroMain',tru:'truMain',abc:'abcMain',ttt:'tttMain',tdm:'tdmMain',adr:'adrMain'};
+ const tabs={gop:'tabGop',macro:'tabMacro',tru:'tabTru',abc:'tabAbc',ttt:'tabTtt',tdm:'tabTdm',adr:'tabAdr'};
  for(const [key,panel] of Object.entries(panels)){
   const active=key===t;
   const button=$(tabs[key]);

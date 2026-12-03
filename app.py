@@ -50,7 +50,7 @@ app.register_blueprint(assistant_blueprint)
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()
-VERSION = "V3.5.0"
+VERSION = "V3.5.1"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
@@ -863,6 +863,34 @@ def download():
     if not fp.is_file():
         return jsonify(ok=False, msg="Chưa có file kết quả."), 404
     return send_file(fp, as_attachment=True)
+
+
+_macro_lock = threading.Lock()
+_macro_process = None
+_macro_folder = None
+
+
+@app.post("/api/launch-phieu-macro")
+def launch_phieu_macro():
+    global _macro_process, _macro_folder
+    if not IS_WIN:
+        return jsonify(ok=False, msg="Ngủ xuất phiếu chạy trên máy Windows có FPT.eHospital."), 400
+    tool = ROOT / "tools" / "PharmaAutoPhieu" / "PharmaAutoPhieu_Macro.exe"
+    with _macro_lock:
+        if _macro_process is not None and _macro_process.poll() is None:
+            return jsonify(ok=True, msg=f"Macro đang mở. Thư mục RPT của phiên này: {_macro_folder}")
+        if not tool.is_file() or not tool.with_name("OpenMcdf.dll").is_file():
+            return jsonify(ok=False, msg="Thiếu bộ Ngủ xuất phiếu. Hãy dùng trọn thư mục PharmaDesk."), 503
+        folder = slip_folder()
+        try:
+            _macro_process = subprocess.Popen(
+                [str(tool.resolve())], cwd=tool.parent,
+                env={**os.environ, "PHARMADESK_RPT_FOLDER": str(folder)},
+            )
+        except OSError as exc:
+            return jsonify(ok=False, msg=f"Windows chưa mở được macro: {exc}"), 503
+        _macro_folder = folder
+    return jsonify(ok=True, msg="Đã mở Ngủ xuất phiếu. Chọn chế độ trong cửa sổ macro.")
 
 
 @app.post("/api/quit")

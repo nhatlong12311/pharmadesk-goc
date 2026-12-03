@@ -1,0 +1,107 @@
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.10
+
+CÁCH CHẠY
+1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
+   Đóng bản macro cũ và tiện ích XuatPhieuRPT nếu đang chạy. Để chạy độc lập,
+   mở PharmaAutoPhieu_Macro.exe với OpenMcdf.dll đặt cùng thư mục.
+2. Đưa màn hình Xuất dược nội bộ của FPT ra trước và nhấn F10.
+   Cũng có thể bấm CHẠY, rồi chuyển sang FPT trong 3 giây.
+3. Nhấn F12 hoặc nút DỪNG để kết thúc phiên chạy liên tục.
+
+TRÌNH TỰ MỖI VÒNG
+Esc → Ctrl+W → Enter → Ctrl+N → bấm ... cạnh Số phiếu lĩnh
+→ F6 Tổng hợp → F8 1 → Enter → F5 → Enter → Ctrl+S.
+Macro dùng dấu = mặc định trong bảng FPT.
+
+TÙY CHỌN XUẤT RPT
+Tích Xuất RPT để sau Ctrl+S, macro nhấn Ctrl+M mở Xem trước BCDP_021,
+xuất Crystal Reports cùng dữ liệu phiếu. Khi có hộp Export Report hiện
+“Export completed.”, macro gửi Enter cho nút OK. Macro xác nhận file
+RPT ghi xong và hộp thông báo đã đóng trước khi gửi Alt+F4 đóng Xem trước.
+Nếu FPT mở sẵn Xem trước ngay sau Ctrl+S, macro dùng cửa sổ đó.
+Khi đã kiểm tra file RPT, đóng Xem trước và thấy màn hình Xuất dược nội bộ,
+macro mới chạy vòng tiếp theo. Nếu có lỗi, macro dừng tại phiếu hiện tại.
+Kiểm tra phiếu trong FPT trước khi chạy lại vì Ctrl+S có thể đã lưu xong.
+Sau Ctrl+S, macro chờ ít nhất 1,5 giây và đợi màn hình FPT ổn định
+trước khi gửi Ctrl+M. Màn hình phải phản hồi liên tục tối thiểu 350 ms.
+Nếu Chờ mỗi bước cao hơn, phần chờ sau Ctrl+S có thể dài hơn.
+Nhật ký ghi riêng Ctrl+M, nhận diện Xem trước, Export, Save, Enter,
+ghi xong RPT và Alt+F4 để biết macro đang ở bước nào.
+Bản này bấm nút Export tại vị trí đã chọn và ghi thời gian từng bước xuất.
+
+Sau Ctrl+M, macro có thể chờ tối đa 20 giây để đúng cửa sổ
+Show Report - [BCDP_021 - ReportCommon] lên trước. Nếu hết thời gian chờ,
+dòng thông báo ghi tiêu đề cửa sổ gần nhất để kiểm tra.
+
+Khi mở từ PharmaDesk, RPT được chuyển vào thư mục nguồn đang chọn chỉ sau khi đã xác minh. Nếu dừng khi Crystal còn ghi, đường dẫn trong nhật ký có thể mang tiền tố ~$. PharmaDesk bỏ qua file đó khi quét.
+Khi chạy EXE macro độc lập, tệp RPT mới được lưu tại
+C:\Users\C025\Downloads\GỘP KHÔNG CẦN CHIA KHOA\RPT
+Macro tạo thư mục và thử ghi trước khi bắt đầu và trước mỗi Ctrl+S có xuất RPT.
+Dung lượng có thể thay đổi sau bước này. Nếu xuất lỗi, xem trạng thái gửi Ctrl+S và đường dẫn file trong nhật ký.
+Hộp lưu và hộp tiến độ nhận diện được được đưa ra khỏi vùng hiển thị
+trong lúc xuất. Chúng có thể lóe lên tùy phiên bản Windows hoặc Crystal Reports.
+Macro dùng quyền hiện có và hoạt động trong phiên Windows đang mở eHospital.
+
+CHỌN VỊ TRÍ NÚT EXPORT ĐỂ XUẤT NHANH
+1. Bấm CHỌN NÚT EXPORT trong macro.
+2. Trong FPT, mở Xem trước BCDP_021 bằng Ctrl+M. Rê chuột vào giữa
+   biểu tượng Export đầu tiên ở góc trên bên trái và nhấn Ctrl+Alt+F10.
+3. Khi macro báo đã lưu điểm, đóng bản Xem trước vừa mở rồi chạy F10
+   trên màn hình Xuất dược nội bộ với tùy chọn Xuất RPT đã bật.
+4. Xem dòng “Đã tìm nút Export qua vị trí đã chọn” trong nhật ký.
+
+Điểm Export tách riêng khỏi điểm nút ... cạnh Số phiếu lĩnh. Nếu đổi
+kích thước, DPI hoặc bố cục cửa sổ xem trước, hãy chọn lại điểm Export.
+Macro bấm Export một lần và chờ tối đa 20 giây cho hộp lưu thuộc đúng cửa sổ xem trước.
+
+LỌC THEO KHOA
+Tích Lọc theo khoa. Gõ một phần tên vào ô Tìm khoa rồi mở danh sách
+hoặc nhấn phím Xuống để chọn kết quả. Ô tìm chấp nhận chữ có dấu
+hoặc không dấu, ví dụ noi tiet để tìm Nội tiết trong 18 khoa.
+Xóa ô Tìm khoa để xem toàn bộ danh sách. Chọn khoa trước khi nhấn
+F10 hoặc bấm CHẠY. Sau khi lọc Tổng hợp = 1, macro
+thực hiện F6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3 (Lọc tiếp)
+rồi F5 → Enter → Ctrl+S. Điều kiện khoa được áp dụng ở mỗi vòng.
+Bỏ tích Lọc theo khoa để chạy theo Tổng hợp = 1 cho mọi khoa.
+
+SAU KHI CHỌN PHIẾU
+Nếu hộp chọn còn mở sau F5 → Enter, chương trình chờ FPT tối đa
+10 giây rồi sang vòng kế tiếp. Esc đầu vòng đóng hộp chọn còn mở.
+Trước khi mở danh sách, macro ghi nhận giá trị ô Số phiếu lĩnh trên phiếu mới.
+Sau F5 → Enter, macro đợi ô đó nhận giá trị khác và kiểm tra lại ngay trước Ctrl+S.
+Nếu bố cục FPT không cho tự nhận ô cạnh nút ..., bấm Ô SỐ PHIẾU LĨNH,
+trỏ vào chính ô chứa mã phiếu trong FPT rồi nhấn Ctrl+Alt+F10 một lần.
+Nếu FPT không cung cấp giá trị của ô cho Windows, macro dừng trước khi lưu.
+Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu trong một phiên.
+Nếu FPT còn hỏi bỏ thay đổi khi đóng phiếu vừa gửi Ctrl+S, macro để nguyên hộp thoại.
+Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
+Nếu FPT hiện hộp thoại khác hoặc đổi cửa sổ ngoài dự kiến, macro
+dừng tại bước đang chạy để bạn kiểm tra.
+
+CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
+Bản 2.6.10 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
+Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
+
+CHẠY THỬ VÀ TỐC ĐỘ
+THỬ 1 — CHƯA LƯU chạy một vòng với chế độ lọc đã chọn và dừng
+trước Ctrl+S. Sau lượt thử, kiểm tra màn hình FPT và xử lý
+phiếu đang mở trước khi chạy tiếp.
+Tùy chọn Nhanh 100 ms đặt thời gian chờ mỗi bước là 100 ms. Nếu FPT
+phản hồi chậm, tăng Chờ mỗi bước lên 200 hoặc 300 ms.
+
+Dòng “Đã gửi Ctrl+S N lượt” đếm lệnh ngay lúc Windows nhận phím.
+Có thể bật Chờ xác nhận lưu nếu FPT của bạn hiện thông báo “Lưu thành công”.
+Khi bật, macro chờ dòng xác nhận mới của lượt hiện tại hoặc hộp xác nhận thành công
+thuộc đúng FPT có duy nhất nút OK. Nếu không nhận được tín hiệu trong 15 giây
+hoặc Xem trước mở trước tín hiệu, macro dừng sau Ctrl+S để bạn đối chiếu.
+Tùy chọn mặc định tắt để dùng được trên máy FPT chỉ lưu ngầm. Ở chế độ đó
+Windows chỉ xác nhận đã gửi phím. Trạng thái giao dịch vẫn cần đối chiếu trên FPT.
+F12 dừng gửi phím. Nếu Crystal đã nhận Save, nó có thể tiếp tục ghi file.
+Nhật ký phân biệt file đã xác minh, file còn chờ và đường dẫn cần kiểm tra.
+Trước khi đóng Xem trước, macro chờ hộp tiến độ kết thúc và file ổn định,
+kiểm tra cấu trúc và dữ liệu bên trong RPT. Nếu tìm thấy thư viện Crystal .NET tương thích,
+macro còn mở lại file bằng Crystal. Ở máy chỉ có bộ xem trước riêng của FPT,
+nhật ký chỉ ghi kết quả kiểm tra cấu trúc. Giữ OpenMcdf.dll cạnh EXE khi chạy.
+
+Yêu cầu Windows có .NET Framework 4.8.

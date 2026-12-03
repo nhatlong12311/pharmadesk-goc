@@ -57,6 +57,11 @@ for %%F in (Gop_va_sort_AZ.py slip_metadata.py Xuat_RPT_sang_XLS.vbs "Mau tong.x
     copy /y "%%~F" "%OUT%\"
     if errorlevel 1 goto :failed
 )
+if not exist "%OUT%\tools\PharmaAutoPhieu\" mkdir "%OUT%\tools\PharmaAutoPhieu"
+for %%F in (PharmaAutoPhieu_Macro.exe OpenMcdf.dll OpenMcdf-LICENSE.txt HUONG_DAN.txt) do (
+    copy /y "tools\PharmaAutoPhieu\%%F" "%OUT%\tools\PharmaAutoPhieu\"
+    if errorlevel 1 goto :failed
+)
 for %%D in (RPT Excel_xuat) do if not exist "%OUT%\%%D\" (
     mkdir "%OUT%\%%D"
     if errorlevel 1 goto :failed

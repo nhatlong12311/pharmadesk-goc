@@ -1,8 +1,18 @@
-# PharmaDesk gốc 3.5.0
+# PharmaDesk gốc 3.5.1
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
 Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn có thể tải về hoặc chỉnh sửa trực tiếp từ nhánh này.
+
+### Ngủ xuất phiếu
+
+Trên Windows, chọn **Ngủ xuất phiếu** cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
+Chọn khoa nếu cần và bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
+**Xuất dược nội bộ** rồi nhấn **F10** để chạy, **F12** để dừng. Khi bật xuất,
+file hoàn chỉnh xuất hiện trong thư mục nguồn của Tổng hợp phiếu tại thời điểm mở macro
+(mặc định là thư mục `RPT` của PharmaDesk). Sau khi đổi thư mục nguồn, đóng và mở lại macro.
+Xem [hướng dẫn hiệu chỉnh và kiểm tra kết quả](tools/PharmaAutoPhieu/HUONG_DAN.txt).
+
 
 ## Chạy trên Windows
 
