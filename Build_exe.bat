@@ -3,7 +3,7 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0" || exit /b 1
 
-set "APPNAME=PharmaDesk_V3_0"
+set "APPNAME=PharmaDesk"
 set "OUT=dist\%APPNAME%"
 set "PYVER="
 set "STEP=Tim Python tuong thich"

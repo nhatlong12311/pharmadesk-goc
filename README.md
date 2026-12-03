@@ -1,10 +1,14 @@
-# PharmaDesk gốc 3.0
+# PharmaDesk gốc 3.5.0
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
 Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn có thể tải về hoặc chỉnh sửa trực tiếp từ nhánh này.
 
 ## Chạy trên Windows
+
+Với bản Windows x64 đã đóng gói, giải nén toàn bộ tệp ZIP rồi mở `PharmaDesk.exe` trong thư mục `PharmaDesk`.
+
+Các bước sau dùng cho bản mã nguồn.
 
 1. Cài Python 3.12 64-bit cùng trình khởi chạy `py`.
 2. Nhấp đúp vào `Mo_phan_mem.bat`. Lần đầu, ứng dụng có thể cần Internet để cài thư viện.
@@ -20,7 +24,7 @@ Khi gộp xong, bấm **Mở Excel** ngay cạnh **Tổng hợp** để mở t�
 
 Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu có mã thuốc cần rà soát. Bạn có thể sửa tệp nguồn rồi nhập lại, hoặc xác nhận các gợi ý và các dòng tạm tính VEN E trước khi xuất.
 
-Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk_V3_0`.
+Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk`.
 
 ## Hỏi PharmaDesk AI
 

@@ -7,7 +7,6 @@ import os
 import runpy
 from pathlib import Path
 import shutil
-import zipfile
 import sys
 import tempfile
 import unittest
@@ -521,15 +520,13 @@ class Regressions(unittest.TestCase):
             self.assertEqual((latest['mode'], latest['title'], latest['sub']), (expected_mode, title, subtitle))
             response = self.client.get('/api/download?mode=' + expected_mode)
             try:
-                report = load_workbook(io.BytesIO(response.data), read_only=True)
+                report = load_workbook(io.BytesIO(response.data))
                 try:
-                    self.assertEqual((report['In']['A1'].value, report['In']['A2'].value), (title, subtitle))
-                    self.assertEqual(report['In']['E2'].value, 'Thuốc đang mượn')
-                    self.assertEqual(report['In']['E2'].font.sz, 8)
-                    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
-                        qr = self.root / 'ui' / 'assets' / 'borrowed-medicines-qr.png'
-                        self.assertIn(qr.read_bytes(), [archive.read(n) for n in archive.namelist()
-                                                        if n.startswith('xl/media/')])
+                    sheet = report['In']
+                    self.assertEqual((sheet['A1'].value, sheet['A2'].value), (title, subtitle))
+                    self.assertIn('A1:F1', sheet.merged_cells)
+                    self.assertIn('A2:F2', sheet.merged_cells)
+                    self.assertFalse(sheet._images)
                 finally:
                     report.close()
             finally:

@@ -7,8 +7,8 @@ Nguyên nhân: Build_exe.bat loại PIL khỏi bản đóng gói, nhưng ReportL
 CÁCH DÙNG:
 1. Giải nén ZIP vào một thư mục mới.
 2. Chạy Build_exe.bat trên Windows, có Internet để cài thư viện.
-3. Khi báo XONG, mở dist\PharmaDesk_V2_9_4\PharmaDesk_V2_9_4.exe.
-4. Sao chép TOÀN BỘ thư mục PharmaDesk_V2_9_4 khi chuyển máy, gồm _internal.
+3. Khi báo XONG, mở dist\PharmaDesk\PharmaDesk.exe.
+4. Sao chép TOÀN BỘ thư mục PharmaDesk khi chuyển máy, gồm _internal.
 5. Thử xuất một báo cáo ADR ra PDF.
 
 Nếu chạy mã nguồn: chạy Cai_dat_thu_vien.bat rồi Mo_phan_mem.bat.

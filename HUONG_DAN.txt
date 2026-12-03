@@ -3,7 +3,7 @@ PHARMA DESK V2.9.4 - HUONG DAN
 CHAY PHAN MEM
 - Bam dup Mo_phan_mem.bat (hoac Mo_phan_mem_an.vbs de chay an cua so den). Lan dau tu cai thu vien (can Internet).
   Trinh duyet tu mo http://127.0.0.1:5173. Cai thu vien thu cong: Cai_dat_thu_vien.bat.
-- Dong goi thanh EXE: Build_exe.bat -> thu muc dist\PharmaDesk_V2_9_4 (copy ca thu muc, khong copy rieng file EXE).
+- Dong goi thanh EXE: Build_exe.bat -> thu muc dist\PharmaDesk (copy ca thu muc, khong copy rieng file EXE).
 
 CAC TAB
 1. Tong hop phieu: tu nhan dien RPT trong thu muc da luu hoac thu muc RPT canh phan mem. Bam Tong hop de quet va chay ngay. Lam moi bat dau phien moi va quet lai danh sach. Sau khi tong hop, bam Mo Excel ngay canh nut Tong hop de mo tep ket qua. Lam sach don phien va xoa vinh vien cac tep RPT goc trong thu muc nguon va thu muc con sau khi xac nhan, gom Excel cung ten RPT, Excel da xuat va tep tam. Doi thu muc trong muc Thu muc va danh sach phieu.

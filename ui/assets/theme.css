@@ -1,0 +1,78 @@
+@font-face {
+  font-family: "Mulish";
+  src: url("fonts/Mulish.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBMPlexMono-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --sans: "Mulish", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+  --bg: #f7f5f3;
+  --card: #fdfcfb;
+  --surface-container-low: #f4f1ed;
+  --surface-container: #ece9e5;
+  --surface-container-high: #e8e2da;
+  --ink: #181613;
+  --mute: #67625d;
+  --line: #d9d3cb;
+  --outline: #92887b;
+  --pri: var(--ink);
+  --pri2: var(--pri);
+  --on-primary: var(--card);
+  --primary-container: var(--surface-container-high);
+  --on-primary-container: var(--ink);
+  --chip: var(--surface-container);
+  --on-chip: #39352f;
+  --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --ok: #337344;
+  --success-container: #e4efe3;
+  --err: #982f33;
+  --error-container: #f9e6e3;
+  --danger-button: #aa3038;
+  --danger-hover: #91252c;
+  --on-warning: #75501e;
+  --warning-container: #f5ead4;
+  --chart-secondary: #765135;
+  --chart-point: #70556a;
+  --chart-grid-series: #776e63;
+  --scrim: rgb(27 23 18 / 42%);
+  --sh: 0 1px 3px rgb(39 31 21 / 7%);
+  --lift: 0 3px 10px rgb(39 31 21 / 14%);
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1b1916;
+    --card: #24211d;
+    --surface-container-low: #292621;
+    --surface-container: #302c27;
+    --surface-container-high: #3a352f;
+    --ink: #f5f1ea;
+    --mute: #c3b9ac;
+    --line: #50493f;
+    --outline: #928779;
+    --on-chip: #e6dfd5;
+    --ok: #a3d4a7;
+    --success-container: #263b2a;
+    --err: #ffb8b4;
+    --error-container: #47282a;
+    --on-warning: #e7c78d;
+    --warning-container: #413423;
+    --chart-secondary: #dcab84;
+    --chart-point: #d8adcc;
+    --chart-grid-series: #aaa095;
+    --scrim: rgb(0 0 0 / 60%);
+    --sh: 0 1px 3px rgb(0 0 0 / 20%);
+    --lift: 0 4px 12px rgb(0 0 0 / 26%);
+  }
+}

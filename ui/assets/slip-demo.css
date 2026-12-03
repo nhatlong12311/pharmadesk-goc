@@ -1,0 +1,70 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100svh; display: grid; place-items: center;
+  background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans);
+}
+main { width: min(860px, calc(100vw - 32px)); }
+header, footer, .brand, .banner, .title, .tools, .section, .steps, .steps span, .steps i,
+.title i, .file, footer button { display: flex; align-items: center; }
+header, footer, .banner, .section { justify-content: space-between; }
+header { padding: 0 0 16px; }
+.brand { font-weight: 650; letter-spacing: -.04em; font-size: 23px; gap: 8px; }
+.brand > span { width: 31px; line-height: 31px; border-radius: 50%; text-align: center; font-size: 18px; background: var(--pri); color: var(--on-primary); }
+.label, footer, .metric, .section > span, .path { font-size: 12px; color: var(--mute); }
+.label { border-left: 2px solid var(--outline); padding-left: 9px; }
+.scene { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; }
+.scene .ss-stage {
+  overflow: hidden; --ss-font: var(--sans); --ss-surface: var(--card); --ss-text: var(--mute); --ss-text-strong: var(--ink);
+  background: var(--surface-container);
+}
+.scene .ss-button[data-variant=primary], .active i { background: var(--pri); color: var(--on-primary); }
+.scene .product { position: absolute; top: 23px; left: 5%; width: 90%; min-height: 530px; background: var(--card); color: var(--ink); }
+.version { font: 11px/1.5 var(--mono); color: var(--mute); }
+.banner { background: var(--bg); padding: 16px 22px; gap: 8px; }
+.title { font-size: 22px; font-weight: 600; letter-spacing: -.035em; gap: 8px; }
+.title i, .file, .steps i { justify-content: center; }
+.title i { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; background: var(--card); }
+.metric b { color: var(--ink); margin-left: 4px; }
+.steps { gap: 6px; background: var(--bg); padding: 0 18px 10px; }
+.steps span { flex: 1; gap: 7px; padding: 7px 9px; font-size: 12px; color: var(--mute); }
+.steps i { border-radius: 50%; font-style: normal; width: 18px; height: 18px; }
+.steps span:not(.active) i { background: var(--surface-container); }
+.steps .active { background: var(--card); border-radius: 8px; color: var(--ink); box-shadow: var(--lift); font-weight: 650; }
+.body { padding: 17px; background: var(--card); }
+.section strong { font-size: 16px; min-width: 160px; }
+.tools { gap: 10px; margin: 12px 0; }
+.tools .ss-button:last-child { margin-left: auto; }
+.file { width: 30px; height: 33px; border-radius: 6px; color: var(--ink); background: var(--chip); }
+.slip { border-top: 1px solid var(--line); }
+.slip .ss-row__title { font-weight: 600; overflow: visible; }
+.slip .ss-row__title, .slip .ss-row__meta { line-height: 1.5; }
+.slip .ss-row__meta { font-variant-numeric: tabular-nums; color: var(--mute); }
+.entry { display: inline-block; opacity: 0; transition: opacity .32s ease; }
+.entry.shown { opacity: 1; }
+.excel {
+  position: absolute; right: 24px; bottom: 24px; width: 320px; opacity: 0; pointer-events: none;
+  transform: translateY(12px); transition: opacity .35s, transform .45s;
+}
+.excel.open { opacity: 1; transform: none; }
+.excel .ss-window { background: var(--card); color: var(--ink); border-color: var(--outline); box-shadow: var(--lift); }
+.sheetTitle { padding: 12px 16px 10px; display: grid; gap: 3px; }
+.sheetTitle span, .sheetTitle small { font-size: 11px; color: var(--mute); }
+.sheetTitle strong { font-size: 21px; }
+.excel table { border-collapse: collapse; width: calc(100% - 28px); margin: 0 14px 14px; }
+td, th { text-align: left; padding: 5px 7px; border: 1px solid var(--line); font: 12px/1.4 var(--sans); }
+th { background: var(--surface-container); font-weight: 600; }
+footer { padding: 12px 2px; }
+footer button { gap: 6px; background: var(--card); border: 1px solid var(--line); padding: 7px 12px; border-radius: 20px; color: var(--ink); cursor: pointer; }
+footer button:focus-visible { outline: 2px solid var(--pri); }
+.scene .ss-button { padding-inline: 10px; }
+.path { white-space: nowrap; min-width: 80px; }
+.scene [data-layout=compact] .product { left: 0; top: 0; width: 100%; min-height: 450px; }
+.scene [data-layout=compact] .banner, .scene [data-layout=compact] .body { padding: 12px; }
+.scene [data-layout=compact] .title { font-size: 17px; }
+.scene [data-layout=compact] .title i { display: none; }
+.scene [data-layout=compact] .steps { padding: 0 6px 7px; }
+.scene [data-layout=compact] .steps span { gap: 4px; padding: 5px; }
+.scene [data-layout=compact] .excel { width: 260px; }
+.scene [data-layout=compact] .path { min-width: 65px; font-size: 10px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 680px) { main { max-width: 358px; width: calc(100vw - 16px); } }
