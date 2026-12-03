@@ -64,6 +64,26 @@ class Regressions(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get('/api/state', headers={'Host':'review.invalid'}).status_code, 403)
 
+    def test_phieu_macro_launch_uses_current_folder_and_reuses_one_process(self):
+        module = self.appmod
+        endpoint = '/api/launch-phieu-macro'
+        self.assertEqual(self.client.post(endpoint).status_code, 403)
+        with patch.object(module, 'IS_WIN', False):
+            self.assertEqual(self.post(endpoint).status_code, 400)
+        source = self.scratch / 'Nguồn phiếu'
+        with (patch.object(module, 'IS_WIN', True),
+              patch.object(module, '_macro_process', None),
+              patch.object(module, '_macro_folder', None),
+              patch.object(module, 'slip_folder', return_value=source),
+              patch.object(module.subprocess, 'Popen') as launch):
+            launch.return_value.poll.return_value = None
+            self.assertTrue(self.post(endpoint).get_json()['ok'])
+            self.assertIn(str(source), self.post(endpoint).get_json()['msg'])
+            launch.assert_called_once()
+            args, kwargs = launch.call_args
+            self.assertEqual(Path(args[0][0]), module.ROOT / 'tools/PharmaAutoPhieu/PharmaAutoPhieu_Macro.exe')
+            self.assertEqual(kwargs['env']['PHARMADESK_RPT_FOLDER'], str(source))
+
     def test_chat_requires_session_and_limits_payload(self):
         body = {"question": "Số phiếu PL hiển thị thế nào?"}
         self.assertEqual(self.client.post('/api/assistant/chat', json=body).status_code, 403)
