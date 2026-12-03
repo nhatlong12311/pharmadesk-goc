@@ -155,25 +155,23 @@ function reviewCatalog(review, revision) {
   const save = $('catalogSave');
   const skip = $('catalogSkip');
   const fields = [];
-  const option = value => new Option(value, value);
   $('catalogIntro').textContent = f(review.items.length) + ' mã chưa có trong Sheet2. Chọn mã cần lưu, sửa tên hiển thị và phân nhóm để dùng cho phiếu này và những lần sau.';
   $('catalogNotice').textContent = '';
-  $('catalogGroups').replaceChildren(...review.groups.map(option));
   const rows = document.createDocumentFragment();
-  function textField(row, labelText, value, listId) {
+  function field(container, title, control) {
     const label = document.createElement('label');
-    label.textContent = labelText;
+    label.append(title, control);
+    container.append(label);
+  }
+  function textInput(value) {
     const input = document.createElement('input');
     input.type = 'text';
     input.required = true;
     input.maxLength = 255;
     input.value = value;
-    input.setAttribute('list', listId);
-    label.append(input);
-    row.append(label);
     return input;
   }
-  review.items.forEach((item, index) => {
+  review.items.forEach(item => {
     const row = document.createElement('div');
     row.className = 'catalog-row';
     const label = document.createElement('label');
@@ -183,15 +181,41 @@ function reviewCatalog(review, revision) {
     checked.checked = true;
     label.append(checked, item.code);
     row.append(label);
-    const choices = document.createElement('datalist');
-    choices.id = 'catalogNames' + index;
-    choices.append(...item.names.map(option));
-    row.append(choices);
-    const name = textField(row, 'Tên hiển thị', item.names[0] || '', choices.id);
-    const group = textField(row, 'Phân nhóm', item.group, 'catalogGroups');
-    fields.push({code: item.code, checked, name, group});
+    const names = document.createElement('div');
+    const name = textInput(item.names[0] || '');
+    field(names, 'Tên hiển thị', name);
+    if (item.names.length > 1) {
+      const source = document.createElement('select');
+      source.setAttribute('aria-label', 'Chọn tên nguồn cho ' + item.code);
+      source.add(new Option('Chọn từ ' + f(item.names.length) + ' tên trên phiếu…', ''));
+      for (const value of item.names) source.add(new Option(value, value));
+      source.onchange = () => {
+        if (source.value) name.value = source.value;
+        source.selectedIndex = 0;
+      };
+      names.append(source);
+    }
+    const groups = document.createElement('div');
+    const group = document.createElement('select');
+    for (const value of review.groups) group.add(new Option(value, value));
+    group.add(new Option('Nhập nhóm khác…', ''));
+    group.value = item.group;
+    field(groups, 'Phân nhóm', group);
+    const custom = textInput('');
+    custom.setAttribute('aria-label', 'Tên nhóm mới cho ' + item.code);
+    custom.placeholder = 'Tên nhóm mới';
+    custom.disabled = custom.hidden = true;
+    groups.append(custom);
+    row.append(names, groups);
+    group.onchange = () => {
+      custom.hidden = !!group.value;
+      custom.disabled = !!group.value || !checked.checked;
+      if (!custom.hidden) custom.focus();
+    };
+    fields.push({code: item.code, checked, name, group, custom});
     checked.onchange = () => {
-      name.disabled = group.disabled = !checked.checked;
+      for (const input of row.querySelectorAll('select, input[type=text]')) input.disabled = !checked.checked;
+      custom.disabled = !checked.checked || !!group.value;
       save.disabled = !fields.some(field => field.checked.checked);
     };
     rows.append(row);
@@ -213,7 +237,7 @@ function reviewCatalog(review, revision) {
       event.preventDefault();
       if (saving) return;
       const entries = fields.filter(field => field.checked.checked).map(field => ({
-        code: field.code, name: field.name.value.trim(), group: field.group.value.trim()
+        code: field.code, name: field.name.value.trim(), group: field.group.value || field.custom.value.trim()
       }));
       saving = true;
       save.disabled = skip.disabled = true;

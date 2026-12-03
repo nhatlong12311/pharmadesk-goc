@@ -1,4 +1,4 @@
-# PharmaDesk gốc 3.5.1
+# PharmaDesk gốc 3.6.0
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -28,6 +28,7 @@ Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã ch
 
 - **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
 - **Làm mới** bắt đầu phiên mới, đóng kết quả đang xem và quét lại thư mục. Phiếu nguồn và tệp Excel đã xuất vẫn được giữ.
+- Sau khi tổng hợp, nếu có mã chưa nằm trong Sheet2, chọn tên từ phiếu nguồn hoặc nhập tên hiển thị và phân nhóm. Bỏ dấu chọn cho mã muốn để lại. **Lưu vào mẫu và mở Excel** ghi các mã đã chọn vào `Mau tong.xlsx`, cập nhật phiếu và mở Excel. **Dùng phiếu hiện tại** mở kết quả theo quy tắc cũ. Bản mẫu trước lần lưu gần nhất nằm cạnh mẫu chính với tên `Mau tong.xlsx.bak`.
 - **Làm sạch** đóng kết quả đang xem và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn, kể cả thư mục con, sau khi bạn xác nhận. Phần mềm cũng xóa Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và các bản tạm của phiên.
 
 Khi gộp xong, bấm **Mở Excel** ngay cạnh **Tổng hợp** để mở tệp vừa tạo. Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.

@@ -401,6 +401,77 @@ class Regressions(unittest.TestCase):
         wb=load_workbook(out,read_only=True);self.assertIn('In',wb.sheetnames);wb.close()
 
 
+    def test_review_new_drugs_updates_only_selected_codes_and_reuses_names(self):
+        from zipfile import ZipFile
+        app = self.appmod
+        with tempfile.TemporaryDirectory(dir=self.scratch) as temp:
+            root = Path(temp)
+            template = root / 'Mau tong.xlsx'
+            shutil.copy2(ROOT / template.name, template)
+            original = template.read_bytes()
+            source = root / 'RPT'
+            source.mkdir()
+            settings = root / 'settings'
+            settings.mkdir()
+            config = settings / 'SelectedFolder.json'
+            self.common.atomic_write_json(config, {'folder': str(source)})
+            outs = {mode: root / path.name for mode, path in app.OUTS.items()}
+            head = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+            for i, ward in enumerate(('Nội', 'Ngoại'), 1):
+                workbook(source / f'{i}.xlsx', [['Kho nhận: ' + ward], head,
+                         [1, 'ZZ-001', f'Tên {i} (500 mg)', 'Viên', 1, 10],
+                         [2, 'ZZ-002', 'Mẫu khác', 'Viên', 2, 20]])
+            with patch.object(app, 'ROOT', root), patch.object(app, 'OUTS', outs), \
+                 patch.object(app, 'CONFIG_DIR', settings), patch.object(app, 'FOLDER_CONFIG', config):
+                def run():
+                    result = self.post('/api/slips/run', json={'excelOnly': True}).json
+                    self.assertTrue(result['ok'], result)
+                    return result
+
+                report = run()
+                pending = report['catalog_review']
+                self.assertEqual([i['code'] for i in pending['items']], ['ZZ-001', 'ZZ-002'])
+                self.assertEqual(pending['items'][0]['names'], ['Tên 1 (500 mg)', 'Tên 2 (500 mg)'])
+                self.assertIn('Khác', pending['groups'])
+                self.assertEqual(template.read_bytes(), original)
+                choice = {'code': 'ZZ-001', 'name': '=Tên đã chọn (500 mg)', 'group': 'Nhóm riêng'}
+                def save(entries, revision=report['report']['revision']):
+                    return self.post('/api/slips/catalog', json={'revision': revision, 'entries': entries})
+                for entries in ([dict(choice, name=' ')], [choice, choice], [dict(choice, code='X')]):
+                    self.assertEqual(save(entries).status_code, 400)
+                self.assertEqual(save([choice], 'old').status_code, 409)
+                self.assertEqual(template.read_bytes(), original)
+                with patch('catalog_store.os.replace', side_effect=PermissionError):
+                    self.assertEqual(save([choice]).status_code, 409)
+                self.assertEqual(template.read_bytes(), original)
+                self.assertTrue(save([choice]).json['ok'])
+                self.assertTrue(save([choice]).json['ok'])
+                self.assertEqual(template.with_suffix('.xlsx.bak').read_bytes(), original)
+                with ZipFile(io.BytesIO(original)) as old, ZipFile(template) as new:
+                    self.assertEqual(old.namelist(), new.namelist())
+                    changed = {n for n in old.namelist() if old.read(n) != new.read(n)}
+                    self.assertEqual(changed, {'xl/workbook.xml', 'xl/worksheets/sheet6.xml'})
+                book = load_workbook(template, rich_text=True)
+                try:
+                    sheet = book['Sheet2']
+                    row = sheet.max_row
+                    self.assertEqual(sheet.auto_filter.ref, f'A1:O{row}')
+                    self.assertEqual([sheet.cell(row,c).value for c in (2,3,9,15)],
+                                     [choice['code'], choice['name'], 'Viên', choice['group']])
+                    self.assertEqual(sheet.cell(row,3).data_type, 's')
+                finally:
+                    book.close()
+                updated = run()
+                self.assertEqual([i['code'] for i in updated['catalog_review']['items']], ['ZZ-002'])
+                item = next(i for i in updated['report']['items'] if i['code'] == choice['code'])
+                self.assertEqual((item['name'], item['group'], item['qty']), (choice['name'], choice['group'], 2))
+                # The second approval must never overwrite an independent template edit.
+                with template.open('ab') as stream:
+                    stream.write(b'changed')
+                reply = save([dict(choice, code='ZZ-002')], updated['report']['revision'])
+                self.assertFalse(reply.json['ok'])
+                self.assertTrue(template.read_bytes().endswith(b'changed'))
+
     def test_quick_merge_rescans_and_clean_preserves_source(self):
         app = self.appmod
         source = self.scratch / 'quick-source'

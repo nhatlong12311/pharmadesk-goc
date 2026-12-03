@@ -509,7 +509,8 @@ input[type=file] { min-width: 0; }
 .catalog-row + .catalog-row, #catalogForm footer { border-top: 1px solid var(--line); }
 .catalog-row label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
 .catalog-row .catalog-code { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; font: 600 14px var(--mono); }
-.catalog-row input[type=text] { width: 100%; }
+.catalog-row > div { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.catalog-row input[type=text], .catalog-row select { width: 100%; }
 #catalogForm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 #catalogForm footer button { width: auto; }
 #catalogNotice { flex-basis: 100%; margin: 0; color: var(--err); }
