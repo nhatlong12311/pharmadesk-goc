@@ -72,13 +72,31 @@ internal static class MacroFormUiTests
         return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
     }
 
-    private static void CheckButton(Button button, bool enabled)
+    private static void CheckButton(Button button, bool enabled, Color? expectedFill = null)
     {
         Require(button.Enabled == enabled, "Incorrect state: " + button.Text);
         using (Bitmap pixels = new Bitmap(button.Width, button.Height))
         {
             button.DrawToBitmap(pixels, button.ClientRectangle);
-            double background = Luminance(pixels.GetPixel(5, 5));
+            Color fill = pixels.GetPixel(5, 5);
+            if (expectedFill.HasValue && !SystemInformation.HighContrast)
+            {
+                Color normal = expectedFill.Value;
+                bool hovered = enabled && fill.ToArgb() == button.FlatAppearance.MouseOverBackColor.ToArgb();
+                Require(fill.ToArgb() == normal.ToArgb() || hovered, "Unexpected painted color: " + button.Text);
+                if (enabled)
+                {
+                    Require(button.BackColor.ToArgb() == normal.ToArgb() && button.ForeColor.ToArgb() == Color.White.ToArgb(),
+                        "Unexpected action colors: " + button.Text);
+                    foreach (Color state in new[] { button.FlatAppearance.MouseOverBackColor, button.FlatAppearance.MouseDownBackColor })
+                    {
+                        bool matches = normal.ToArgb() == Color.Black.ToArgb()
+                            ? state.R == state.G && state.G == state.B : state.G > state.R && state.G > state.B;
+                        Require(matches && 1.05 / (Luminance(state) + .05) >= 4.5, "Unreadable interaction color: " + button.Text);
+                    }
+                }
+            }
+            double background = Luminance(fill);
             double best = 1;
             for (int y = pixels.Height / 4; y < pixels.Height * 3 / 4; y++)
                 for (int x = pixels.Width / 8; x < pixels.Width * 7 / 8; x++)
@@ -136,15 +154,15 @@ internal static class MacroFormUiTests
                 picker.SelectedItem = "Nội Khoa";
                 filter.Checked = false;
                 RefreshState(form);
-                CheckButton(run, false);
+                CheckButton(run, false, Color.FromArgb(228, 239, 227));
                 CheckButton(preview, false);
-                CheckButton(stop, false);
+                CheckButton(stop, false, Color.FromArgb(64, 64, 64));
                 Require(!picker.Visible && summary.Visible && summary.Text.Contains("tất cả khoa")
                     && status.Text.Contains("Số phiếu lĩnh"), "Stale department or missing calibration hint");
                 Snapshot(form, args, "chua-hieu-chinh");
                 settings.Lookup.Captured = true;
                 RefreshState(form);
-                CheckButton(run, true);
+                CheckButton(run, true, Color.FromArgb(51, 115, 68));
                 CheckButton(preview, true);
                 Require(status.Text.Contains("Tất cả khoa"), "Incorrect unfiltered status");
                 filter.Checked = true;
@@ -159,8 +177,9 @@ internal static class MacroFormUiTests
                 type.GetField("running", Members).SetValue(form, true);
                 type.GetMethod("UpdateControls", Members).Invoke(form, null);
                 Require(!picker.Visible && summary.Visible && summary.Text.Contains("Nội tiết"), "Active filter not shown during run");
-                CheckButton(run, false);
-                CheckButton(stop, true);
+                CheckButton(run, false, Color.FromArgb(228, 239, 227));
+                CheckButton(stop, true, Color.Black);
+                Snapshot(form, args, "dang-chay");
                 type.GetField("running", Members).SetValue(form, false);
             }
             Console.WriteLine("PASS macro form layout, readiness, filters and button rendering.");

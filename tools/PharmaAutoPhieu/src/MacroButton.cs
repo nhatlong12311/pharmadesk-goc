@@ -5,6 +5,16 @@ namespace PharmaAutoPhieu
 {
     internal sealed class MacroButton : Button
     {
+        private readonly Color disabledBackground, disabledForeground;
+
+        public MacroButton() : this(Color.FromArgb(235, 232, 227), Color.FromArgb(80, 76, 70)) { }
+
+        public MacroButton(Color disabledBackground, Color disabledForeground)
+        {
+            this.disabledBackground = disabledBackground;
+            this.disabledForeground = disabledForeground;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Enabled)
@@ -15,8 +25,8 @@ namespace PharmaAutoPhieu
 
             // WinForms uses its own disabled text color even on a custom dark button.
             bool highContrast = SystemInformation.HighContrast;
-            Color background = highContrast ? SystemColors.Control : Color.FromArgb(235, 232, 227);
-            Color foreground = highContrast ? SystemColors.ControlText : Color.FromArgb(80, 76, 70);
+            Color background = highContrast ? SystemColors.Control : disabledBackground;
+            Color foreground = highContrast ? SystemColors.ControlText : disabledForeground;
             Color border = highContrast ? SystemColors.WindowFrame : Color.FromArgb(132, 124, 115);
             e.Graphics.Clear(background);
             ControlPaint.DrawBorder(e.Graphics, ClientRectangle, border, ButtonBorderStyle.Solid);
