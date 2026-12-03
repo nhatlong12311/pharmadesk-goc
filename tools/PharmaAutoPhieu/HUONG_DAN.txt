@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.10
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.11
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -7,6 +7,8 @@ CÁCH CHẠY
 2. Đưa màn hình Xuất dược nội bộ của FPT ra trước và nhấn F10.
    Cũng có thể bấm CHẠY, rồi chuyển sang FPT trong 3 giây.
 3. Nhấn F12 hoặc nút DỪNG để kết thúc phiên chạy liên tục.
+   Nếu Chạy và Thử đang khóa, đọc hướng dẫn ngay dưới hai nút. Khi tắt Lọc theo khoa,
+   phiên chạy áp dụng cho tất cả khoa. Có thể chọn và sao chép đường dẫn Thư mục RPT.
 
 TRÌNH TỰ MỖI VÒNG
 Esc → Ctrl+W → Enter → Ctrl+N → bấm ... cạnh Số phiếu lĩnh
@@ -79,7 +81,7 @@ Nếu FPT hiện hộp thoại khác hoặc đổi cửa sổ ngoài dự kiến
 dừng tại bước đang chạy để bạn kiểm tra.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.10 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.11 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 
