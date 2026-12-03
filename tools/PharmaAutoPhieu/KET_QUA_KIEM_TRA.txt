@@ -1,4 +1,4 @@
-﻿NGỦ XUẤT PHIẾU 2.6.10 · PHARMADESK 3.5.1
+﻿NGỦ XUẤT PHIẾU 2.6.11 · PHARMADESK
 Bản Windows .NET Framework 4.8, AnyCPU, C# 5. Kiểm tra EXE và thư viện đi kèm bằng SHA256.txt.
 
 Đạt 26 bài kiểm tra luồng, 76 phép kiểm tra hộp xác nhận và bộ kiểm tra cấu trúc RPT.
@@ -7,3 +7,10 @@ mã phiếu chưa nhận hoặc lặp, hộp cảnh báo, Xem trước tự mở
 lỗi ổ đĩa, dừng giữa chừng và chuyển file đã kiểm tra vào thư mục PharmaDesk.
 Đã thử bộ đọc cấu trúc với hai file Crystal Reports mẫu.
 Các phím FPT và hộp thoại Crystal được mô phỏng. Chưa kiểm chứng giao dịch trên FPT.eHospital thật.
+
+Đã chạy kiểm thử cửa sổ từ EXE phân phối bằng Microsoft Windows Forms (.NET 8) trên Wine.
+Đã kiểm tra tiêu đề, vùng cuộn, bộ lọc khoa, thông báo khi thiếu điểm bấm
+và màu chữ trên các nút Chạy, Thử, Dừng ở 96, 120 và 144 DPI.
+Tại 96 DPI và kích thước 849 × 684, độ tương phản của nút Chạy là 6,98:1
+khi bị khóa và 17,62:1 khi sẵn sàng. Có thể chạy lại bộ kiểm tra trên Windows
+với KIEM_TRA_LOGIC.cmd và .NET Framework 4.8.

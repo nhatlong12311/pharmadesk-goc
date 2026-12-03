@@ -8,23 +8,29 @@ namespace PharmaAutoPhieu
 {
     internal sealed class MacroForm : Form
     {
-        private static readonly Color Ink = Color.FromArgb(24, 22, 19), Muted = Color.FromArgb(103, 98, 93),
-            Surface = Color.FromArgb(244, 241, 237), CardColor = Color.FromArgb(253, 252, 251), Edge = Color.FromArgb(217, 211, 203);
+        private static readonly Color Ink = Palette(Color.FromArgb(24, 22, 19), SystemColors.ControlText),
+            Muted = Palette(Color.FromArgb(84, 79, 73), SystemColors.ControlText),
+            Surface = Palette(Color.FromArgb(244, 241, 237), SystemColors.Control),
+            CardColor = Palette(Color.FromArgb(253, 252, 251), SystemColors.Window),
+            Edge = Palette(Color.FromArgb(132, 124, 115), SystemColors.WindowFrame);
+        private static readonly string MacroVersion = typeof(MacroForm).Assembly.GetName().Version.ToString(3);
         private readonly ToolTip tips = new ToolTip();
         private MacroSettings settings;
         private readonly Label status = new Label();
         private readonly Label lookupStatus = new Label();
-        private readonly Button fieldButton = new Button();
-        private readonly Button exportPointButton = new Button();
+        private readonly Button fieldButton = new MacroButton();
+        private readonly Button exportPointButton = new MacroButton();
         private readonly RichTextBox logBox = new RichTextBox();
-        private readonly Button lookupButton = new Button();
-        private readonly Button previewButton = new Button();
-        private readonly Button runButton = new Button();
-        private readonly Button stopButton = new Button();
-        private readonly Button fastButton = new Button();
+        private readonly Button lookupButton = new MacroButton();
+        private readonly Button previewButton = new MacroButton();
+        private readonly Button runButton = new MacroButton();
+        private readonly Button stopButton = new MacroButton();
+        private readonly Button fastButton = new MacroButton();
         private readonly CheckBox requireSaveNotice = new CheckBox();
         private readonly CheckBox exportRpt = new CheckBox();
         private readonly CheckBox filterByDepartment = new CheckBox();
+        private readonly TableLayoutPanel departmentInputs = Row(42, 58);
+        private readonly Label departmentSummary = new Label();
         private readonly TextBox departmentSearch = new TextBox();
         private readonly ComboBox departmentPicker = new ComboBox();
         private readonly NumericUpDown delay = new NumericUpDown();
@@ -49,7 +55,7 @@ namespace PharmaAutoPhieu
             Size = new Size(870, 705); MinimumSize = new Size(620, 460);
             Font = new Font("Segoe UI", 9.5F); AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
-            BackColor = Color.FromArgb(247, 245, 243); ForeColor = Ink;
+            BackColor = Palette(Color.FromArgb(247, 245, 243), SystemColors.Control); ForeColor = Ink;
             string loadError = "";
             try { settings = MacroSettingsStore.Load(); }
             catch (Exception ex) { settings = new MacroSettings(); loadError = ex.Message; }
@@ -65,14 +71,9 @@ namespace PharmaAutoPhieu
             {
                 FitWindow(); UpdateControls();
                 if (loadError.Length > 0) SetStatus("Chưa đọc được điểm bấm cũ: " + loadError, true);
-                else if (filterByDepartment.Checked && departmentPicker.SelectedIndex < 0)
-                    SetStatus("Chọn tên khoa trong danh sách để chạy lọc theo khoa.", true);
-                else if (settings.ImportedLegacy && settings.Ready)
-                    SetStatus("Đã dùng lại điểm bấm nút ... Khi đang ở FPT, nhấn F10 để chạy ngay.", false);
-                else if (settings.Ready) SetStatus("Sẵn sàng. Khi đang ở FPT, nhấn F10 để chạy ngay.", false);
-                else SetStatus("Chọn nút ... cạnh Số phiếu lĩnh để bắt đầu.", false);
+                else ShowReadiness();
                 ReportHotkeyProblems();
-                Log("Macro 2.6.10 · F10 chạy liên tục · F12 dừng.");
+                Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
             };
         }
 
@@ -80,42 +81,43 @@ namespace PharmaAutoPhieu
         {
             var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             var root = Grid(1);
-            root.Dock = DockStyle.None;
             root.Padding = new Padding(18, 12, 18, 12);
-            foreach (int height in new[] { 62, 239, 68, 50, 52, 26 }) root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            foreach (int height in new[] { 239, 68, 50, 52, 26 }) root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowCount = root.RowStyles.Count;
             viewport.Controls.Add(root);
             Controls.Add(viewport);
-            Action resize = delegate {
-                Size available = viewport.ClientSize;
-                int minHeight = 625 * DeviceDpi / 96;
-                int minWidth = 710 * DeviceDpi / 96;
-                root.Size = new Size(Math.Max(minWidth, available.Width), Math.Max(minHeight, available.Height));
+            viewport.AutoScrollMinSize = new Size(710, 625);
+            Shown += delegate {
+                viewport.AutoScrollMinSize = new Size(710 * DeviceDpi / 96, 625 * DeviceDpi / 96);
             };
-            viewport.ClientSizeChanged += delegate { resize(); };
-            Shown += delegate { resize(); };
-            resize();
 
-            var header = Grid(1, 80);
-            header.ColumnStyles[1] = new ColumnStyle(SizeType.Absolute, 66);
-            var title = Label("Ngủ xuất phiếu", 19F, FontStyle.Bold);
-            title.AccessibleName = "Ngủ xuất phiếu";
-            var heading = Grid(1);
-            heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 19));
-            heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var header = Grid(100, 1);
+            header.AutoSize = true;
+            header.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            header.Dock = DockStyle.Top;
+            header.Padding = new Padding(0, 0, 0, 8);
+            header.ColumnStyles[1].SizeType = SizeType.AutoSize;
+            header.RowCount = 2;
+            header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var brand = Label("PharmaDesk   /   FPT.eHospital", 9F, FontStyle.Bold);
+            brand.AutoSize = true;
             brand.ForeColor = Muted;
-            heading.Controls.Add(brand, 0, 0);
-            heading.Controls.Add(title, 0, 1);
-            header.Controls.Add(heading, 0, 0);
-            var version = Label("2.6.10", 9F, FontStyle.Regular);
+            var title = Label("Ngủ xuất phiếu", 19F, FontStyle.Bold);
+            title.AutoSize = true;
+            title.AccessibleName = title.Text;
+            var version = Label(MacroVersion, 9F, FontStyle.Regular);
+            version.AutoSize = true;
             version.ForeColor = Muted;
             version.TextAlign = ContentAlignment.MiddleRight;
-            header.Controls.Add(version, 1, 0);
+            header.Controls.Add(brand, 0, 0);
+            header.Controls.Add(title, 0, 1);
+            header.Controls.Add(version, 1, 1);
             root.Controls.Add(header, 0, 0);
 
-            var columns = Grid(55, 45);
+            var columns = Row(55, 45);
             var filters = Card("Thiết lập phiên", 29, 31, 37, 34, 38, 33);
             var points = Card("Hiệu chỉnh FPT", 29, 35, 35, 35, 33, 35);
             filters.Margin = new Padding(0, 1, 6, 6);
@@ -127,7 +129,6 @@ namespace PharmaAutoPhieu
             filterByDepartment.Text = "Lọc theo khoa";
             filterByDepartment.Dock = DockStyle.Fill;
             filters.Controls.Add(filterByDepartment, 0, 1);
-            var picker = Grid(42, 58);
             departmentSearch.AccessibleName = "Tìm khoa";
             departmentSearch.HandleCreated += delegate {
                 MacroGuiNative.SetCueBanner(departmentSearch.Handle, 0x1501, new IntPtr(1), "Tìm khoa…");
@@ -144,18 +145,24 @@ namespace PharmaAutoPhieu
                 departmentPicker.DroppedDown = true;
                 e.SuppressKeyPress = true;
             };
-            picker.Controls.Add(departmentSearch, 0, 0);
-            picker.Controls.Add(departmentPicker, 1, 0);
-            filters.Controls.Add(picker, 0, 2);
+            departmentInputs.Controls.Add(departmentSearch, 0, 0);
+            departmentInputs.Controls.Add(departmentPicker, 1, 0);
+            var departmentArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            departmentArea.Controls.Add(departmentInputs);
+            departmentSummary.Dock = DockStyle.Fill;
+            departmentSummary.TextAlign = ContentAlignment.MiddleLeft;
+            departmentSummary.ForeColor = Muted;
+            departmentArea.Controls.Add(departmentSummary);
+            filters.Controls.Add(departmentArea, 0, 2);
 
-            var options = Grid(42, 58);
+            var options = Row(42, 58);
             exportRpt.Text = "Xuất RPT";
             requireSaveNotice.Text = "Chờ xác nhận lưu";
             exportRpt.Dock = requireSaveNotice.Dock = DockStyle.Fill;
             options.Controls.Add(exportRpt, 0, 0);
             options.Controls.Add(requireSaveNotice, 1, 0);
             filters.Controls.Add(options, 0, 3);
-            var speed = Grid(46, 22, 32);
+            var speed = Row(46, 22, 32);
             speed.Controls.Add(Label("Chờ mỗi bước (ms)", 9F, FontStyle.Regular), 0, 0);
             delay.Minimum = 50; delay.Maximum = 3000; delay.Value = 100; delay.Increment = 50;
             delay.Dock = DockStyle.Fill;
@@ -164,11 +171,18 @@ namespace PharmaAutoPhieu
             fastButton.Click += delegate { ChooseFastPreset(); };
             speed.Controls.Add(fastButton, 2, 0);
             filters.Controls.Add(speed, 0, 4);
-            var folder = Label("Thư mục RPT   " + RptFile.OutputFolder, 8.5F, FontStyle.Regular);
-            folder.AutoEllipsis = true;
-            folder.ForeColor = Muted;
+            var location = Row(1, 100);
+            location.ColumnStyles[0].SizeType = SizeType.AutoSize;
+            var folderCaption = Label("Thư mục RPT", 9F, FontStyle.Regular);
+            folderCaption.AutoSize = true;
+            location.Controls.Add(folderCaption, 0, 0);
+            var folder = new TextBox {
+                AccessibleName = "Đường dẫn thư mục RPT", Text = RptFile.OutputFolder, ReadOnly = true,
+                Dock = DockStyle.Fill, BackColor = CardColor, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle
+            };
+            location.Controls.Add(folder, 1, 0);
             tips.SetToolTip(folder, RptFile.OutputFolder);
-            filters.Controls.Add(folder, 0, 5);
+            filters.Controls.Add(location, 0, 5);
             tips.SetToolTip(departmentSearch, "Gõ một phần tên khoa, có dấu hoặc không dấu.");
             tips.SetToolTip(requireSaveNotice, "Chỉ tiếp tục khi FPT báo lưu thành công cho lượt hiện tại.");
 
@@ -200,21 +214,19 @@ namespace PharmaAutoPhieu
             };
             filterByDepartment.CheckedChanged += delegate {
                 updateFlow(); UpdateControls();
-                if (filterByDepartment.Checked && departmentPicker.SelectedIndex < 0)
-                    SetStatus("Gõ tên khoa rồi chọn kết quả trong danh sách.", false);
+                if (!running) ShowReadiness();
             };
             departmentPicker.SelectedIndexChanged += delegate {
                 UpdateControls();
-                if (filterByDepartment.Checked && departmentPicker.SelectedIndex >= 0)
-                    SetStatus("Khoa đã chọn: " + departmentPicker.SelectedItem, false);
+                if (!running) ShowReadiness();
             };
             exportRpt.CheckedChanged += delegate { updateFlow(); };
             updateFlow();
 
-            var actions = Grid(43, 35, 22);
-            ButtonStyle(runButton, "Chạy liên tục · F10", Ink, CardColor);
+            var actions = Row(43, 35, 22);
+            ButtonStyle(runButton, "Chạy liên tục · F10", Palette(Ink, SystemColors.Highlight), Palette(CardColor, SystemColors.HighlightText));
             ButtonStyle(previewButton, "Thử 1 vòng · Chưa lưu", CardColor, Ink);
-            ButtonStyle(stopButton, "Dừng · F12", Surface, Color.FromArgb(152, 47, 51));
+            ButtonStyle(stopButton, "Dừng · F12", Surface, Palette(Color.FromArgb(142, 32, 40), SystemColors.ControlText));
             runButton.Click += delegate { StartRun(false, false); };
             previewButton.Click += delegate { StartRun(true, false); };
             stopButton.Click += delegate { RequestStop(); };
@@ -244,11 +256,25 @@ namespace PharmaAutoPhieu
             return table;
         }
 
+        private static TableLayoutPanel Row(params int[] weights)
+        {
+            var row = Grid(weights);
+            row.RowCount = 1;
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            return row;
+        }
+
+        private static Color Palette(Color normal, Color accessible)
+        {
+            return SystemInformation.HighContrast ? accessible : normal;
+        }
+
         private TableLayoutPanel Card(string heading, params int[] rows)
         {
             var card = Grid(100);
             card.BackColor = CardColor;
             card.Padding = new Padding(11, 8, 11, 8);
+            card.RowCount = rows.Length;
             foreach (int height in rows) card.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             card.Controls.Add(Label(heading, 11F, FontStyle.Bold), 0, 0);
             card.Paint += delegate(object sender, PaintEventArgs e) {
@@ -272,6 +298,11 @@ namespace PharmaAutoPhieu
             button.FlatAppearance.BorderColor = back == Ink ? Ink : Edge;
             button.BackColor = back;
             button.ForeColor = fore;
+            if (button == runButton)
+            {
+                button.FlatAppearance.MouseOverBackColor = Palette(Color.FromArgb(52, 48, 43), SystemColors.Highlight);
+                button.FlatAppearance.MouseDownBackColor = Palette(Color.Black, SystemColors.Highlight);
+            }
             button.Font = new Font(Font.FontFamily, 9F, FontStyle.Bold);
             button.UseVisualStyleBackColor = false;
         }
@@ -294,7 +325,11 @@ namespace PharmaAutoPhieu
                 (settings.ExportButtonPoint != null && settings.ExportButtonPoint.Captured ? "  ·  Export: đã chọn" : "  ·  Export: chưa chọn");
             fieldButton.Enabled = lookupButton.Enabled = exportPointButton.Enabled = !running && captureHotkeyAvailable;
             requireSaveNotice.Enabled = filterByDepartment.Enabled = exportRpt.Enabled = !running;
-            departmentSearch.Enabled = !running && filterByDepartment.Checked;
+            bool showPicker = filterByDepartment.Checked && !running;
+            departmentInputs.Visible = showPicker;
+            departmentSummary.Visible = !showPicker;
+            departmentSummary.Text = filterByDepartment.Checked ? "Khoa: " + departmentPicker.SelectedItem : "Áp dụng cho tất cả khoa";
+            departmentSearch.Enabled = showPicker;
             departmentPicker.Enabled = departmentSearch.Enabled && departmentPicker.Items.Count > 0;
             previewButton.Enabled = runButton.Enabled = !running && settings.Ready &&
                 (!filterByDepartment.Checked || departmentPicker.SelectedIndex >= 0);
@@ -302,6 +337,18 @@ namespace PharmaAutoPhieu
             stopButton.Enabled = running;
             runButton.Text = runHotkeyAvailable ? "Chạy liên tục · F10" : "Chạy liên tục";
         }
+        private void ShowReadiness()
+        {
+            if (!settings.Ready)
+                SetStatus("Chọn nút … cạnh Số phiếu lĩnh để bật Chạy và Thử.", true);
+            else if (filterByDepartment.Checked && departmentPicker.SelectedIndex < 0)
+                SetStatus("Chọn tên khoa trong danh sách để chạy lọc theo khoa.", true);
+            else if (filterByDepartment.Checked)
+                SetStatus("Sẵn sàng · " + departmentPicker.SelectedItem + ".", false);
+            else
+                SetStatus("Sẵn sàng · Tất cả khoa.", false);
+        }
+
         private void UpdateDepartmentResults()
         {
             string selectedDepartment = departmentPicker.SelectedItem as string;
@@ -335,8 +382,8 @@ namespace PharmaAutoPhieu
         {
             status.Text = text;
             tips.SetToolTip(status, text);
-            status.ForeColor = warning ? Color.FromArgb(117, 80, 30) : Ink;
-            status.BackColor = warning ? Color.FromArgb(245, 234, 212) : Surface;
+            status.ForeColor = warning ? Palette(Color.FromArgb(102, 63, 14), SystemColors.InfoText) : Ink;
+            status.BackColor = warning ? Palette(Color.FromArgb(245, 234, 212), SystemColors.Info) : Surface;
         }
         private void Log(string text)
         {

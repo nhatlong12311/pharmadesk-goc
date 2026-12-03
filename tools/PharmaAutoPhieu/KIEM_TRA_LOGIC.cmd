@@ -21,5 +21,11 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 test-output\RptFileTests.exe
 if errorlevel 1 exit /b 1
+copy /y PharmaAutoPhieu_Macro.exe test-output\PharmaAutoPhieu_Macro.exe >nul
+if errorlevel 1 exit /b 1
+"%PHARMA_CSC%" /nologo /codepage:65001 /target:exe /out:test-output\MacroFormUiTests.exe /reference:PharmaAutoPhieu_Macro.exe,System.dll,System.Drawing.dll,System.Windows.Forms.dll tests\MacroFormUiTests.cs
+if errorlevel 1 exit /b 1
+test-output\MacroFormUiTests.exe
+if errorlevel 1 exit /b 1
 pause
 exit /b 0
