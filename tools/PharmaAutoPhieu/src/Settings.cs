@@ -24,11 +24,13 @@ namespace PharmaAutoPhieu
         public bool FilterByDepartment;
         public bool ExportRpt;
         public bool RequireSaveNotice;
-        public string DepartmentName = "";
+        public string TypedDepartmentName = "";
+        public MacroPoint Department = new MacroPoint();
         public MacroPoint VoucherField = new MacroPoint();
         public MacroPoint Lookup = new MacroPoint();
         public MacroPoint ExportButtonPoint = new MacroPoint();
         [XmlIgnore] public bool ImportedLegacy;
+        [XmlIgnore] public bool HasDepartmentPoint { get { return Department != null && Department.Captured; } }
         [XmlIgnore] public bool Ready { get { return Lookup != null && Lookup.Captured && !String.IsNullOrEmpty(ProcessName); } }
     }
 
@@ -54,6 +56,7 @@ namespace PharmaAutoPhieu
             settings.ScreenTitle = Text(root, "ScreenTitle", settings.ScreenTitle);
             settings.LookupTitle = Text(root, "LookupTitle", settings.LookupTitle);
             settings.Lookup = OldPoint(root.SelectSingleNode("Points/CalibrationPoint[Key='lookup']"));
+            settings.Department = OldPoint(root.SelectSingleNode("Points/CalibrationPoint[Key='department']"));
             settings.ImportedLegacy = settings.Lookup.Captured;
             return settings;
         }

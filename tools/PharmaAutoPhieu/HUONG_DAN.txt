@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.12
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.13
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -12,8 +12,19 @@ CÁCH CHẠY
 
 TRÌNH TỰ MỖI VÒNG
 Esc → Ctrl+W → Enter → Ctrl+N → bấm ... cạnh Số phiếu lĩnh
-→ F6 Tổng hợp → F8 1 → Enter → F5 → Enter → Ctrl+S.
-Macro dùng dấu = mặc định trong bảng FPT.
+→ F6 Tổng hợp → F8 1 → Enter. Macro dùng dấu = mặc định của FPT.
+Nếu bật Lọc theo khoa, macro điền tên đã nhập rồi nhấn Alt+3 để lọc tiếp.
+Tắt Xuất RPT: bấm tiêu đề Nơi lĩnh một lần → F5 → Enter → Ctrl+S.
+Bật Xuất RPT: F5 → Enter → Ctrl+S → xuất báo cáo.
+Sau khi lưu và hoàn tất các bước của chế độ đang dùng, vòng mới bắt đầu bằng
+Esc → Ctrl+W → Enter → Ctrl+N. Thử 1 vòng dừng trước Ctrl+S.
+
+CHỌN VỊ TRÍ CỘT NƠI LĨNH
+Khi tắt Xuất RPT, bấm Chọn tiêu đề cột Nơi lĩnh trong phần Hiệu chỉnh FPT.
+Mở hộp Số phiếu lĩnh, trỏ chuột vào tiêu đề cột Nơi lĩnh rồi nhấn Ctrl+Alt+F10.
+Macro dùng lại điểm này cho mỗi vòng. Nếu đổi kích thước, tỷ lệ hiển thị hoặc
+vị trí cột trong bảng FPT, hãy chọn lại tiêu đề. Khi bật Xuất RPT, nút hiệu
+chỉnh này chuyển thành Chọn nút Export và dùng vị trí đã lưu riêng cho Export.
 
 TÙY CHỌN XUẤT RPT
 Tích Xuất RPT để sau Ctrl+S, macro nhấn Ctrl+M mở Xem trước BCDP_021,
@@ -45,7 +56,7 @@ trong lúc xuất. Chúng có thể lóe lên tùy phiên bản Windows hoặc C
 Macro dùng quyền hiện có và hoạt động trong phiên Windows đang mở eHospital.
 
 CHỌN VỊ TRÍ NÚT EXPORT ĐỂ XUẤT NHANH
-1. Bấm CHỌN NÚT EXPORT trong macro.
+1. Bật Xuất RPT rồi bấm Chọn nút Export trong macro.
 2. Trong FPT, mở Xem trước BCDP_021 bằng Ctrl+M. Rê chuột vào giữa
    biểu tượng Export đầu tiên ở góc trên bên trái và nhấn Ctrl+Alt+F10.
 3. Khi macro báo đã lưu điểm, đóng bản Xem trước vừa mở rồi chạy F10
@@ -57,14 +68,12 @@ kích thước, DPI hoặc bố cục cửa sổ xem trước, hãy chọn lại
 Macro bấm Export một lần và chờ tối đa 20 giây cho hộp lưu thuộc đúng cửa sổ xem trước.
 
 LỌC THEO KHOA
-Tích Lọc theo khoa. Gõ một phần tên vào ô Tìm khoa rồi mở danh sách
-hoặc nhấn phím Xuống để chọn kết quả. Ô tìm chấp nhận chữ có dấu
-hoặc không dấu, ví dụ noi tiet để tìm Nội tiết trong 18 khoa.
-Xóa ô Tìm khoa để xem toàn bộ danh sách. Chọn khoa trước khi nhấn
-F10 hoặc bấm CHẠY. Sau khi lọc Tổng hợp = 1, macro
-thực hiện F6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3 (Lọc tiếp)
-rồi F5 → Enter → Ctrl+S. Điều kiện khoa được áp dụng ở mỗi vòng.
-Bỏ tích Lọc theo khoa để chạy theo Tổng hợp = 1 cho mọi khoa.
+Bật Lọc theo khoa và nhập tên khoa như hiển thị trong FPT. Có thể nhập cả tên
+khoa mới. Mỗi vòng, sau Tổng hợp = 1, macro thực hiện F6 Nơi lĩnh → F8,
+điền tên vừa nhập rồi nhấn Enter → Alt+3. Macro giữ nguyên chữ và dấu,
+chỉ bỏ khoảng trắng ở hai đầu. Khi tắt lọc, macro áp dụng cho tất cả khoa.
+Bản nâng cấp để trống ô nhập nếu trước đây bạn chỉ chọn khoa từ danh sách.
+Sau khi chạy, ô này nhớ tên bạn đã gõ cho lần mở tiếp theo.
 
 SAU KHI CHỌN PHIẾU
 Nếu hộp chọn còn mở sau F5 → Enter, chương trình chờ FPT tối đa
@@ -75,13 +84,15 @@ Nếu bố cục FPT không cho tự nhận ô cạnh nút ..., bấm Ô SỐ PH
 trỏ vào chính ô chứa mã phiếu trong FPT rồi nhấn Ctrl+Alt+F10 một lần.
 Nếu FPT không cung cấp giá trị của ô cho Windows, macro dừng trước khi lưu.
 Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu trong một phiên.
-Nếu FPT còn hỏi bỏ thay đổi khi đóng phiếu vừa gửi Ctrl+S, macro để nguyên hộp thoại.
+Sau Ctrl+W, macro gửi Enter đúng một lần cho màn hình FPT hoặc hộp thoại do
+màn hình này mở, rồi chờ về màn hình xuất trước khi gửi Ctrl+N. Enter xác nhận
+nút mặc định (Yes trong hộp “Bạn có muốn bỏ qua hay không?”).
 Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
-Nếu FPT hiện hộp thoại khác hoặc đổi cửa sổ ngoài dự kiến, macro
+Ngoài bước xác nhận Ctrl+W → Enter, nếu FPT hiện hộp thoại khác hoặc đổi cửa sổ ngoài dự kiến, macro
 dừng tại bước đang chạy để bạn kiểm tra.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.12 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.13 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 

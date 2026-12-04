@@ -19,7 +19,7 @@ namespace PharmaAutoPhieu
         private readonly Label status = new Label();
         private readonly Label lookupStatus = new Label();
         private readonly Button fieldButton = new MacroButton();
-        private readonly Button exportPointButton = new MacroButton();
+        private readonly Button modePointButton = new MacroButton();
         private readonly RichTextBox logBox = new RichTextBox();
         private readonly Button lookupButton = new MacroButton();
         private readonly Button previewButton = new MacroButton();
@@ -29,17 +29,14 @@ namespace PharmaAutoPhieu
         private readonly CheckBox requireSaveNotice = new CheckBox();
         private readonly CheckBox exportRpt = new CheckBox();
         private readonly CheckBox filterByDepartment = new CheckBox();
-        private readonly TableLayoutPanel departmentInputs = Row(42, 58);
         private readonly Label departmentSummary = new Label();
-        private readonly TextBox departmentSearch = new TextBox();
-        private readonly ComboBox departmentPicker = new ComboBox();
+        private readonly TextBox departmentName = new TextBox();
         private readonly NumericUpDown delay = new NumericUpDown();
         private readonly System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer();
         private CancellationTokenSource cancellation;
         private bool running, closeAfterStop, captureHotkeyAvailable, runHotkeyAvailable;
         private bool keepFptFocus;
-        private bool pendingCapture;
-        private bool captureExportButton, captureField;
+        private CaptureTarget? pendingCapture;
         private int countdown;
         private MacroOptions nextOptions;
         private IntPtr keyboardHook;
@@ -61,7 +58,7 @@ namespace PharmaAutoPhieu
             catch (Exception ex) { settings = new MacroSettings(); loadError = ex.Message; }
             BuildLayout();
             delay.Value = Math.Max(delay.Minimum, Math.Min(delay.Maximum, settings.DelayMs));
-            departmentPicker.SelectedIndex = departmentPicker.Items.IndexOf(settings.DepartmentName ?? "");
+            departmentName.Text = settings.TypedDepartmentName ?? "";
             filterByDepartment.Checked = settings.FilterByDepartment;
             exportRpt.Checked = settings.ExportRpt;
             requireSaveNotice.Checked = settings.RequireSaveNotice;
@@ -129,26 +126,13 @@ namespace PharmaAutoPhieu
             filterByDepartment.Text = "Lọc theo khoa";
             filterByDepartment.Dock = DockStyle.Fill;
             filters.Controls.Add(filterByDepartment, 0, 1);
-            departmentSearch.AccessibleName = "Tìm khoa";
-            departmentSearch.HandleCreated += delegate {
-                MacroGuiNative.SetCueBanner(departmentSearch.Handle, 0x1501, new IntPtr(1), "Tìm khoa…");
+            departmentName.AccessibleName = "Tên khoa cần lọc";
+            departmentName.Dock = DockStyle.Top;
+            departmentName.HandleCreated += delegate {
+                MacroGuiNative.SetCueBanner(departmentName.Handle, 0x1501, new IntPtr(1), "Nhập tên khoa như trong FPT…");
             };
-            departmentPicker.AccessibleName = "Tên khoa";
-            departmentSearch.Dock = departmentPicker.Dock = DockStyle.Fill;
-            departmentPicker.DropDownStyle = ComboBoxStyle.DropDownList;
-            departmentPicker.Items.AddRange(DepartmentSearch.Find(""));
-            departmentPicker.MaxDropDownItems = departmentPicker.Items.Count;
-            departmentSearch.TextChanged += delegate { UpdateDepartmentResults(); };
-            departmentSearch.KeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.KeyCode != Keys.Down || departmentPicker.Items.Count == 0) return;
-                departmentPicker.Focus();
-                departmentPicker.DroppedDown = true;
-                e.SuppressKeyPress = true;
-            };
-            departmentInputs.Controls.Add(departmentSearch, 0, 0);
-            departmentInputs.Controls.Add(departmentPicker, 1, 0);
-            var departmentArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
-            departmentArea.Controls.Add(departmentInputs);
+            var departmentArea = new Panel { Dock = DockStyle.Fill, Margin = new Padding(3) };
+            departmentArea.Controls.Add(departmentName);
             departmentSummary.Dock = DockStyle.Fill;
             departmentSummary.TextAlign = ContentAlignment.MiddleLeft;
             departmentSummary.ForeColor = Muted;
@@ -183,18 +167,18 @@ namespace PharmaAutoPhieu
             location.Controls.Add(folder, 1, 0);
             tips.SetToolTip(folder, RptFile.OutputFolder);
             filters.Controls.Add(location, 0, 5);
-            tips.SetToolTip(departmentSearch, "Gõ một phần tên khoa, có dấu hoặc không dấu.");
+            tips.SetToolTip(departmentName, "Macro điền tên bạn nhập vào F8 của điều kiện Nơi lĩnh.");
             tips.SetToolTip(requireSaveNotice, "Chỉ tiếp tục khi FPT báo lưu thành công cho lượt hiện tại.");
 
             ButtonStyle(lookupButton, "Chọn nút … cạnh Số phiếu lĩnh", Surface, Ink);
             ButtonStyle(fieldButton, "Chọn ô Số phiếu lĩnh", Surface, Ink);
-            ButtonStyle(exportPointButton, "Chọn nút Export", Surface, Ink);
-            lookupButton.Click += delegate { ArmCapture(false); };
-            fieldButton.Click += delegate { ArmCapture(false, true); };
-            exportPointButton.Click += delegate { ArmCapture(true); };
+            ButtonStyle(modePointButton, "Chọn nút Export", Surface, Ink);
+            lookupButton.Click += delegate { ArmCapture(CaptureTarget.Lookup); };
+            fieldButton.Click += delegate { ArmCapture(CaptureTarget.VoucherField); };
+            modePointButton.Click += delegate { ArmCapture(exportRpt.Checked ? CaptureTarget.Export : CaptureTarget.DepartmentHeader); };
             points.Controls.Add(lookupButton, 0, 1);
             points.Controls.Add(fieldButton, 0, 2);
-            points.Controls.Add(exportPointButton, 0, 3);
+            points.Controls.Add(modePointButton, 0, 3);
             var captureHint = Label("Ghi vị trí bằng Ctrl+Alt+F10 trong FPT.", 8.5F, FontStyle.Regular);
             captureHint.ForeColor = Muted;
             points.Controls.Add(captureHint, 0, 4);
@@ -210,17 +194,20 @@ namespace PharmaAutoPhieu
             Action updateFlow = delegate {
                 flow.Text = "Esc → Ctrl+W → Enter → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
                     (filterByDepartment.Checked ? "\nF6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3" : "") +
-                    "\nF5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
+                    (exportRpt.Checked ? "\n" : "\nBấm Nơi lĩnh 1 lần → ") + "F5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
             };
             filterByDepartment.CheckedChanged += delegate {
                 updateFlow(); UpdateControls();
                 if (!running) ShowReadiness();
             };
-            departmentPicker.SelectedIndexChanged += delegate {
+            departmentName.TextChanged += delegate {
                 UpdateControls();
                 if (!running) ShowReadiness();
             };
-            exportRpt.CheckedChanged += delegate { updateFlow(); };
+            exportRpt.CheckedChanged += delegate {
+                updateFlow(); UpdateControls();
+                if (!running) ShowReadiness();
+            };
             updateFlow();
 
             var actions = Row(43, 35, 22);
@@ -325,51 +312,41 @@ namespace PharmaAutoPhieu
         }
         private void UpdateControls()
         {
-            lookupStatus.Text = (settings.Lookup != null && settings.Lookup.Captured ? "Nút ...: đã chọn" : "Nút ...: chưa chọn") +
-                (settings.ExportButtonPoint != null && settings.ExportButtonPoint.Captured ? "  ·  Export: đã chọn" : "  ·  Export: chưa chọn");
-            fieldButton.Enabled = lookupButton.Enabled = exportPointButton.Enabled = !running && captureHotkeyAvailable;
+            bool export = exportRpt.Checked;
+            modePointButton.Text = export ? "Chọn nút Export" : "Chọn tiêu đề cột Nơi lĩnh";
+            bool modePointSet = export ? settings.ExportButtonPoint != null && settings.ExportButtonPoint.Captured : settings.HasDepartmentPoint;
+            lookupStatus.Text = (settings.Lookup != null && settings.Lookup.Captured ? "Nút …: đã chọn" : "Nút …: chưa chọn") +
+                (export ? "  ·  Export: " : "  ·  Cột Nơi lĩnh: ") + (modePointSet ? "đã chọn" : "chưa chọn");
+            fieldButton.Enabled = lookupButton.Enabled = modePointButton.Enabled = !running && captureHotkeyAvailable;
             requireSaveNotice.Enabled = filterByDepartment.Enabled = exportRpt.Enabled = !running;
-            bool showPicker = filterByDepartment.Checked && !running;
-            departmentInputs.Visible = showPicker;
-            departmentSummary.Visible = !showPicker;
-            departmentSummary.Text = filterByDepartment.Checked ? "Khoa: " + departmentPicker.SelectedItem : "Áp dụng cho tất cả khoa";
-            departmentSearch.Enabled = showPicker;
-            departmentPicker.Enabled = departmentSearch.Enabled && departmentPicker.Items.Count > 0;
-            previewButton.Enabled = runButton.Enabled = !running && settings.Ready &&
-                (!filterByDepartment.Checked || departmentPicker.SelectedIndex >= 0);
+            departmentName.Visible = filterByDepartment.Checked && !running;
+            departmentSummary.Visible = !filterByDepartment.Checked || running;
+            departmentSummary.Text = filterByDepartment.Checked ? "Khoa: " + departmentName.Text.Trim() : "Áp dụng cho tất cả khoa";
+            previewButton.Enabled = !running && StartProblem(true) == null;
+            runButton.Enabled = !running && StartProblem(false) == null;
             delay.Enabled = fastButton.Enabled = !running;
             stopButton.Enabled = running;
             runButton.Text = runHotkeyAvailable ? "Chạy liên tục · F10" : "Chạy liên tục";
         }
-        private void ShowReadiness()
+        private string StartProblem(bool preview)
         {
-            if (!settings.Ready)
-                SetStatus("Chọn nút … cạnh Số phiếu lĩnh để bật Chạy và Thử.", true);
-            else if (filterByDepartment.Checked && departmentPicker.SelectedIndex < 0)
-                SetStatus("Chọn tên khoa trong danh sách để chạy lọc theo khoa.", true);
-            else if (filterByDepartment.Checked)
-                SetStatus("Sẵn sàng · " + departmentPicker.SelectedItem + ".", false);
-            else
-                SetStatus("Sẵn sàng · Tất cả khoa.", false);
+            if (!settings.Ready) return "Chọn nút … cạnh Số phiếu lĩnh để bật Chạy và Thử.";
+            if (!exportRpt.Checked && !settings.HasDepartmentPoint)
+                return "Chọn tiêu đề cột Nơi lĩnh để sắp xếp khi tắt Xuất RPT.";
+            if (filterByDepartment.Checked && String.IsNullOrWhiteSpace(departmentName.Text))
+                return "Nhập tên khoa cần lọc.";
+            if (!preview && exportRpt.Checked && (settings.ExportButtonPoint == null || !settings.ExportButtonPoint.Captured))
+                return "Chọn nút Export để chạy xuất RPT. Bạn vẫn có thể thử một vòng.";
+            return null;
         }
 
-        private void UpdateDepartmentResults()
+        private void ShowReadiness()
         {
-            string selectedDepartment = departmentPicker.SelectedItem as string;
-            departmentPicker.BeginUpdate();
-            try
-            {
-                departmentPicker.Items.Clear();
-                departmentPicker.Items.AddRange(DepartmentSearch.Find(departmentSearch.Text));
-                departmentPicker.SelectedIndex = selectedDepartment == null ? -1 : departmentPicker.Items.IndexOf(selectedDepartment);
-            }
-            finally { departmentPicker.EndUpdate(); }
-            UpdateControls();
-            if (departmentPicker.Items.Count == 0)
-                SetStatus("Không tìm thấy khoa. Hãy thử một phần tên khác.", true);
-            else if (departmentPicker.SelectedIndex < 0)
-                SetStatus("Mở danh sách hoặc nhấn ↓ trong ô Tìm khoa để chọn kết quả.", false);
+            string problem = StartProblem(false);
+            if (problem != null) SetStatus(problem, true);
+            else SetStatus("Sẵn sàng · " + (filterByDepartment.Checked ? departmentName.Text.Trim() : "Tất cả khoa") + ".", false);
         }
+
         private void ChooseFastPreset()
         {
             if (running) return;
@@ -421,8 +398,8 @@ namespace PharmaAutoPhieu
             if (m.Msg == 0x0312 && !running)
             {
                 int id = m.WParam.ToInt32();
-                if (id == CaptureHotkey && pendingCapture) CaptureSelection();
-                else if (id == RunHotkey && runHotkeyAvailable && !pendingCapture)
+                if (id == CaptureHotkey && pendingCapture.HasValue) CaptureSelection();
+                else if (id == RunHotkey && runHotkeyAvailable && !pendingCapture.HasValue)
                 {
                     if (!settings.Ready) SetStatus("Chọn nút ... cạnh Số phiếu lĩnh trước khi dùng F10.", true);
                     else if (IsFptForeground()) StartRun(false, true);
@@ -451,34 +428,45 @@ namespace PharmaAutoPhieu
             }
             catch { return false; }
         }
-        private void ArmCapture(bool exportButton, bool field = false)
+        private void ArmCapture(CaptureTarget target)
         {
             if (running || !captureHotkeyAvailable) return;
-            pendingCapture = true;
-            captureExportButton = exportButton; captureField = field;
-            string instructions = exportButton
-                ? "Mở Xem trước BCDP_021, trỏ vào nút Export đầu tiên rồi nhấn Ctrl+Alt+F10."
-                : field ? "Trỏ vào bên trong ô chứa giá trị Số phiếu lĩnh rồi nhấn Ctrl+Alt+F10." : "Trỏ vào nút ... cạnh Số phiếu lĩnh rồi nhấn Ctrl+Alt+F10.";
+            pendingCapture = target;
+            string instructions;
+            switch (target)
+            {
+                case CaptureTarget.Export: instructions = "Mở Xem trước BCDP_021, trỏ vào nút Export đầu tiên"; break;
+                case CaptureTarget.VoucherField: instructions = "Trỏ vào bên trong ô chứa giá trị Số phiếu lĩnh"; break;
+                case CaptureTarget.DepartmentHeader: instructions = "Mở hộp Số phiếu lĩnh, trỏ vào tiêu đề cột Nơi lĩnh"; break;
+                default: instructions = "Trỏ vào nút ... cạnh Số phiếu lĩnh"; break;
+            }
+            instructions += " rồi nhấn Ctrl+Alt+F10.";
             SetStatus(instructions, false);
             Log(instructions);
             WindowState = FormWindowState.Minimized;
         }
         private void CaptureSelection()
         {
-            pendingCapture = false;
+            CaptureTarget target = pendingCapture.Value;
+            pendingCapture = null;
             try
             {
-                var point = MacroCalibration.Capture(settings, captureExportButton);
-                if (captureField) {
-                    VoucherField.Read(Native.Root(Native.GetForegroundWindow()), point);
-                    settings.VoucherField = point;
+                var point = MacroCalibration.Capture(settings, target);
+                string message;
+                switch (target)
+                {
+                    case CaptureTarget.VoucherField:
+                        VoucherField.Read(Native.Root(Native.GetForegroundWindow()), point);
+                        settings.VoucherField = point; message = "Đã chọn ô Số phiếu lĩnh."; break;
+                    case CaptureTarget.Export:
+                        settings.ExportButtonPoint = point; message = "Đã lưu vị trí nút Export."; break;
+                    case CaptureTarget.DepartmentHeader:
+                        settings.Department = point; message = "Đã lưu tiêu đề cột Nơi lĩnh."; break;
+                    default:
+                        settings.Lookup = point; message = "Đã chọn nút ... cạnh Số phiếu lĩnh."; break;
                 }
-                else if (captureExportButton) settings.ExportButtonPoint = point;
-                else settings.Lookup = point;
                 MacroSettingsStore.Save(settings);
                 UpdateControls();
-                string message = captureField ? "Đã chọn ô Số phiếu lĩnh." : captureExportButton ? "Đã lưu vị trí nút Export."
-                    : "Đã chọn nút ... cạnh Số phiếu lĩnh.";
                 SetStatus(message, false);
                 Log(message);
             }
@@ -489,34 +477,24 @@ namespace PharmaAutoPhieu
         { WindowState = FormWindowState.Normal; Show(); Activate(); }
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData != Keys.Escape || !pendingCapture)
+            if (keyData != Keys.Escape || !pendingCapture.HasValue)
                 return base.ProcessCmdKey(ref msg, keyData);
-            pendingCapture = false;
+            pendingCapture = null;
             SetStatus("Đã hủy chọn điểm bấm.", false);
             return true;
         }
         private void StartRun(bool preview, bool immediate)
         {
-            if (running || !settings.Ready) return;
+            if (running) return;
             // Global F10 must never activate this form or redirect input from another app.
             if (immediate && !IsFptForeground()) return;
-            string selectedDepartment = departmentPicker.SelectedItem as string;
-            if (filterByDepartment.Checked && selectedDepartment == null)
-            {
-                SetStatus("Chọn tên khoa trong danh sách để chạy lọc theo khoa.", true);
-                return;
-            }
-            if (!preview && exportRpt.Checked &&
-                (settings.ExportButtonPoint == null || !settings.ExportButtonPoint.Captured))
-            {
-                SetStatus("Chọn vị trí nút Export trước khi chạy với tùy chọn Xuất RPT.", true);
-                return;
-            }
-            pendingCapture = false; settings.DelayMs = (int)delay.Value;
+            string problem = StartProblem(preview);
+            if (problem != null) { SetStatus(problem, true); return; }
+            pendingCapture = null; settings.DelayMs = (int)delay.Value;
             settings.FilterByDepartment = filterByDepartment.Checked;
             settings.ExportRpt = exportRpt.Checked;
             settings.RequireSaveNotice = requireSaveNotice.Checked;
-            settings.DepartmentName = selectedDepartment ?? "";
+            settings.TypedDepartmentName = departmentName.Text.Trim();
             try
             {
                 if (!preview && settings.ExportRpt) RptFile.CheckDestination();
@@ -529,7 +507,7 @@ namespace PharmaAutoPhieu
             nextOptions = new MacroOptions
             {
                 PreviewOnly = preview, ExportRpt = settings.ExportRpt,
-                DepartmentName = settings.FilterByDepartment ? selectedDepartment : null
+                DepartmentName = settings.FilterByDepartment ? settings.TypedDepartmentName : null
             };
             UpdateControls();
             if (immediate)
