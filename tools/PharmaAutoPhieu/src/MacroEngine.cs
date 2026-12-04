@@ -10,6 +10,7 @@ namespace PharmaAutoPhieu
         void OpenLookup(CancellationToken token);
         void ConfigureFilter(CancellationToken token);
         void FilterDepartment(string name, CancellationToken token);
+        void SortDepartment(CancellationToken token);
         bool TryChooseVoucher(CancellationToken token);
         void SaveOnce(CancellationToken token, Action sent);
         string ExportRpt(CancellationToken token, RptAttempt attempt);
@@ -94,7 +95,7 @@ namespace PharmaAutoPhieu
             if (options == null) throw new ArgumentNullException("options");
             string department = options.DepartmentName == null ? null : options.DepartmentName.Trim();
             if (department != null && department.Length == 0)
-                throw new ArgumentException("Chọn khoa trước khi chạy lọc theo khoa.", "options");
+                throw new ArgumentException("Nhập tên khoa trước khi chạy lọc theo khoa.", "options");
             MacroResult result = new MacroResult();
             string step = "bắt đầu";
             int iteration = 0;
@@ -132,6 +133,13 @@ namespace PharmaAutoPhieu
                     {
                         step = "lọc Nơi lĩnh: " + department + " (F6 → F8 → Enter → Alt+3)";
                         driver.FilterDepartment(department, token);
+                        token.ThrowIfCancellationRequested();
+                    }
+
+                    if (!options.ExportRpt)
+                    {
+                        step = "bấm tiêu đề cột Nơi lĩnh";
+                        driver.SortDepartment(token);
                         token.ThrowIfCancellationRequested();
                     }
 

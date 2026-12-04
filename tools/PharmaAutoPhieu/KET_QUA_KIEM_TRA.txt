@@ -1,10 +1,11 @@
-﻿NGỦ XUẤT PHIẾU 2.6.12 · PHARMADESK
+﻿NGỦ XUẤT PHIẾU 2.6.13 · PHARMADESK
 Bản Windows .NET Framework 4.8, AnyCPU, C# 5. Kiểm tra EXE và thư viện đi kèm bằng SHA256.txt.
 
-Đạt 26 bài kiểm tra luồng, 76 phép kiểm tra hộp xác nhận và bộ kiểm tra cấu trúc RPT.
-39 kịch bản mô phỏng bao gồm xuất và không xuất RPT, lọc theo khoa, danh sách rỗng,
-mã phiếu chưa nhận hoặc lặp, hộp cảnh báo, Xem trước tự mở, hộp lưu khác chủ,
-lỗi ổ đĩa, dừng giữa chừng và chuyển file đã kiểm tra vào thư mục PharmaDesk.
+Đạt 28 bài kiểm tra luồng và bộ kiểm tra cấu trúc RPT.
+Đã đối chiếu hai vòng với từng tổ hợp bật/tắt lọc khoa và bật/tắt xuất RPT.
+Khi tắt xuất, mỗi vòng bấm đúng một lần vào tiêu đề Nơi lĩnh trước F5, Enter, Ctrl+S.
+Đã kiểm tra tên khoa ngoài danh sách cũ, điểm sắp xếp thiếu, sai kích thước và sai DPI.
+Ctrl+W → Enter dùng nút mặc định của FPT, không phụ thuộc nội dung hộp thoại.
 Đã thử bộ đọc cấu trúc với hai file Crystal Reports mẫu.
 Các phím FPT và hộp thoại Crystal được mô phỏng. Chưa kiểm chứng giao dịch trên FPT.eHospital thật.
 

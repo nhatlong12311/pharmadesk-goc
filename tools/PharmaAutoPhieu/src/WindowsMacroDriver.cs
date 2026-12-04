@@ -1,14 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text;
 using System.Threading;
 
 namespace PharmaAutoPhieu
 {
+    internal enum CaptureTarget { Lookup, VoucherField, DepartmentHeader, Export }
+
     public static class MacroCalibration
     {
         public static MacroPoint Capture(MacroSettings settings, bool exportButton = false)
+        {
+            return Capture(settings, exportButton ? CaptureTarget.Export : CaptureTarget.Lookup);
+        }
+
+        internal static MacroPoint Capture(MacroSettings settings, CaptureTarget target)
         {
             Native.POINT p;
             if (!Native.GetCursorPos(out p))
@@ -16,10 +22,16 @@ namespace PharmaAutoPhieu
             IntPtr root = Native.Root(Native.WindowFromPoint(p));
             if (root == IntPtr.Zero || root != Native.Root(Native.GetForegroundWindow()))
                 throw new WorkflowException("Đưa FPT ra trước, trỏ vào chỗ cần bấm rồi nhấn Ctrl+Alt+F10.");
-            if (exportButton)
+            if (target == CaptureTarget.Export)
             {
                 if (!RptExporter.IsReportWindow(root, Native.Pid(root)))
                     throw new WorkflowException("Mở Xem trước BCDP_021 và trỏ vào nút Export ở góc trên bên trái.");
+            }
+            else if (target == CaptureTarget.DepartmentHeader)
+            {
+                if (Native.Title(root).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) < 0 ||
+                    !IsFptLookup(root, settings))
+                    throw new WorkflowException("Mở hộp Số phiếu lĩnh trong FPT rồi trỏ vào tiêu đề cột Nơi lĩnh.");
             }
             else
             {
@@ -36,13 +48,26 @@ namespace PharmaAutoPhieu
                 p.X < 0 || p.Y < 0 || p.X >= rect.R || p.Y >= rect.B)
                 throw new WorkflowException("Trỏ bên trong phần nội dung cửa sổ FPT.");
             int dpi = Native.Dpi(root);
-            if (exportButton && !ReportPreviewWait.IsExportToolbarPoint(p.X, p.Y, rect.R, rect.B, dpi))
+            if (target == CaptureTarget.Export && !ReportPreviewWait.IsExportToolbarPoint(p.X, p.Y, rect.R, rect.B, dpi))
                 throw new WorkflowException("Trỏ vào giữa biểu tượng Export đầu tiên ở góc trên bên trái của bản xem trước.");
 
             settings.ProcessName = process;
             return new MacroPoint { X = p.X, Y = p.Y, Width = rect.R, Height = rect.B, Dpi = dpi, Captured = true };
         }
 
+        private static bool IsFptLookup(IntPtr dialog, MacroSettings settings)
+        {
+            uint pid = Native.Pid(dialog);
+            IntPtr owner = Native.GetWindow(dialog, 4); // GW_OWNER
+            while (owner != IntPtr.Zero && Native.Pid(owner) == pid)
+            {
+                string title = Native.Title(owner);
+                if (title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                owner = Native.GetWindow(owner, 4);
+            }
+            return false;
+        }
     }
 
     public sealed class WindowsMacroDriver : IMacroDriver
@@ -57,7 +82,6 @@ namespace PharmaAutoPhieu
         private MacroPoint valuePoint;
         private string draftValue, selectedValue;
         private long lastRptBytes;
-        private bool checkPreviousSave;
         private readonly HashSet<string> sentVouchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public WindowsMacroDriver(MacroSettings settings, Action<string> log = null)
@@ -121,7 +145,9 @@ namespace PharmaAutoPhieu
             if (p == null || !p.Captured) throw new WorkflowException("Chưa chọn điểm bấm: " + label);
             if (rect.R != p.Width || rect.B != p.Height || (p.Dpi > 0 && Native.Dpi(window) != p.Dpi))
                 throw new WorkflowException("Kích thước cửa sổ FPT đã đổi. Chọn lại riêng điểm bấm " + label + ".");
-            Native.POINT screen = new Native.POINT(p.X, p.Y); Native.ClientToScreen(window, ref screen);
+            Native.POINT screen = new Native.POINT(p.X, p.Y);
+            if (p.X < 0 || p.Y < 0 || p.X >= rect.R || p.Y >= rect.B || !Native.ClientToScreen(window, ref screen))
+                throw new WorkflowException("Vị trí " + label + " không hợp lệ. Hãy chọn lại điểm bấm.");
             if (Native.Root(Native.WindowFromPoint(screen)) != window) throw new WorkflowException("Điểm bấm " + label + " đang bị che.");
             Native.SetCursorPos(screen.X, screen.Y); Guard(window);
             Native.POINT current; Native.GetCursorPos(out current);
@@ -158,16 +184,8 @@ namespace PharmaAutoPhieu
 
             Press(main, 87, true);
             IntPtr target = WaitAfterCloseVoucher();
-            if (target != main)
-            {
-                WaitResponsive(Math.Max(100, settings.DelayMs), target);
-                if (checkPreviousSave)
-                    throw new WorkflowException("FPT vẫn hiện hộp xác nhận khi đóng phiếu vừa gửi Ctrl+S. Kiểm tra trạng thái lưu trước khi tiếp tục.");
-                if (!DiscardPromptRules.IsDiscardConfirmation(DiscardMessage(target)))
-                    throw new WorkflowException("FPT hiện hộp thoại chưa nhận diện sau Ctrl+W. Macro đã dừng trước Enter.");
-            }
+            // Enter once on the FPT window returned by Ctrl+W, regardless of its prompt text.
             Press(target, 13, false);
-            checkPreviousSave = false;
             if (target == main) WaitResponsive(Math.Max(100, settings.DelayMs), main);
             else WaitForMain(target, "xác nhận bằng Enter");
         }
@@ -278,6 +296,13 @@ namespace PharmaAutoPhieu
             Press(dialog, 13, false);
             WaitResponsive(Math.Max(200, settings.DelayMs * 2), dialog);
         }
+        public void SortDepartment(CancellationToken cancellation)
+        {
+            token = cancellation;
+            Click(dialog, settings.Department, "tiêu đề cột Nơi lĩnh");
+            WaitResponsive(Math.Max(100, settings.DelayMs), dialog);
+        }
+
         public bool TryChooseVoucher(CancellationToken cancellation)
         {
             token = cancellation;
@@ -337,7 +362,6 @@ namespace PharmaAutoPhieu
             Press(main, 83, true);
             sent();
             sentVouchers.Add(selectedValue);
-            checkPreviousSave = true;
             int settle = Math.Max(450, settings.DelayMs * 4);
             Note("Ctrl+S đã gửi. Đang chờ FPT phản hồi.");
             var readiness = new PostSaveReadiness(settings.DelayMs);
@@ -526,33 +550,6 @@ namespace PharmaAutoPhieu
                 if (owner == main) return true;
             }
             return false;
-        }
-        private string DiscardMessage(IntPtr prompt)
-        {
-            Guard(prompt);
-            string title = Native.Title(prompt).Trim();
-            StringBuilder message = new StringBuilder();
-            foreach (IntPtr child in Native.Children(prompt))
-            {
-                Guard(prompt);
-                if (!Native.IsWindowVisible(child) || Native.Root(child) != prompt || Native.Pid(child) != pid) continue;
-                // A Cancel button is present on many unrelated prompts; it is not evidence of a discard request.
-                if (Native.Class(child).IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                string text;
-                if (!Native.TryText(child, out text))
-                    throw new WorkflowException("Chưa đọc được hộp xác nhận sau Ctrl+W. Macro dừng trước Enter.");
-                if (!String.IsNullOrWhiteSpace(text)) message.AppendLine().Append(text.Trim());
-                if (message.Length > 4096)
-                    throw new WorkflowException("Nội dung hộp thoại sau Ctrl+W không xác định được. Macro dừng trước Enter.");
-            }
-            if (message.Length == 0) return title;
-            if (title.Length == 0 || String.Equals(title, "FPT", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(title, "FPT.eHospital", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(title, "Xác nhận", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(title, "Thông báo", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(title, "Confirmation", StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(title, "Confirm", StringComparison.OrdinalIgnoreCase)) return message.ToString();
-            return title + " " + message;
         }
     }
 }

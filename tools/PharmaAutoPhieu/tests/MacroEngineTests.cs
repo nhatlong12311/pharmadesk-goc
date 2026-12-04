@@ -5,7 +5,9 @@ using PharmaAutoPhieu;
 
 internal static class MacroEngineTests
 {
-    private const string Cycle = "EscCtrlWEnter,New,Open,Filter,F5Enter";
+    private const string Filtered = "EscCtrlWEnter,New,Open,Filter";
+    private const string Cycle = Filtered + ",Sort,F5Enter";
+    private const string RptCycle = Filtered + ",F5Enter";
     private static int passed;
 
     public static int Main()
@@ -18,6 +20,8 @@ internal static class MacroEngineTests
             Test("Continuous mode has no 200-cycle cap", ContinuousBeyondOldCap);
             Test("A lookup that stays open goes to the next cycle without saving", RetryLookup);
             Test("Department filter runs before selection in each cycle", FilterByDepartment);
+            Test("RPT uses the typed department and never sorts", ExportFiltered);
+            Test("Failed sort sends neither F5 nor Ctrl+S", SortFailure);
             Test("Blank department is rejected before sending input", BlankDepartment);
             Test("Department filter failure prevents selecting or saving", DepartmentFailure);
             Test("Cancellation before the first cycle sends no input", CancelBeforeRun);
@@ -92,7 +96,7 @@ internal static class MacroEngineTests
             FakeDriver driver = new FakeDriver { CancelAt = "CtrlS", CancelOccurrence = 205, Stop = stop };
             MacroRunException error = RunUntilStop(driver, stop.Token);
             Equal(205, error.SaveCommands);
-            Equal(205 * 6, driver.Events.Count);
+            Equal(205 * 7, driver.Events.Count);
         }
     }
 
@@ -117,10 +121,26 @@ internal static class MacroEngineTests
             FakeDriver driver = new FakeDriver { CancelAt = "CtrlS", CancelOccurrence = 2, Stop = stop };
             var options = new MacroOptions { PreviewOnly = false, DepartmentName = "  Khoa thử  " };
             MacroRunException error = RunUntilStop(driver, stop.Token, options);
-            string cycle = Cycle.Replace(",F5Enter", ",Department:Khoa thử,F5Enter");
+            string cycle = Filtered + ",Department:Khoa thử,Sort,F5Enter";
             Equal(cycle + ",CtrlS," + cycle + ",CtrlS", driver.Sequence);
             Equal(2, error.SaveCommands);
         }
+    }
+
+    private static void ExportFiltered()
+    {
+        var driver = new FakeDriver();
+        const string name = "Khoa mới (A+B) – 02";
+        new MacroEngine(driver, null).Run(new MacroOptions { ExportRpt = true, DepartmentName = name }, CancellationToken.None);
+        Equal(Filtered + ",Department:" + name + ",F5Enter", driver.Sequence);
+    }
+
+    private static void SortFailure()
+    {
+        var driver = new FakeDriver { FailAt = "Sort" };
+        MacroRunException error = RunUntilStop(driver, CancellationToken.None);
+        Equal(Filtered + ",Sort", driver.Sequence);
+        Equal(0, error.SaveCommands);
     }
 
     private static void BlankDepartment()
@@ -140,7 +160,7 @@ internal static class MacroEngineTests
         FakeDriver driver = new FakeDriver { FailAt = "Department:Khoa thử" };
         var options = new MacroOptions { PreviewOnly = false, DepartmentName = "Khoa thử" };
         MacroRunException error = RunUntilStop(driver, CancellationToken.None, options);
-        Equal(Cycle.Replace(",F5Enter", ",Department:Khoa thử"), driver.Sequence);
+        Equal(Filtered + ",Department:Khoa thử", driver.Sequence);
         Equal(0, error.SaveCommands);
     }
 
@@ -211,7 +231,7 @@ internal static class MacroEngineTests
             var driver = new FakeDriver { CancelAt = "CtrlM-ExportRpt-Enter-AltF4", CancelOccurrence = 2, Stop = stop };
             var options = new MacroOptions { PreviewOnly = false, ExportRpt = true };
             MacroRunException error = RunUntilStop(driver, stop.Token, options);
-            string cycle = Cycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4";
+            string cycle = RptCycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4";
             Equal(cycle + "," + cycle, driver.Sequence);
             Equal(2, error.SaveCommands);
             Equal(false, error.SaveUncertain);
@@ -223,7 +243,7 @@ internal static class MacroEngineTests
         var driver = new FakeDriver();
         MacroResult result = new MacroEngine(driver, null).Run(
             new MacroOptions { ExportRpt = true }, CancellationToken.None);
-        Equal(Cycle, driver.Sequence);
+        Equal(RptCycle, driver.Sequence);
         Equal(0, result.SaveCommands);
         Equal(0, result.RptExports);
     }
@@ -233,7 +253,7 @@ internal static class MacroEngineTests
         var driver = new FakeDriver { FailAt = "CtrlM-ExportRpt-Enter-AltF4" };
         MacroRunException error = RunUntilStop(driver, CancellationToken.None,
             new MacroOptions { PreviewOnly = false, ExportRpt = true });
-        Equal(Cycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4", driver.Sequence);
+        Equal(RptCycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4", driver.Sequence);
         Equal(1, error.SaveCommands);
         Equal(false, error.SaveUncertain);
         Equal(false, error.Canceled);
@@ -246,7 +266,7 @@ internal static class MacroEngineTests
             var driver = new FakeDriver { CancelAt = "CtrlS", Stop = stop };
             MacroRunException error = RunUntilStop(driver, stop.Token,
                 new MacroOptions { PreviewOnly = false, ExportRpt = true });
-            Equal(Cycle + ",CtrlS", driver.Sequence);
+            Equal(RptCycle + ",CtrlS", driver.Sequence);
             Equal(1, error.SaveCommands);
             Equal(true, error.Canceled);
         }
@@ -378,6 +398,7 @@ internal static class MacroEngineTests
         public void OpenLookup(CancellationToken token) { Record("Open"); }
         public void ConfigureFilter(CancellationToken token) { Record("Filter"); }
         public void FilterDepartment(string name, CancellationToken token) { Record("Department:" + name); }
+        public void SortDepartment(CancellationToken token) { Record("Sort"); }
         public bool TryChooseVoucher(CancellationToken token)
         {
             Record("F5Enter");

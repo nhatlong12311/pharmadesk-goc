@@ -7,7 +7,9 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 ### Ngủ xuất phiếu
 
 Trên Windows, chọn **Ngủ xuất phiếu** cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
-Chọn khoa nếu cần và bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
+Nếu cần lọc, bật **Lọc theo khoa** và nhập tên khoa trong FPT. Khi tắt **Xuất RPT**,
+chọn vị trí tiêu đề cột **Nơi lĩnh** để macro bấm sắp xếp một lần trước F5 mỗi vòng.
+Bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
 **Xuất dược nội bộ** rồi nhấn **F10** để chạy, **F12** để dừng. Khi bật xuất,
 file hoàn chỉnh xuất hiện trong thư mục nguồn của Tổng hợp phiếu tại thời điểm mở macro
 (mặc định là thư mục `RPT` của PharmaDesk). Sau khi đổi thư mục nguồn, đóng và mở lại macro.
