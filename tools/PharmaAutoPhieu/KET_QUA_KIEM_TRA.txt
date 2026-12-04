@@ -1,4 +1,4 @@
-﻿NGỦ XUẤT PHIẾU 2.6.14 · PHARMADESK
+﻿NGỦ XUẤT PHIẾU 2.6.13 · PHARMADESK
 Bản Windows .NET Framework 4.8, AnyCPU, C# 5. Kiểm tra EXE và thư viện đi kèm bằng SHA256.txt.
 
 Đạt 28 bài kiểm tra luồng và bộ kiểm tra cấu trúc RPT.
@@ -7,11 +7,6 @@ Khi tắt xuất, mỗi vòng bấm đúng một lần vào tiêu đề Nơi lĩ
 Đã kiểm tra tên khoa ngoài danh sách cũ, điểm sắp xếp thiếu, sai kích thước và sai DPI.
 Ctrl+W → Enter dùng nút mặc định của FPT, không phụ thuộc nội dung hộp thoại.
 Đã thử bộ đọc cấu trúc với hai file Crystal Reports mẫu.
-Đã chạy 20 kịch bản mô phỏng thao tác, gồm bỏ qua nhiều dòng phòng mổ, vẫn chọn
-Kho Phòng Hồi sức Hậu phẫu, danh sách rỗng, chỉ còn phòng mổ và mã phiếu mở sai.
-Khi thiếu dữ liệu, bộ đọc phản hồi chậm hoặc có lệnh dừng, macro dừng trước khi lưu.
-Trên Windows, bộ đọc trong EXE phân phối đọc đúng Nơi lĩnh và Số chứng từ của
-hai dòng trong bảng WinForms thử nghiệm có thứ tự cột khác với ảnh FPT.
 Các phím FPT và hộp thoại Crystal được mô phỏng. Chưa kiểm chứng giao dịch trên FPT.eHospital thật.
 
 Đã chạy kiểm thử cửa sổ từ EXE phân phối bằng Microsoft Windows Forms (.NET 8) trên Wine.
