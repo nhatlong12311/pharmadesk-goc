@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.13
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.14
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -14,7 +14,13 @@ TRÌNH TỰ MỖI VÒNG
 Esc → Ctrl+W → Enter → Ctrl+N → bấm ... cạnh Số phiếu lĩnh
 → F6 Tổng hợp → F8 1 → Enter. Macro dùng dấu = mặc định của FPT.
 Nếu bật Lọc theo khoa, macro điền tên đã nhập rồi nhấn Alt+3 để lọc tiếp.
-Tắt Xuất RPT: bấm tiêu đề Nơi lĩnh một lần → F5 → Enter → Ctrl+S.
+Tắt Xuất RPT: bấm tiêu đề Nơi lĩnh một lần → F5 → bỏ qua phòng mổ → Enter → Ctrl+S.
+Sau F5, macro dùng chức năng trợ năng của Windows để đọc Nơi lĩnh và Số chứng từ
+của dòng đang chọn. Khi gặp Kho Phòng mổ (PT GMHS), Kho Phòng mổ hoặc Phòng mổ,
+macro về đầu bảng và đi xuống đến dòng đủ điều kiện. Nếu danh sách rỗng hoặc
+chỉ còn phòng mổ, macro bỏ lượt và kiểm tra lại ở vòng sau. Khi mở được phiếu,
+macro đối chiếu Số phiếu lĩnh với Số chứng từ trước khi lưu. Nếu FPT không cung cấp
+đủ hai giá trị, macro dừng và ghi lý do. Có thể bấm Thử 1 vòng để kiểm tra trên máy.
 Bật Xuất RPT: F5 → Enter → Ctrl+S → xuất báo cáo.
 Sau khi lưu và hoàn tất các bước của chế độ đang dùng, vòng mới bắt đầu bằng
 Esc → Ctrl+W → Enter → Ctrl+N. Thử 1 vòng dừng trước Ctrl+S.
@@ -92,7 +98,7 @@ Ngoài bước xác nhận Ctrl+W → Enter, nếu FPT hiện hộp thoại khá
 dừng tại bước đang chạy để bạn kiểm tra.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.13 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.14 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 

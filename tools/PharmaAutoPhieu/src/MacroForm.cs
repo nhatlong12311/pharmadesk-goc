@@ -194,7 +194,7 @@ namespace PharmaAutoPhieu
             Action updateFlow = delegate {
                 flow.Text = "Esc → Ctrl+W → Enter → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
                     (filterByDepartment.Checked ? "\nF6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3" : "") +
-                    (exportRpt.Checked ? "\n" : "\nBấm Nơi lĩnh 1 lần → ") + "F5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
+                    (exportRpt.Checked ? "\nF5" : "\nBấm Nơi lĩnh → F5 → Bỏ qua kho Phòng mổ") + " → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
             };
             filterByDepartment.CheckedChanged += delegate {
                 updateFlow(); UpdateControls();
