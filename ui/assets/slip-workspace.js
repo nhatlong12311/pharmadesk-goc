@@ -133,14 +133,6 @@ $('slipRefresh').onclick = () => slipAction('ĐANG LÀM MỚI', async () => {
   const data = await api('/api/slips');
   if (!data.ok) throw new Error(data.msg);
   updateInventory(data);
-  const hasInputs = data.xls.length || (!$('only').checked && data.rpt.length);
-  if (hasInputs) {
-    $('slipStatus').textContent = 'Đang đọc khoa nhận trên phiếu…';
-    const info = await post('/api/slips/inspect', {folder: data.folder, excelOnly: $('only').checked});
-    if (!info.ok) throw new Error(info.msg || info.log);
-    if (info.signature !== data.signature) throw new Error('Danh sách phiếu vừa thay đổi. Hãy làm mới lại.');
-    showWardSummary(info.count, info.wards, info.missing);
-  }
   $('slipStatus').textContent = 'Đã bắt đầu phiên mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.';
 });
 $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () => {

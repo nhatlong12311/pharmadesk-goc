@@ -1,4 +1,4 @@
-# PharmaDesk gốc 3.6.0
+# PharmaDesk gốc V4.0
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -6,7 +6,7 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 
 ### Ngủ xuất phiếu
 
-Trên Windows, chọn **Ngủ xuất phiếu** cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
+Trên Windows, chọn biểu tượng **Z z z** (Ngủ xuất phiếu) cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
 Nếu cần lọc, bật **Lọc theo khoa** và nhập tên khoa trong FPT. Khi tắt **Xuất RPT**,
 chọn vị trí tiêu đề cột **Nơi lĩnh** để macro bấm sắp xếp một lần trước F5 mỗi vòng.
 Bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
@@ -29,7 +29,7 @@ Các bước sau dùng cho bản mã nguồn.
 Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã chọn trước đây hoặc thư mục `RPT` cạnh phần mềm, kể cả thư mục con. Danh sách tự cập nhật khi màn hình đang mở. Để dùng nơi khác, bấm **Chọn thư mục** ở bên trái một lần.
 
 - **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
-- **Làm mới** bắt đầu phiên mới, đóng kết quả đang xem và quét lại thư mục. Phiếu nguồn và tệp Excel đã xuất vẫn được giữ.
+- **Làm mới** bắt đầu phiên mới và hiển thị số tệp RPT, Excel trong thư mục. Phần mềm đọc nội dung phiếu khi bạn bấm **Tổng hợp**.
 - Sau khi tổng hợp, nếu có mã chưa nằm trong Sheet2, chọn tên từ phiếu nguồn hoặc nhập tên hiển thị và phân nhóm. Bỏ dấu chọn cho mã muốn để lại. **Lưu vào mẫu và mở Excel** ghi các mã đã chọn vào `Mau tong.xlsx`, cập nhật phiếu và mở Excel. **Dùng phiếu hiện tại** mở kết quả theo quy tắc cũ. Bản mẫu trước lần lưu gần nhất nằm cạnh mẫu chính với tên `Mau tong.xlsx.bak`.
 - **Làm sạch** đóng kết quả đang xem và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn, kể cả thư mục con, sau khi bạn xác nhận. Phần mềm cũng xóa Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và các bản tạm của phiên.
 

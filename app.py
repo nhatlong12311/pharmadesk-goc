@@ -50,7 +50,7 @@ app.register_blueprint(assistant_blueprint)
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()
-VERSION = "V3.6.0"
+VERSION = "V4.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',

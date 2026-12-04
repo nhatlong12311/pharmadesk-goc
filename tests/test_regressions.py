@@ -813,6 +813,47 @@ class Regressions(unittest.TestCase):
         self.assertEqual((info['sheet'], len(rows)), ('Nhỏ',1))
 
 
+    def test_browser_refresh_counts_files_without_reading_or_exporting(self):
+        from threading import Thread
+        from werkzeug.serving import make_server
+        try:
+            from playwright.sync_api import expect, sync_playwright
+        except ImportError:
+            self.skipTest('Kiểm thử giao diện cần Playwright và Chromium.')
+        app = self.appmod
+        with tempfile.TemporaryDirectory(dir=self.scratch) as temp, sync_playwright() as driver:
+            executable = shutil.which('chromium') or driver.chromium.executable_path
+            if not Path(executable).is_file():
+                self.skipTest('Chưa cài Chromium cho kiểm thử giao diện.')
+            source = Path(temp)
+            (source / 'Ca sáng').mkdir()
+            (source / 'Ca sáng' / '01.RPT').touch()
+            (source / '01.xls').touch()
+            with patch.object(app, 'slip_folder', return_value=source), \
+                 patch.object(app, 'export_reports') as export, patch.object(app, 'preview_rows') as preview, \
+                 patch.object(app.slip_source, 'stage') as stage:
+                server = make_server('127.0.0.1', 0, app.app, threaded=True)
+                thread = Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    browser = driver.chromium.launch(executable_path=executable)
+                    page = browser.new_page()
+                    page.goto(f'http://127.0.0.1:{server.server_port}/')
+                    expect(page.locator('#slipFileCount')).to_have_text('1 tệp RPT')
+                    (source / '02.rpt').touch()
+                    page.locator('#slipRefresh').click()
+                    expect(page.locator('#slipStatus')).to_contain_text('2 RPT · 1 Excel')
+                    expect(page.locator('#slipFileCount')).to_have_text('2 tệp RPT')
+                    expect(page.locator('#mergeSteps [aria-current=step]')).to_contain_text('Nhận phiếu')
+                    expect(page.locator('#wardSummary')).to_be_empty()
+                    export.assert_not_called()
+                    preview.assert_not_called()
+                    stage.assert_not_called()
+                finally:
+                    server.shutdown()
+                    thread.join()
+                    server.server_close()
+
     def test_browser_adr_draft_lifecycle(self):
         import threading
         from werkzeug.serving import make_server

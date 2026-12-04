@@ -91,7 +91,8 @@ button svg { flex-shrink: 0; margin: 0; }
 .tab.on::after { display: none; }
 #launchPhieuMacro { width: auto; }
 .tab svg { width: 18px; height: 18px; }
-.nav-capsule:has(.nav-label-toggle[aria-expanded="false"]) .tab:where(:not(#tabGop, #tabMacro)) span { display: none; }
+#tabMacro svg { width: 32px; height: 24px; }
+.nav-capsule:has(.nav-label-toggle[aria-expanded="false"]) .tab:where(:not(#tabGop)) span { display: none; }
 .nav-label-toggle { margin-inline-start: 3px; border-inline-start: 1px solid var(--glass-edge); border-radius: 0 17px 17px 0; }
 .app-actions { justify-self: end; gap: 6px; }
 .status, .app-exit, .mobile-nav { min-height: 32px; border-radius: 22px; font-size: 12px; }
