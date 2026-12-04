@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace PharmaAutoPhieu
 {
@@ -304,45 +303,10 @@ namespace PharmaAutoPhieu
             WaitResponsive(Math.Max(100, settings.DelayMs), dialog);
         }
 
-        private VoucherRow ReadLookupRow()
-        {
-            IntPtr target = dialog;
-            Guard(target);
-            // An accessibility provider may stop responding. This task only reads the captured dialog.
-            var read = Task.Factory.StartNew(() => VoucherGrid.Read(target), CancellationToken.None,
-                TaskCreationOptions.None, TaskScheduler.Default);
-            var elapsed = Stopwatch.StartNew();
-            while (!read.IsCompleted)
-            {
-                Guard(target);
-                if (elapsed.ElapsedMilliseconds >= 3500)
-                    throw new WorkflowException("Bảng FPT chưa trả về Nơi lĩnh. Đã dừng trước Enter và Ctrl+S.");
-                Thread.Sleep(25);
-            }
-            Guard(target);
-            return read.GetAwaiter().GetResult();
-        }
-
         public bool TryChooseVoucher(CancellationToken cancellation)
         {
             token = cancellation;
             Step(dialog, 116, false);
-            VoucherRow expected = null;
-            if (!settings.ExportRpt)
-            {
-                expected = VoucherRow.FindEligible(ReadLookupRow,
-                    delegate { Step(dialog, 0x24, true); }, // Ctrl+Home
-                    delegate { Step(dialog, 0x28, false); WaitResponsive(settings.DelayMs, dialog); }); // Down
-                if (expected == null)
-                {
-                    Note("Không còn dòng đủ điều kiện trong danh sách hiện tại. Bỏ qua lượt này.");
-                    return false;
-                }
-                var current = ReadLookupRow();
-                if (current == null || !VoucherRow.Same(current.Number, expected.Number) ||
-                    !VoucherRow.Same(current.Department, expected.Department))
-                    throw new WorkflowException("Dòng đang chọn đã thay đổi. Đã dừng trước Enter.");
-            }
             Press(dialog, 13, false);
             Stopwatch watch = Stopwatch.StartNew();
             while (true)
@@ -358,16 +322,13 @@ namespace PharmaAutoPhieu
                     {
                         Guard(main);
                         string value = VoucherField.Read(main, valuePoint);
-                        if (!String.IsNullOrWhiteSpace(value) && value != draftValue &&
-                            (expected == null || VoucherRow.Same(value, expected.Number)))
+                        if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
                         {
                             selectedValue = value;
                             return true;
                         }
                         Thread.Sleep(50);
                     } while (loading.ElapsedMilliseconds < 3000);
-                    if (expected != null)
-                        throw new WorkflowException("Số phiếu lĩnh chưa khớp với Số chứng từ của dòng đã kiểm tra. Đã dừng trước Ctrl+S.");
                     throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Đã dừng trước Ctrl+S.");
                 }
                 if (active != dialog) throw new WorkflowException("Có thông báo khác khi chọn phiếu. Macro đã dừng.");

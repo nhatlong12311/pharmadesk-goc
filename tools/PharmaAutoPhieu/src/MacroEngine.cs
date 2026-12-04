@@ -143,7 +143,7 @@ namespace PharmaAutoPhieu
                         token.ThrowIfCancellationRequested();
                     }
 
-                    step = options.ExportRpt ? "F5 → Enter" : "F5 → kiểm tra Nơi lĩnh → Enter";
+                    step = "F5 → Enter";
                     bool selected = driver.TryChooseVoucher(token);
                     if (selected) result.Prepared++;
                     token.ThrowIfCancellationRequested();
@@ -152,13 +152,12 @@ namespace PharmaAutoPhieu
                     {
                         result.Message = selected
                             ? "Đã chạy thử 1 vòng. Phiếu đang mở trong FPT và chưa gửi Ctrl+S."
-                            : (options.ExportRpt ? "Đã chạy thử 1 vòng. Hộp chọn phiếu vẫn mở sau F5 → Enter." : "Đã chạy thử 1 vòng. Chưa chọn phiếu để lưu.");
+                            : "Đã chạy thử 1 vòng. Hộp chọn phiếu vẫn mở sau F5 → Enter.";
                         return result;
                     }
                     if (!selected)
                     {
-                        Note(options.ExportRpt ? "Hộp chọn phiếu vẫn mở sau F5 → Enter. Chuyển sang vòng tiếp theo." :
-                            "Chưa chọn phiếu để lưu. Chuyển sang vòng tiếp theo.");
+                        Note("Hộp chọn phiếu vẫn mở sau F5 → Enter. Chuyển sang vòng tiếp theo.");
                         continue;
                     }
 
