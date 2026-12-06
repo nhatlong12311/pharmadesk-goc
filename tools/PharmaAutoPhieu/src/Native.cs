@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -65,9 +66,12 @@ namespace PharmaAutoPhieu
             string text; return TryText(h, out text) ? text : "";
         }
         internal static bool TryText(IntPtr h, out string text)
+        { return TryText(h, 400, out text); }
+
+        internal static bool TryText(IntPtr h, uint timeoutMs, out string text)
         {
             StringBuilder b = new StringBuilder(4096); UIntPtr result;
-            bool ok = SendMessageTimeout(h, 13, new UIntPtr((uint)b.Capacity), b, 2, 400, out result) != IntPtr.Zero;
+            bool ok = SendMessageTimeout(h, 13, new UIntPtr((uint)b.Capacity), b, 2, timeoutMs, out result) != IntPtr.Zero;
             text = ok ? b.ToString() : ""; return ok;
         }
         internal static int Dpi(IntPtr h)
@@ -76,10 +80,87 @@ namespace PharmaAutoPhieu
             catch (EntryPointNotFoundException) { using (Graphics g = Graphics.FromHwnd(h)) return (int)Math.Round(g.DpiX); }
         }
         internal static List<IntPtr> Children(IntPtr h)
+        { return Children(h, 1500); }
+
+        internal static List<IntPtr> Children(IntPtr h, int limit)
         {
             List<IntPtr> result = new List<IntPtr>();
-            EnumChildWindows(h, delegate(IntPtr c, IntPtr d) { if (result.Count < 1500) result.Add(c); return result.Count < 1500; }, IntPtr.Zero);
+            EnumChildWindows(h, delegate(IntPtr c, IntPtr d) { if (result.Count < limit) result.Add(c); return result.Count < limit; }, IntPtr.Zero);
             return result;
+        }
+
+        internal static bool TryDismissDialog(IntPtr window, uint pid, Action check,
+            bool allowDiscard, out bool networkFailure, out bool operationCanceled, out string detail, bool saveSuccessOnly = false)
+        {
+            networkFailure = false;
+            operationCanceled = false;
+            detail = "Chưa nhận diện được nút đóng an toàn.";
+            check();
+            if (window == IntPtr.Zero || Pid(window) != pid || !IsWindowVisible(window) ||
+                !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
+            var labels = new List<string>();
+            var buttons = new List<KeyValuePair<IntPtr, string>>();
+            var children = Children(window, 129);
+            if (children.Count >= 129) return false;
+            Stopwatch reading = Stopwatch.StartNew();
+            bool hasInput = false;
+            foreach (IntPtr child in children)
+            {
+                check();
+                if (reading.ElapsedMilliseconds >= 1800) return false;
+                if (!IsWindowVisible(child) || Pid(child) != pid || Root(child) != window) continue;
+                string kind = Class(child);
+                bool button = kind.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool label = String.Equals(kind, "Static", StringComparison.OrdinalIgnoreCase) ||
+                    kind.IndexOf("Label", StringComparison.OrdinalIgnoreCase) >= 0;
+                hasInput |= kind.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    kind.IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0;
+                if ((!button || !IsWindowEnabled(child)) && !label) continue;
+                string value;
+                if (!TryText(child, 80, out value)) return false;
+                if (button && IsWindowEnabled(child)) buttons.Add(new KeyValuePair<IntPtr, string>(child, value));
+                else if (label && !String.IsNullOrWhiteSpace(value)) labels.Add(value);
+            }
+            string[] choices = buttons.Select(button => button.Value).ToArray();
+            networkFailure = !hasInput && RecoveryRules.IsNetworkFailure(labels);
+            Func<string, bool> select = RecoveryRules.IsCancel;
+            if (saveSuccessOnly)
+            {
+                if (hasInput || labels.Count == 0 || !labels.All(SaveNoticeRules.Matches) ||
+                    choices.Length != 1 || !RecoveryRules.IsOk(choices[0])) return false;
+                select = RecoveryRules.IsOk;
+            }
+            else if (allowDiscard && !hasInput && RecoveryRules.CanConfirmDiscard(labels, choices))
+                select = RecoveryRules.IsYes;
+            else if (allowDiscard && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices))
+                select = RecoveryRules.IsNo;
+            else if (!choices.Any(RecoveryRules.IsCancel))
+            {
+                if (choices.Any(RecoveryRules.IsClose)) select = RecoveryRules.IsClose;
+                else if (!hasInput && RecoveryRules.CanAcknowledge(Title(window), labels, choices)) select = RecoveryRules.IsOk;
+                else return false;
+            }
+            var targets = buttons.Where(button => select(button.Value)).ToArray();
+            if (targets.Length != 1) return false;
+            IntPtr target = targets[0].Key;
+            check();
+            if (Root(GetForegroundWindow()) != window || Pid(window) != pid ||
+                !IsWindowEnabled(window) || Root(target) != window || Pid(target) != pid ||
+                !IsWindowVisible(target) || !IsWindowEnabled(target)) return false;
+            UIntPtr answer;
+            bool accepted = SendMessageTimeout(target, 0x00f5, UIntPtr.Zero, IntPtr.Zero, 2, 250, out answer) != IntPtr.Zero; // BM_CLICK
+            operationCanceled = RecoveryRules.IsCancel(targets[0].Value) || RecoveryRules.IsClose(targets[0].Value) ||
+                RecoveryRules.IsYes(targets[0].Value) || RecoveryRules.IsNo(targets[0].Value);
+            detail = "Đã chọn " + RecoveryRules.Normalize(targets[0].Value) + " trên hộp thoại FPT.";
+            if (!accepted) detail = "Đã yêu cầu đóng hộp thoại; FPT chưa phản hồi.";
+            return true;
+        }
+
+        internal static bool TryAcknowledgeSaveSuccess(IntPtr window, uint pid, Action check, out string detail)
+        {
+            bool network;
+            bool canceled;
+            return TryDismissDialog(window, pid, check, false, out network, out canceled, out detail, true);
         }
         internal static IntPtr Focus()
         {
@@ -95,7 +176,7 @@ namespace PharmaAutoPhieu
         private static void Input(INPUT[] events)
         {
             if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(INPUT))) != events.Length)
-                throw new WorkflowException("Windows không nhận đủ thao tác. Kiểm tra quyền chạy của FPT và công cụ; lượt này đã dừng.");
+                throw new WorkflowException("Windows không nhận đủ thao tác. Kiểm tra quyền chạy của FPT và công cụ; chưa tiếp tục lượt này.");
         }
         internal static void CheckModifiers()
         {

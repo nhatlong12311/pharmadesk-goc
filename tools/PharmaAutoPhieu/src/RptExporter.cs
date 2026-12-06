@@ -12,6 +12,110 @@ namespace PharmaAutoPhieu
 {
     internal static class RptExporter
     {
+        // One session owns one export attempt, including a blocked UIA provider.
+        // It is retained across cooldowns; a timeout never starts a second Save.
+        internal sealed class Session
+        {
+            internal readonly IntPtr Report;
+            internal readonly uint Pid;
+            internal readonly RptAttempt Attempt;
+            internal IntPtr SaveWindow;
+            internal string FinalPath;
+            internal Task SaveTask;
+            private readonly PendingOperation<string> operation;
+            private PendingOperation<string> inspection;
+            private bool completedInvalid;
+
+            internal Session(IntPtr report, uint pid, MacroPoint point, Action check, Action<string> note, RptAttempt attempt)
+            {
+                Report = report;
+                Pid = pid;
+                Attempt = attempt;
+                operation = new PendingOperation<string>(guard => Save(report, pid, point, guard, note, attempt, this), check);
+            }
+
+            internal bool HasPendingWork
+            {
+                get { return operation.IsRunning || (SaveTask != null && !SaveTask.IsCompleted) ||
+                    (inspection != null && inspection.IsRunning); }
+            }
+
+            internal bool Completed { get { return (!completedInvalid && operation.IsSuccessful) || (inspection != null && inspection.IsSuccessful && inspection.Result != null); } }
+            internal string CompletedPath { get { return !completedInvalid && operation.IsSuccessful ? operation.Result : inspection.Result; } }
+
+            internal void InvalidateVerification()
+            {
+                completedInvalid = true;
+                Attempt.Verified = false;
+                if (inspection != null && !inspection.IsRunning) inspection = null;
+            }
+
+            internal string Wait(Action check)
+            {
+                if (Completed) return CompletedPath;
+                if (completedInvalid) throw new WorkflowException("File RPT đã đổi; cần kiểm tra lại cùng file trước khi kết thúc lượt.");
+                try { return operation.Wait(check, 90000, "Lần xuất RPT chưa phản hồi; giữ lượt này để kiểm tra lại sau."); }
+                catch { operation.Cancel(); throw; }
+            }
+
+            internal void Cancel()
+            {
+                operation.Cancel();
+                if (inspection != null) inspection.Cancel();
+            }
+
+            internal bool HasOpenExportDialog()
+            {
+                return (SaveWindow != IntPtr.Zero && IsOpenSaveWindow(SaveWindow, Pid)) ||
+                    Windows(ProgressTitle.IsMatch, Pid).Any(window => IsOwnedBy(window, Report)) ||
+                    Windows(RptCompletionRules.MatchesTitle, Pid).Any(window => IsOwnedBy(window, Report));
+            }
+
+            internal bool InspectExisting(Action check, Action<string> note)
+            {
+                if (Completed) return true;
+                if (HasPendingWork || !Attempt.Submitted || String.IsNullOrEmpty(Attempt.Path) || HasOpenExportDialog()) return false;
+                // A missing/unfinished file may become valid during the cooldown.
+                // Retain a running probe, but refresh a completed negative or canceled one.
+                if (inspection != null && !inspection.IsRunning &&
+                    (!inspection.IsSuccessful || inspection.Result == null)) inspection = null;
+                if (inspection == null)
+                {
+                    inspection = new PendingOperation<string>(guard =>
+                    {
+                        string path = Attempt.Path;
+                        var file = new FileInfo(path);
+                        guard();
+                        if (!file.Exists || file.Length == 0) return null;
+                        long length = file.Length;
+                        DateTime writeTime = file.LastWriteTimeUtc;
+                        Stopwatch stable = Stopwatch.StartNew();
+                        while (stable.ElapsedMilliseconds < 500) { guard(); Thread.Sleep(25); }
+                        file.Refresh();
+                        if (!file.Exists || file.Length != length || file.LastWriteTimeUtc != writeTime) return null;
+                        guard();
+                        if (!RptFile.IsReadableReport(path)) return null;
+                        guard();
+                        RptFile.OpenWithCrystalIfAvailable(path);
+                        guard();
+                        if (!String.IsNullOrEmpty(FinalPath) && !String.Equals(path, FinalPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            File.Move(path, FinalPath);
+                            path = FinalPath;
+                            Attempt.Path = path;
+                        }
+                        Attempt.VerifiedLength = length;
+                        Attempt.VerifiedWriteTime = writeTime;
+                        Attempt.Verified = true;
+                        Attempt.ReadableAtStop = true;
+                        note("Đã xác minh file của lượt xuất trước; không gửi Save lần nữa: " + path);
+                        return path;
+                    }, check);
+                }
+                return inspection.Wait(check, 15000, "Đang chờ kiểm tra file của lượt xuất trước; chưa gửi Save mới.") != null;
+            }
+        }
+
         private static readonly Regex SaveDialogTitle = Pattern(
             @"^(Export(?: Report)?|Save As|Lưu dưới dạng|Lưu thành|Xuất(?: báo cáo)?)\b");
         private static readonly Regex ProgressTitle = Pattern(
@@ -34,7 +138,7 @@ namespace PharmaAutoPhieu
             return Windows(ReportPreviewWait.MatchesTitle, pid, true);
         }
 
-        internal static string Save(IntPtr report, uint pid, MacroPoint exportPoint, Action checkCancel, Action<string> note, RptAttempt attempt)
+        private static string Save(IntPtr report, uint pid, MacroPoint exportPoint, Action checkCancel, Action<string> note, RptAttempt attempt, Session session)
         {
             Action guardReport = () => GuardTarget(report, pid, ReportPreviewWait.MatchesTitle,
                 "cửa sổ Xem trước BCDP_021", checkCancel);
@@ -63,6 +167,7 @@ namespace PharmaAutoPhieu
 
             using (window)
             {
+                session.SaveWindow = window.Handle;
                 note("Đã nhận diện hộp lưu RPT (" + timing.ElapsedMilliseconds + " ms).");
                 timing.Restart();
                 Action guardDialog = () => {
@@ -82,6 +187,7 @@ namespace PharmaAutoPhieu
                     DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" +
                     Guid.NewGuid().ToString("N").Substring(0, 8) + ".rpt";
                 string finalPath = Path.Combine(RptFile.OutputFolder, filenamePart);
+                session.FinalPath = finalPath;
                 string path = String.IsNullOrEmpty(RptFile.DeskFolder) ? finalPath : Path.Combine(RptFile.OutputFolder, "~$" + filenamePart);
                 guardDialog();
                 value.SetValue(path);
@@ -106,6 +212,8 @@ namespace PharmaAutoPhieu
                 DateTime lastWrite = DateTime.MinValue;
                 guardDialog();
                 var saveClick = Invoke(save, guardDialog, attempt);
+                session.SaveTask = saveClick;
+                PendingWork.Register(() => !saveClick.IsCompleted, session.Cancel);
                 note("Đã chọn Save (" + timing.ElapsedMilliseconds + " ms chuẩn bị hộp lưu).");
                 timing.Restart();
                 try
@@ -178,7 +286,6 @@ namespace PharmaAutoPhieu
                 }
                 finally
                 {
-                    attempt.Close();
                     foreach (var dialogProgress in progress.Values) dialogProgress.Dispose();
                 }
             }
@@ -206,7 +313,7 @@ namespace PharmaAutoPhieu
         {
             IntPtr active = Native.Root(Native.GetForegroundWindow());
             if (IsNewSaveDialog(active, pid, existing) && !IsOwnedBy(active, report))
-                throw new WorkflowException("Hộp lưu thuộc màn hình FPT khác. Macro dừng trước khi điền đường dẫn.");
+                throw new WorkflowException("Hộp lưu thuộc màn hình FPT khác. Chưa điền đường dẫn.");
             var owned = Windows(SaveDialogTitle.IsMatch, pid)
                 .Where(handle => !existing.Contains(handle) && IsOwnedBy(handle, report)).ToArray();
             if (owned.Length > 1) throw new WorkflowException("Có nhiều hộp lưu thuộc Xem trước.");
@@ -339,6 +446,7 @@ namespace PharmaAutoPhieu
                 10, "Không tìm thấy Crystal Reports (*.rpt).", guard);
             guard();
             GetPattern<SelectionItemPattern>(option, SelectionItemPattern.Pattern).Select();
+            guard();
             if (expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded) expand.Collapse();
             WaitFor(() => RptFormat.IsMatch(SelectedText(format)) ? format : null,
                 5, "Chưa xác nhận định dạng Crystal Reports (*.rpt).", guard);

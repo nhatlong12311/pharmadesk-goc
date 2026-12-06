@@ -70,7 +70,7 @@ namespace PharmaAutoPhieu
         }
     }
 
-    public sealed class WindowsMacroDriver : IMacroDriver
+    public sealed class WindowsMacroDriver : IMacroDriver, IRecoverableMacroDriver
     {
         private readonly MacroSettings settings;
         private readonly Action<string> log;
@@ -83,6 +83,11 @@ namespace PharmaAutoPhieu
         private string draftValue, selectedValue;
         private long lastRptBytes;
         private readonly HashSet<string> sentVouchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
+        private HashSet<IntPtr> priorSaveNotices;
+        private IntPtr acknowledgedSaveNotice;
+        private PendingOperation<string> pendingRead;
+        private RptExporter.Session exportSession;
 
         public WindowsMacroDriver(MacroSettings settings, Action<string> log = null)
         {
@@ -100,18 +105,44 @@ namespace PharmaAutoPhieu
             token.ThrowIfCancellationRequested();
             if ((Native.GetAsyncKeyState(123) & 0x8000) != 0) throw new OperationCanceledException("Đã nhấn F12.", token);
         }
+
+        private string ReadVoucher()
+        {
+            if (pendingRead != null && pendingRead.IsRunning)
+                throw new WorkflowException("Lần đọc ô Số phiếu lĩnh trước vẫn đang chờ FPT; chưa gửi thao tác mới.");
+            IntPtr window = main;
+            MacroPoint point = valuePoint;
+            pendingRead = new PendingOperation<string>(check =>
+            {
+                check();
+                return VoucherField.Read(window, point);
+            }, CheckCancel);
+            try { return pendingRead.Wait(CheckCancel, 3500, "FPT chưa trả giá trị ô Số phiếu lĩnh; sẽ thử lại sau."); }
+            finally { if (!pendingRead.IsRunning) pendingRead = null; }
+        }
+
+        private HashSet<IntPtr> ReadSaveStatus()
+        {
+            Stopwatch read = Stopwatch.StartNew();
+            return SaveNotice.ReadStatus(main, () =>
+            {
+                CheckCancel();
+                if (read.ElapsedMilliseconds >= 2000)
+                    throw new TimeoutException("FPT chưa trả trạng thái lưu; sẽ kiểm tra lại sau.");
+            });
+        }
         private void Guard(IntPtr window)
         {
             CheckCancel();
             if (window == IntPtr.Zero || !Native.IsWindow(window) || Native.Pid(window) != pid || !Native.IsWindowEnabled(window) || Native.IsIconic(window))
-                throw new WorkflowException("FPT chưa sẵn sàng hoặc có hộp thoại đang chặn. Macro đã dừng.");
+                throw new WorkflowException("FPT chưa sẵn sàng hoặc có hộp thoại đang chặn. Chưa tiếp tục thao tác.");
             if (Native.Root(Native.GetForegroundWindow()) != window)
-                throw new WorkflowException("Đã chuyển sang cửa sổ khác hoặc có thông báo mới. Macro đã dừng.");
+                throw new WorkflowException("Đã chuyển sang cửa sổ khác hoặc có thông báo mới. Chưa tiếp tục thao tác.");
             string title = Native.Title(window);
             if (window == main && (title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) < 0 || title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) < 0))
                 throw new WorkflowException("Hãy mở đúng màn hình Xuất dược nội bộ.");
             if (window == dialog && title.IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) < 0)
-                throw new WorkflowException("Hộp chọn phiếu đã thay đổi. Macro đã dừng.");
+                throw new WorkflowException("Hộp chọn phiếu đã thay đổi. Chưa tiếp tục thao tác.");
         }
         private void Wait(int ms, IntPtr window)
         {
@@ -130,7 +161,7 @@ namespace PharmaAutoPhieu
                 if (Native.SendMessageTimeout(window, 0, UIntPtr.Zero, IntPtr.Zero, 2, 100, out answer) != IntPtr.Zero)
                 { Guard(window); return; }
                 if (watch.ElapsedMilliseconds >= 15000)
-                    throw new WorkflowException("FPT chưa phản hồi. Macro đã dừng ở thao tác hiện tại.");
+                    throw new WorkflowException("FPT chưa phản hồi. Chưa tiếp tục thao tác hiện tại.");
                 Wait(50, window);
             }
         }
@@ -152,21 +183,25 @@ namespace PharmaAutoPhieu
             Native.SetCursorPos(screen.X, screen.Y); Guard(window);
             Native.POINT current; Native.GetCursorPos(out current);
             if (current.X != screen.X || current.Y != screen.Y || Native.Root(Native.WindowFromPoint(current)) != window)
-                throw new WorkflowException("Con trỏ đã di chuyển. Macro đã dừng.");
+                throw new WorkflowException("Con trỏ đã di chuyển. Chưa tiếp tục thao tác.");
             Native.LeftClick();
         }
 
         public void BeginCycle(CancellationToken cancellation)
         {
             token = cancellation;
+            CheckCancel();
+            if (PendingWork.HasRunning)
+                throw new WorkflowException("Thao tác của lượt trước chưa trả về; chưa gửi thao tác cho vòng mới.");
             if (main == IntPtr.Zero)
             {
                 if (!settings.Ready) throw new WorkflowException("Hãy chọn nút ... cạnh Số phiếu lĩnh.");
-                main = Native.Root(Native.GetForegroundWindow());
+                IntPtr candidate = Native.Root(Native.GetForegroundWindow());
+                if (!IsMainCandidate(candidate))
+                    throw new WorkflowException("Đưa màn hình FPT Xuất dược nội bộ ra trước khi bắt đầu.");
+                main = candidate;
                 pid = Native.Pid(main);
                 Guard(main);
-                if (!String.Equals(Native.ProcessName(main), settings.ProcessName, StringComparison.OrdinalIgnoreCase))
-                    throw new WorkflowException("Đưa màn hình FPT Xuất dược nội bộ ra trước khi bắt đầu.");
             }
 
             IntPtr active = Native.Root(Native.GetForegroundWindow());
@@ -184,10 +219,21 @@ namespace PharmaAutoPhieu
 
             Press(main, 87, true);
             IntPtr target = WaitAfterCloseVoucher();
-            // Enter once on the FPT window returned by Ctrl+W, regardless of its prompt text.
-            Press(target, 13, false);
-            if (target == main) WaitResponsive(Math.Max(100, settings.DelayMs), main);
-            else WaitForMain(target, "xác nhận bằng Enter");
+            if (target == main)
+            {
+                Press(main, 13, false);
+                WaitResponsive(Math.Max(100, settings.DelayMs), main);
+            }
+            else
+            {
+                bool network;
+                bool canceled;
+                string detail;
+                if (!Native.TryDismissDialog(target, pid, CheckCancel, true, out network, out canceled, out detail))
+                    throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
+                Note(detail);
+                WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
+            }
         }
 
         private IntPtr WaitAfterCloseVoucher()
@@ -212,12 +258,12 @@ namespace PharmaAutoPhieu
                 else if (active != main)
                 {
                     if (!OwnedByMain(active) || !Native.IsWindowEnabled(active))
-                        throw new WorkflowException("Có cửa sổ khác sau Ctrl+W. Macro đã dừng trước Enter.");
+                        throw new WorkflowException("Có cửa sổ khác sau Ctrl+W. Chưa gửi Enter.");
                     Guard(active);
                     return active;
                 }
                 if (watch.ElapsedMilliseconds >= 8000)
-                    throw new WorkflowException("FPT chưa trở về màn hình xuất sau Ctrl+W. Macro đã dừng trước Enter.");
+                    throw new WorkflowException("FPT chưa trở về màn hình xuất sau Ctrl+W. Chưa gửi Enter.");
                 Thread.Sleep(25);
             }
         }
@@ -228,8 +274,12 @@ namespace PharmaAutoPhieu
             Press(main, 78, true);
             WaitResponsive(Math.Max(180, settings.DelayMs * 2), main);
             valuePoint = VoucherField.Resolve(main, settings);
-            draftValue = VoucherField.Read(main, valuePoint);
+            draftValue = ReadVoucher();
             selectedValue = null;
+            saveReserved = saveDispatchCompleted = saveObserved = saveConfirmed = failedOperationNotice = exportCanceled = previewRequested = false;
+            priorSaveNotices = null;
+            acknowledgedSaveNotice = IntPtr.Zero;
+            exportSession = null;
         }
         public void OpenLookup(CancellationToken cancellation)
         {
@@ -240,7 +290,7 @@ namespace PharmaAutoPhieu
                 if (active != main)
                 {
                     if (!OwnedByMain(active) || Native.Title(active).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) < 0)
-                        throw new WorkflowException("Có cửa sổ khác khi mở danh sách phiếu. Macro đã dừng.");
+                        throw new WorkflowException("Có cửa sổ khác khi mở danh sách phiếu. Chưa tiếp tục thao tác.");
                     dialog = active; Guard(dialog); WaitResponsive(Math.Max(100, settings.DelayMs), dialog); return;
                 }
                 if (watch.ElapsedMilliseconds > 15000) throw new WorkflowException("Chưa mở được hộp Số phiếu lĩnh. Kiểm tra lại điểm bấm nút ...");
@@ -262,10 +312,10 @@ namespace PharmaAutoPhieu
                 IntPtr parent = Native.GetParent(combo); int controlId = Native.GetDlgCtrlID(combo);
                 Guard(dialog);
                 if (Native.SendMessageTimeout(parent, 0x0111, new UIntPtr((uint)((controlId & 0xffff) | (9 << 16))), combo, 2, 800, out answer) == IntPtr.Zero)
-                    throw new WorkflowException("FPT chưa phản hồi khi chọn " + caption + ". Macro đã dừng."); // CBN_SELENDOK
+                    throw new WorkflowException("FPT chưa phản hồi khi chọn " + caption + ". Chưa tiếp tục thao tác."); // CBN_SELENDOK
                 Guard(dialog);
                 if (Native.SendMessageTimeout(parent, 0x0111, new UIntPtr((uint)((controlId & 0xffff) | (1 << 16))), combo, 2, 800, out answer) == IntPtr.Zero)
-                    throw new WorkflowException("FPT chưa phản hồi khi chọn " + caption + ". Macro đã dừng."); // CBN_SELCHANGE
+                    throw new WorkflowException("FPT chưa phản hồi khi chọn " + caption + ". Chưa tiếp tục thao tác."); // CBN_SELCHANGE
                 Wait(settings.DelayMs, dialog); return true;
             }
             return false;
@@ -321,7 +371,7 @@ namespace PharmaAutoPhieu
                     do
                     {
                         Guard(main);
-                        string value = VoucherField.Read(main, valuePoint);
+                        string value = ReadVoucher();
                         if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
                         {
                             selectedValue = value;
@@ -329,9 +379,9 @@ namespace PharmaAutoPhieu
                         }
                         Thread.Sleep(50);
                     } while (loading.ElapsedMilliseconds < 3000);
-                    throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Đã dừng trước Ctrl+S.");
+                    throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Chưa gửi Ctrl+S.");
                 }
-                if (active != dialog) throw new WorkflowException("Có thông báo khác khi chọn phiếu. Macro đã dừng.");
+                if (active != dialog) throw new WorkflowException("Có thông báo khác khi chọn phiếu. Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 10000)
                 {
                     Guard(dialog);
@@ -349,21 +399,39 @@ namespace PharmaAutoPhieu
                 try { RptFile.CheckDestination(lastRptBytes); }
                 catch (Exception e) { throw new BeforeSaveException("Chưa ghi được vào thư mục RPT. " + e.Message); }
             }
-            if (selectedValue == null || VoucherField.Read(main, valuePoint) != selectedValue)
+            if (selectedValue == null || ReadVoucher() != selectedValue)
                 throw new BeforeSaveException("Số phiếu lĩnh đã thay đổi trước Ctrl+S.");
             if (sentVouchers.Contains(selectedValue))
                 throw new BeforeSaveException("Phiếu này đã nhận Ctrl+S trong phiên hiện tại. Kiểm tra FPT trước khi xử lý lại.");
             reportsBeforeSave = new HashSet<IntPtr>(RptExporter.ReportWindows(pid));
             openedReport = IntPtr.Zero;
-            var priorNotices = settings.RequireSaveNotice ? SaveNotice.ReadStatus(main, CheckCancel) : null;
-            bool saveConfirmed = false;
-            var nextStatusRead = 0L;
-            IntPtr acknowledged = IntPtr.Zero;
-            Press(main, 83, true);
-            sent();
+            priorSaveNotices = settings.RequireSaveNotice ? ReadSaveStatus() : null;
+            saveConfirmed = false;
+            acknowledgedSaveNotice = IntPtr.Zero;
+            saveObserved = false;
+            try { Guard(main); Native.CheckModifiers(); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error) { throw new BeforeSaveException(error.Message); }
+            // Reserve before SendInput: Windows can accept only part of the key sequence.
+            // Recovery observes this voucher; it must never send Ctrl+S a second time.
             sentVouchers.Add(selectedValue);
-            int settle = Math.Max(450, settings.DelayMs * 4);
+            saveReserved = true;
+            saveDispatchCompleted = false;
+            Native.Press(83, true);
+            saveDispatchCompleted = true;
+            sent();
             Note("Ctrl+S đã gửi. Đang chờ FPT phản hồi.");
+            ResumeSave(cancellation);
+        }
+
+        public void ResumeSave(CancellationToken cancellation)
+        {
+            token = cancellation;
+            CheckCancel();
+            if (!saveReserved) throw new BeforeSaveException("Lượt này chưa gửi Ctrl+S; sẽ bắt đầu lại sau khi FPT sẵn sàng.");
+            if (saveObserved) return;
+            int settle = Math.Max(450, settings.DelayMs * 4);
+            var nextStatusRead = 0L;
             var readiness = new PostSaveReadiness(settings.DelayMs);
             Stopwatch watch = Stopwatch.StartNew();
             IntPtr lastVisible = IntPtr.Zero;
@@ -376,17 +444,22 @@ namespace PharmaAutoPhieu
                 {
                     if (active == main && Native.IsWindowEnabled(main) && watch.ElapsedMilliseconds >= nextStatusRead)
                     {
-                        var notices = SaveNotice.ReadStatus(main, CheckCancel);
-                        saveConfirmed = !notices.IsSubsetOf(priorNotices);
-                        priorNotices.IntersectWith(notices);
+                        var notices = ReadSaveStatus();
+                        saveConfirmed = !notices.IsSubsetOf(priorSaveNotices);
+                        priorSaveNotices.IntersectWith(notices);
                         nextStatusRead = watch.ElapsedMilliseconds + 250;
                     }
-                    else if (active != acknowledged && OwnedByMain(active) && !RptExporter.IsReportWindow(active, pid) &&
-                        Native.IsWindowEnabled(active) && SaveNotice.IsSuccessDialog(active, pid))
+                    else if (active != acknowledgedSaveNotice && OwnedByMain(active) && !RptExporter.IsReportWindow(active, pid) &&
+                        Native.IsWindowEnabled(active))
                     {
-                        Press(active, 13, false);
-                        acknowledged = active;
-                        saveConfirmed = true;
+                        string detail;
+                        // Snapshot and acknowledgement are bounded native calls, not UIA.
+                        if (Native.TryAcknowledgeSaveSuccess(active, pid, CheckCancel, out detail))
+                        {
+                            acknowledgedSaveNotice = active;
+                            saveConfirmed = true;
+                            Note(detail);
+                        }
                     }
                     if (saveConfirmed) Note("FPT đã báo lưu thành công cho lượt hiện tại.");
                 }
@@ -398,9 +471,11 @@ namespace PharmaAutoPhieu
                     if (!settings.ExportRpt)
                     {
                         ClosePreview(active);
+                        saveObserved = true;
                         return;
                     }
                     Note("FPT đã mở Xem trước ngay sau Ctrl+S.");
+                    saveObserved = true;
                     return;
                 }
 
@@ -411,9 +486,10 @@ namespace PharmaAutoPhieu
                 if (readiness.Observe(watch.ElapsedMilliseconds, ready) && (!settings.RequireSaveNotice || saveConfirmed))
                 {
                     Guard(main);
-                    if (VoucherField.Read(main, valuePoint) != selectedValue)
+                    if (ReadVoucher() != selectedValue)
                         throw new WorkflowException("Số phiếu trên màn hình đã đổi sau Ctrl+S. Kiểm tra phiếu trong FPT.");
                     Note("FPT đã ổn định sau Ctrl+S (" + watch.ElapsedMilliseconds + " ms).");
+                    saveObserved = true;
                     return;
                 }
                 if (watch.ElapsedMilliseconds >= Math.Max(15000, settle + 1000))
@@ -426,42 +502,291 @@ namespace PharmaAutoPhieu
         public string ExportRpt(CancellationToken cancellation, RptAttempt attempt)
         {
             token = cancellation;
-            CheckCancel();
-            IntPtr active = Native.Root(Native.GetForegroundWindow());
-            IntPtr report = IsNewReport(active) ? active : openedReport;
-            if (report == IntPtr.Zero)
-            {
-                Guard(main);
-                if (VoucherField.Read(main, valuePoint) != selectedValue)
-                    throw new WorkflowException("Số phiếu lĩnh đã đổi trước khi mở Xem trước.");
-                Press(main, 0x4d, true); // Ctrl+M mở Xem trước.
-                Note("Đã gửi Ctrl+M. Đang chờ Xem trước BCDP_021.");
-                report = ReportPreviewWait.ForForeground(
-                    () => Native.Root(Native.GetForegroundWindow()),
-                    IsNewReport, CheckCancel, 20000, DescribePreviewWait);
-            }
-
-            Guard(report);
-            if (!IsNewReport(report))
-                throw new WorkflowException("Không xác nhận được cửa sổ Xem trước của phiếu vừa lưu.");
-            Note("Đã nhận diện Xem trước BCDP_021.");
             try
             {
-                string path = RptExporter.Save(report, pid, settings.ExportButtonPoint, CheckCancel, Note, attempt);
-                if (!SameVerifiedFile(attempt)) throw new WorkflowException("File RPT đã thay đổi trước khi đóng Xem trước.");
-                ClosePreview(report);
+                CheckCancel();
+                if (exportSession == null)
+                {
+                    IntPtr active = Native.Root(Native.GetForegroundWindow());
+                    IntPtr report = IsNewReport(active) ? active : openedReport;
+                    if (report == IntPtr.Zero)
+                    {
+                        Guard(main);
+                        if (ReadVoucher() != selectedValue)
+                            throw new WorkflowException("Số phiếu lĩnh đã đổi trước khi mở Xem trước.");
+                        if (!previewRequested)
+                        {
+                            previewRequested = true;
+                            Press(main, 0x4d, true); // Ctrl+M mở Xem trước, chỉ một lần cho lượt này.
+                            Note("Đã gửi Ctrl+M. Đang chờ Xem trước BCDP_021.");
+                        }
+                        report = ReportPreviewWait.ForForeground(
+                            () => Native.Root(Native.GetForegroundWindow()),
+                            IsNewReport, CheckCancel, 20000, DescribePreviewWait);
+                    }
+                    Guard(report);
+                    if (!IsNewReport(report))
+                        throw new WorkflowException("Không xác nhận được cửa sổ Xem trước của phiếu vừa lưu.");
+                    openedReport = report;
+                    Note("Đã nhận diện Xem trước BCDP_021.");
+                    exportSession = new RptExporter.Session(report, pid, settings.ExportButtonPoint, CheckCancel, Note, attempt);
+                }
+                if (!Object.ReferenceEquals(exportSession.Attempt, attempt))
+                    throw new WorkflowException("Lượt xuất trước chưa kết thúc; chưa tạo lượt Save mới.");
+                string path = exportSession.Wait(CheckCancel);
                 if (!SameVerifiedFile(attempt))
-                    throw new WorkflowException("File RPT đã thay đổi trước khi kết thúc lượt.");
+                {
+                    exportSession.InvalidateVerification();
+                    throw new WorkflowException("File RPT đã thay đổi trước khi đóng Xem trước; sẽ kiểm tra lại cùng file.");
+                }
+                if (Native.IsWindowVisible(exportSession.Report)) ClosePreview(exportSession.Report);
+                if (!SameVerifiedFile(attempt))
+                {
+                    exportSession.InvalidateVerification();
+                    throw new WorkflowException("File RPT đã thay đổi trước khi kết thúc lượt; sẽ kiểm tra lại cùng file.");
+                }
                 lastRptBytes = attempt.VerifiedLength;
                 return path;
             }
             catch
             {
-                attempt.Close();
-                attempt.ReadableAtStop = attempt.Submitted && RptFile.IsReadableReport(attempt.Path);
-                attempt.Verified = attempt.Verified && attempt.ReadableAtStop && SameVerifiedFile(attempt);
+                // Cancel future UI actions, retain the task/attempt and inspect it on recovery.
+                // Do not close the shared attempt merely because this observation timed out.
+                if (exportSession != null) exportSession.Cancel();
                 throw;
             }
+        }
+
+        private bool IsMainCandidate(IntPtr window)
+        {
+            if (window == IntPtr.Zero || !Native.IsWindow(window) || !Native.IsWindowVisible(window)) return false;
+            string title = Native.Title(window);
+            if (title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) < 0 ||
+                title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            try { return String.Equals(Native.ProcessName(window), settings.ProcessName, StringComparison.OrdinalIgnoreCase); }
+            catch (ArgumentException) { return false; }
+            catch (InvalidOperationException) { return false; }
+        }
+
+        private void CancelPendingWork()
+        {
+            PendingWork.CancelAll();
+            if (pendingRead != null) pendingRead.Cancel();
+            if (exportSession != null) exportSession.Cancel();
+        }
+
+        private bool HasPendingWork()
+        {
+            return (pendingRead != null && pendingRead.IsRunning) ||
+                (exportSession != null && exportSession.HasPendingWork) || PendingWork.HasRunning;
+        }
+
+        public RecoveryOutcome TryRecover(RecoveryPhase phase, RptAttempt attempt, CancellationToken cancellation, out string detail)
+        {
+            token = cancellation;
+            detail = "Đang chờ đúng màn hình FPT sẵn sàng.";
+            Stopwatch recovery = Stopwatch.StartNew();
+            Action check = () =>
+            {
+                CheckCancel();
+                if (recovery.ElapsedMilliseconds >= 8000) throw new TimeoutException("FPT chưa phục hồi trong lượt kiểm tra này.");
+            };
+            var dismissed = new HashSet<IntPtr>();
+            try
+            {
+                check();
+                // Cancel future work first. A provider may be waiting for its own
+                // modal dialog, so allow only safe native dismissal while it drains.
+                if (HasPendingWork()) CancelPendingWork();
+                if (pendingRead != null && !pendingRead.IsRunning) pendingRead = null;
+                if (main != IntPtr.Zero && (!Native.IsWindow(main) || Native.Pid(main) != pid || !IsMainCandidate(main)))
+                {
+                    if (phase != RecoveryPhase.BeforeSave)
+                    {
+                        detail = "Chưa tìm lại được cửa sổ FPT của lượt đã lưu; giữ nguyên mã phiếu để tránh lưu trùng.";
+                        return RecoveryOutcome.Wait;
+                    }
+                    main = IntPtr.Zero;
+                    pid = 0;
+                }
+                if (main == IntPtr.Zero)
+                {
+                    IntPtr candidate = Native.Root(Native.GetForegroundWindow());
+                    if (!settings.Ready || !IsMainCandidate(candidate)) return RecoveryOutcome.Wait;
+                    main = candidate;
+                    pid = Native.Pid(main);
+                }
+                long readySince = -1;
+                while (true)
+                {
+                    check();
+                    IntPtr active = Native.Root(Native.GetForegroundWindow());
+                    if (active != main && !OwnedByMain(active))
+                    {
+                        detail = "Cửa sổ trước mặt chưa thuộc đúng phiên FPT; chờ rồi kiểm tra lại.";
+                        return RecoveryOutcome.Wait;
+                    }
+                    if (active != main)
+                    {
+                        readySince = -1;
+                        if (RptExporter.IsReportWindow(active, pid))
+                        {
+                            if (HasPendingWork())
+                            {
+                                detail = "Thao tác xuất trước chưa trả về; chờ trước khi đóng bản xem trước hoặc gửi thao tác mới.";
+                                return RecoveryOutcome.Wait;
+                            }
+                            if (!IsNewReport(active))
+                            {
+                                detail = "Đang có bản xem trước mở từ trước lượt này; không tự đóng bản khác.";
+                                return RecoveryOutcome.Wait;
+                            }
+                            openedReport = active;
+                            if (phase == RecoveryPhase.SavePending)
+                            {
+                                detail = "Đã thấy bản xem trước của phiếu hiện tại; tiếp tục kiểm tra kết quả lưu.";
+                                return RecoveryOutcome.Ready;
+                            }
+                            if (phase == RecoveryPhase.ExportPending)
+                                return RecoverExport(attempt, check, out detail);
+                            ClosePreview(active);
+                            continue;
+                        }
+                        if (!dismissed.Add(active))
+                        {
+                            detail = "Đã yêu cầu đóng hộp thoại nhưng FPT chưa phản hồi; sẽ kiểm tra lại sau.";
+                            return RecoveryOutcome.Wait;
+                        }
+                        if (active == dialog && Native.Title(active).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            Press(active, 27, false);
+                            Note("Đã gửi Esc cho hộp chọn phiếu của lượt trước.");
+                        }
+                        else
+                        {
+                            if (phase == RecoveryPhase.SavePending && Native.TryAcknowledgeSaveSuccess(active, pid, check, out detail))
+                            {
+                                saveConfirmed = true;
+                                acknowledgedSaveNotice = active;
+                            }
+                            else
+                            {
+                                bool network, canceled;
+                                if (!Native.TryDismissDialog(active, pid, check, phase == RecoveryPhase.BeforeSave,
+                                    out network, out canceled, out detail))
+                                {
+                                    detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";
+                                    return RecoveryOutcome.Wait;
+                                }
+                                failedOperationNotice |= network || (canceled && phase == RecoveryPhase.SavePending);
+                                exportCanceled |= canceled && phase == RecoveryPhase.ExportPending;
+                            }
+                            Note(detail);
+                        }
+                        Thread.Sleep(100);
+                        continue;
+                    }
+
+                    if (HasPendingWork())
+                    {
+                        detail = "Thao tác FPT trước vẫn chưa trả về; chưa bắt đầu lượt hoặc Save mới.";
+                        return RecoveryOutcome.Wait;
+                    }
+                    UIntPtr answer;
+                    bool ready = Native.IsWindowEnabled(main) && !Native.IsIconic(main) &&
+                        Native.SendMessageTimeout(main, 0, UIntPtr.Zero, IntPtr.Zero, 2, 100, out answer) != IntPtr.Zero &&
+                        Native.Root(Native.GetForegroundWindow()) == main;
+                    if (!ready) readySince = -1;
+                    else if (readySince < 0) readySince = recovery.ElapsedMilliseconds;
+                    else if (recovery.ElapsedMilliseconds - readySince >= 350)
+                    {
+                        dialog = IntPtr.Zero;
+                        if (phase == RecoveryPhase.ExportPending) return RecoverExport(attempt, check, out detail);
+                        if (phase == RecoveryPhase.SavePending && (!saveReserved || failedOperationNotice ||
+                            (!saveDispatchCompleted && !saveConfirmed)))
+                        {
+                            detail = "Đã trở về FPT; bỏ lượt lỗi ở bước lưu phiếu " + (selectedValue ?? "chưa chọn") +
+                                ". Giữ mã đã thử lưu để tránh gửi Ctrl+S trùng; cần đối chiếu kết quả trên FPT.";
+                            Note(detail);
+                            return RecoveryOutcome.SkipVoucher;
+                        }
+                        detail = phase == RecoveryPhase.SavePending
+                            ? "FPT đã phản hồi; chỉ kiểm tra lượt Ctrl+S cũ, không gửi lại lệnh lưu."
+                            : "FPT đã sẵn sàng cho vòng tiếp theo.";
+                        return RecoveryOutcome.Ready;
+                    }
+                    Thread.Sleep(25);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                CancelPendingWork();
+                throw;
+            }
+            catch (TimeoutException error)
+            {
+                CancelPendingWork();
+                detail = error.Message;
+                return RecoveryOutcome.Wait;
+            }
+        }
+
+        private RecoveryOutcome RecoverExport(RptAttempt attempt, Action check, out string detail)
+        {
+            check();
+            detail = "Đang kiểm tra lượt xuất RPT trước.";
+            if (exportSession == null)
+            {
+                if (failedOperationNotice)
+                {
+                    detail = "Bỏ lượt lỗi trước khi mở bản xem trước, phiếu " + (selectedValue ?? "chưa chọn") + ". Không gửi lại Ctrl+S.";
+                    Note(detail);
+                    return RecoveryOutcome.SkipVoucher;
+                }
+                if (previewRequested && Native.Root(Native.GetForegroundWindow()) == main)
+                {
+                    // Ctrl+M may have been ignored. Reopen only this same voucher,
+                    // after checking that no new owned preview is still appearing.
+                    foreach (IntPtr report in RptExporter.ReportWindows(pid))
+                    {
+                        check();
+                        if (reportsBeforeSave != null && !reportsBeforeSave.Contains(report) && OwnedByMain(report))
+                        {
+                            detail = "Bản xem trước của lượt trước vẫn đang mở; chưa gửi Ctrl+M lần nữa.";
+                            return RecoveryOutcome.Wait;
+                        }
+                    }
+                    Guard(main);
+                    if (ReadVoucher() != selectedValue)
+                    {
+                        detail = "Số phiếu đã đổi; bỏ bước mở xem trước của phiếu " + (selectedValue ?? "chưa chọn") + ". Không gửi lại Ctrl+S.";
+                        Note(detail);
+                        return RecoveryOutcome.SkipVoucher;
+                    }
+                    check();
+                    previewRequested = false;
+                    detail = "FPT sẵn sàng trên cùng phiếu; sẽ thử mở lại bản xem trước, không gửi Ctrl+S.";
+                }
+                return RecoveryOutcome.Ready;
+            }
+            if (!Object.ReferenceEquals(exportSession.Attempt, attempt) || exportSession.HasPendingWork || exportSession.HasOpenExportDialog())
+                return RecoveryOutcome.Wait;
+            if (exportSession.Completed || exportSession.InspectExisting(check, Note))
+            {
+                detail = "File của lượt xuất trước đã hoàn tất; tiếp tục đóng đúng bản xem trước.";
+                return RecoveryOutcome.Ready;
+            }
+            if (!attempt.Submitted || exportCanceled || failedOperationNotice)
+            {
+                if (Native.IsWindowVisible(exportSession.Report)) ClosePreview(exportSession.Report);
+                detail = "Đã hủy lượt xuất RPT lỗi của phiếu " + (selectedValue ?? "chưa chọn") +
+                    " và trở về FPT. Phiếu này không nhận thêm Ctrl+S hoặc Save.";
+                if (attempt.Submitted) detail += " File chưa xác minh cần kiểm tra: " + attempt.Path;
+                Note(detail);
+                return RecoveryOutcome.SkipVoucher;
+            }
+            detail = "Crystal đã nhận Save nhưng chưa xác minh xong file. Giữ cùng đường dẫn và kiểm tra lại; không xuất trùng.";
+            return RecoveryOutcome.Wait;
         }
 
         private static bool SameVerifiedFile(RptAttempt attempt)
@@ -533,9 +858,9 @@ namespace PharmaAutoPhieu
                 if (active == main && Native.IsWindowEnabled(main))
                 { Guard(main); WaitResponsive(Math.Max(100, settings.DelayMs), main); return; }
                 if (!waitThroughTransition && active != leaving && active != main)
-                    throw new WorkflowException("Có cửa sổ khác khi " + action + ". Macro đã dừng.");
+                    throw new WorkflowException("Có cửa sổ khác khi " + action + ". Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 8000)
-                    throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi " + action + ". Macro đã dừng.");
+                    throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi " + action + ". Chưa tiếp tục thao tác.");
                 Thread.Sleep(25);
             }
         }

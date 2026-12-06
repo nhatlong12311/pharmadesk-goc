@@ -1,18 +1,27 @@
-﻿NGỦ XUẤT PHIẾU 2.6.13 · PHARMADESK
+﻿NGỦ XUẤT PHIẾU 2.6.14 · PHARMADESK
 Bản Windows .NET Framework 4.8, AnyCPU, C# 5. Kiểm tra EXE và thư viện đi kèm bằng SHA256.txt.
 
-Đạt 28 bài kiểm tra luồng và bộ kiểm tra cấu trúc RPT.
-Đã đối chiếu hai vòng với từng tổ hợp bật/tắt lọc khoa và bật/tắt xuất RPT.
-Khi tắt xuất, mỗi vòng bấm đúng một lần vào tiêu đề Nơi lĩnh trước F5, Enter, Ctrl+S.
-Đã kiểm tra tên khoa ngoài danh sách cũ, điểm sắp xếp thiếu, sai kích thước và sai DPI.
-Ctrl+W → Enter dùng nút mặc định của FPT, không phụ thuộc nội dung hộp thoại.
-Đã thử bộ đọc cấu trúc với hai file Crystal Reports mẫu.
-Các phím FPT và hộp thoại Crystal được mô phỏng. Chưa kiểm chứng giao dịch trên FPT.eHospital thật.
+PHẠM VI BẢN 2.6.14
+Phiên chạy liên tục chờ 4 phút và thử lại không giới hạn khi bị gián đoạn.
+Dừng/F12 hủy cả thời gian chờ; Thử 1 vòng vẫn dừng trước Ctrl+S.
+Giữ cùng phiên, số lượt lưu, mã phiếu và file RPT đang xử lý qua các lần thử.
+Không gửi lại Ctrl+S khi lệnh lưu của phiếu hiện tại đã được gửi.
+Chỉ xử lý hộp thoại thuộc đúng FPT và đã nhận diện rõ; hộp thoại lạ tiếp tục chờ.
 
-Đã chạy kiểm thử cửa sổ từ EXE phân phối bằng Microsoft Windows Forms (.NET 8) trên Wine.
-Đã kiểm tra tiêu đề, vùng cuộn, bộ lọc khoa, thông báo khi thiếu điểm bấm
-và màu chữ trên các nút Chạy, Thử, Dừng ở 96, 120 và 144 DPI.
-Tại 96 DPI và kích thước 849 × 684, nút Chạy nền xanh lá, chữ trắng đạt 5,71:1
-khi sẵn sàng và 6,94:1 khi khóa với nền xanh nhạt. Nút Dừng nền đen, chữ trắng
-đạt 21:1 khi đang chạy và 10,37:1 khi khóa với nền xám than.
-Có thể chạy lại bộ kiểm tra trên Windows với KIEM_TRA_LOGIC.cmd và .NET Framework 4.8.
+KẾT QUẢ BUILD VÀ KIỂM TRA TỰ ĐỘNG
+Đã biên dịch EXE phân phối phiên bản 2.6.14.0 ở chế độ C# 5, AnyCPU/ILOnly,
+bằng bộ reference assemblies chính thức của .NET Framework 4.8 trên Linux.
+EXE dùng CLR v4.0.30319 và các assembly .NET Framework 4 như bản trước.
+Bộ kiểm tra Windows Forms đã biên dịch thành công cho .NET Framework 4.8; chưa chạy giao diện.
+
+Đạt 52 bài kiểm tra luồng, phục hồi, hủy chờ và tác vụ còn đang xử lý.
+Bộ kiểm tra cấu trúc RPT và vòng đời đọc file cũng đạt.
+Source kiểm thử đã được biên dịch cho .NET Framework 4.8, đồng thời được
+biên dịch riêng cho .NET 10 để chạy kiểm tra logic trên Linux.
+Các thao tác FPT và Crystal Reports trong bài kiểm tra luồng được mô phỏng.
+
+GIỚI HẠN KIỂM CHỨNG
+Chưa chạy giao diện Windows Forms của bản 2.6.14 trên Windows hoặc Wine.
+Chưa kiểm chứng giao dịch trên FPT.eHospital thật, mạng thật hoặc hộp thoại Crystal thật.
+Kết quả kiểm tra giao diện và DPI của bản 2.6.13 không được tính cho bản 2.6.14.
+Có thể build bằng BUILD_LAI.cmd rồi chạy KIEM_TRA_LOGIC.cmd trên Windows có .NET Framework 4.8.
