@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using PharmaAutoPhieu;
+
+internal static class MissingNoticeTest
+{
+    private const string HospitalTitle = "Synthetic FPT.eHospital";
+    private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    private sealed class Lookup : Form
+    {
+        private readonly TextBox filter = new TextBox { Location = new Point(20, 20) };
+        internal readonly Label Header = new Label { Text = "Nơi lĩnh", Location = new Point(20, 80), Size = new Size(120, 25) };
+        internal Action Choose;
+        private bool selecting;
+
+        internal Lookup()
+        {
+            Text = "List of Values";
+            ClientSize = new Size(380, 180);
+            Controls.Add(filter);
+            Controls.Add(Header);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == Keys.F6 || keys == Keys.F8) { filter.Focus(); return true; }
+            if (keys == Keys.F5) { selecting = true; return true; }
+            if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
+            if (selecting) { selecting = false; Choose(); }
+            return true;
+        }
+    }
+
+    private sealed class Hospital : Form
+    {
+        internal readonly TextBox Field = new TextBox { Location = new Point(20, 40), Width = 150 };
+        internal readonly Button Open = new Button { Text = "...", Location = new Point(185, 40) };
+        internal readonly Lookup List = new Lookup();
+        internal readonly List<string> Saves = new List<string>();
+        private int next;
+
+        internal Hospital()
+        {
+            Text = HospitalTitle + " - Xuất dược nội bộ";
+            ClientSize = new Size(420, 220);
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(50, 50);
+            Controls.Add(Field);
+            Controls.Add(Open);
+            Open.Click += delegate { List.Show(this); List.Activate(); };
+            List.Choose = delegate {
+                Field.Text = "SIM-" + (++next);
+                List.Hide();
+                Activate();
+                Field.Focus();
+            };
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == (Keys.Control | Keys.S))
+            {
+                Saves.Add(Field.Text);
+                Console.WriteLine("Received Ctrl+S for " + Field.Text);
+                return true; // Simulate a responsive FPT screen that saves silently.
+            }
+            if (keys == (Keys.Control | Keys.M)) throw new Exception("Unexpected report shortcut");
+            if (keys == (Keys.Control | Keys.N)) { Field.Clear(); Field.Focus(); return true; }
+            if (keys == (Keys.Control | Keys.W) || keys == Keys.Escape || keys == Keys.Enter) return true;
+            return base.ProcessCmdKey(ref msg, keys);
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+
+    private static T Member<T>(Form form, string name)
+    { return (T)form.GetType().GetField(name, Members).GetValue(form); }
+
+    private static void Require(bool value, string message)
+    { if (!value) throw new Exception(message); }
+
+    private static MacroPoint PointFor(Form form, Control control)
+    {
+        return new MacroPoint { X = control.Left + 6, Y = control.Top + 6,
+            Width = form.ClientSize.Width, Height = form.ClientSize.Height, Captured = true };
+    }
+
+    private static void PressKey(Form target, Keys key)
+    {
+        Require(GetForegroundWindow() == target.Handle, "The synthetic FPT window must have focus");
+        keybd_event((byte)key, 0, 0, UIntPtr.Zero);
+        keybd_event((byte)key, 0, 2, UIntPtr.Zero);
+    }
+
+    private static async Task WaitFor(Func<bool> condition, int timeoutMs, string message, Func<bool> active = null)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Require(elapsed.ElapsedMilliseconds < timeoutMs && (active == null || active()), message);
+            await Task.Delay(80);
+        }
+    }
+
+    private static async Task Exercise(Form macro, Hospital hospital)
+    {
+        var settings = Member<MacroSettings>(macro, "settings");
+        settings.ProcessName = Process.GetCurrentProcess().ProcessName;
+        settings.MainTitle = HospitalTitle;
+        settings.ScreenTitle = "Xuất dược nội bộ";
+        settings.Lookup = PointFor(hospital, hospital.Open);
+        settings.VoucherField = PointFor(hospital, hospital.Field);
+        settings.Department = PointFor(hospital.List, hospital.List.Header);
+
+        var notice = Member<CheckBox>(macro, "requireSaveNotice");
+        var status = Member<Label>(macro, "status");
+        var log = Member<RichTextBox>(macro, "logBox");
+        var stop = Member<Button>(macro, "stopButton");
+        Func<bool> running = () => Member<bool>(macro, "running");
+        Require(!Member<CheckBox>(macro, "exportRpt").Checked, "Expected no-RPT mode");
+
+        var clock = Stopwatch.StartNew();
+        int waits = 0, ticks = 0;
+        bool waiting = false;
+        long waitStarted = -1, recoveryStarted = -1;
+        status.TextChanged += delegate {
+            bool showingCountdown = status.Text.StartsWith("Chờ thử lại lần");
+            if (showingCountdown && !waiting)
+            {
+                waits++;
+                waitStarted = clock.ElapsedMilliseconds;
+                Console.WriteLine(status.Text);
+            }
+            if (status.Text.StartsWith("Đang thử phục hồi")) recoveryStarted = clock.ElapsedMilliseconds;
+            waiting = showingCountdown;
+        };
+
+        Func<bool, Task> start = async requireNotice => {
+            notice.Checked = requireNotice;
+            macro.GetType().GetMethod("UpdateControls", Members).Invoke(macro, null);
+            hospital.Activate();
+            hospital.Field.Focus();
+            await Task.Delay(150);
+            PressKey(hospital, Keys.F10);
+            await WaitFor(running, 3000, "F10 did not start the macro");
+        };
+        Func<Task> awaitCountdown = async () => {
+            await WaitFor(() => waiting, 35000, "Expected a recovery countdown", running);
+            Require(status.Text.Contains("xác nhận lưu mới"), "Unexpected recovery reason: " + status.Text);
+        };
+        Func<Task> awaitStop = async () => {
+            await WaitFor(() => !running(), 3000, "The macro did not stop");
+            Require(!stop.Enabled && status.Text.Contains("Đã dừng macro"), "Unexpected stopped state: " + status.Text);
+        };
+
+        using (var timer = new System.Windows.Forms.Timer { Interval = 200 })
+        {
+            timer.Tick += delegate { ticks++; };
+            timer.Start();
+            try
+            {
+                await start(false);
+                await WaitFor(() => hospital.Saves.Count == 2, 24000, "Silent save did not advance", running);
+                Require(waits == 0, "Unexpected countdown with confirmation disabled");
+                PressKey(hospital, Keys.F12);
+                await awaitStop();
+
+                await start(true);
+                await awaitCountdown();
+                int ticksBeforeStop = ticks;
+                await Task.Delay(1700);
+                Require(ticks - ticksBeforeStop >= 3 && stop.Enabled && running(), "UI blocked during countdown");
+                stop.PerformClick();
+                await awaitStop();
+                Require(hospital.Saves.Count == 3, "Stop allowed an extra save");
+
+                await start(true);
+                await awaitCountdown();
+                int ticksBeforeRecovery = ticks;
+                long startTime = waitStarted;
+                await WaitFor(() => hospital.Saves.Count == 5, 215000, "Recovery did not advance to the next voucher", running);
+                long waitMs = recoveryStarted - startTime;
+                Require(waitMs >= 179000 && waitMs < 210000 && ticks - ticksBeforeRecovery > 400,
+                    "Unexpected recovery timing or blocked UI: " + waitMs + " ms");
+                Require(log.Text.Contains("SIM-4: kết quả lưu chưa xác minh"), "Missing unverified voucher in the log");
+                Console.WriteLine("Resumed after {0} ms with {1} UI timer ticks", waitMs, ticks - ticksBeforeRecovery);
+                await awaitCountdown();
+                PressKey(hospital, Keys.F12);
+                await awaitStop();
+                Require(waits == 3 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5" }),
+                    "Unexpected retry or save sequence: " + String.Join(", ", hospital.Saves));
+                Console.WriteLine("PASS no-RPT GUI recovery and cancellation after a missing save notice.");
+            }
+            finally { Console.WriteLine(log.Text); }
+        }
+    }
+
+    [STAThread]
+    private static int Main()
+    {
+        // StartRun persists calibration. Run on a fresh Windows runner to protect live operator settings.
+        if (Directory.Exists(MacroSettingsStore.DirectoryPath))
+        {
+            Console.Error.WriteLine("Run this UI test in a disposable Windows profile with no PharmaAutoPhieu settings.");
+            return 1;
+        }
+        Application.EnableVisualStyles();
+        int result = 1;
+        Type type = typeof(MacroSettings).Assembly.GetType("PharmaAutoPhieu.MacroForm", true);
+        using (var macro = (Form)Activator.CreateInstance(type, true))
+        using (var hospital = new Hospital())
+        {
+            macro.Shown += async delegate {
+                try { hospital.Show(); await Exercise(macro, hospital); result = 0; }
+                catch (Exception error) { Console.Error.WriteLine(error); }
+                finally { Application.ExitThread(); }
+            };
+            Application.Run(macro);
+        }
+        return result;
+    }
+}
