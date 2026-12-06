@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using PharmaAutoPhieu;
+
+// Exercise the packaged driver on windows owned by this test process only.
+internal static class WindowsRecoveryTests
+{
+    private const string MainTitle = "Synthetic FPT - Xuất dược nội bộ";
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    private static void Require(bool value, string message)
+    {
+        if (!value) throw new Exception(message);
+    }
+
+    private static FieldInfo Field(string name)
+    {
+        return typeof(WindowsMacroDriver).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+    }
+
+    private static Task<RecoveryOutcome> Probe(WindowsMacroDriver driver, RecoveryPhase phase)
+    {
+        return Task.Run(() => {
+            string detail;
+            var result = driver.TryRecover(phase, null, None, out detail);
+            Console.WriteLine(phase + " -> " + result + " " + detail);
+            return result;
+        });
+    }
+
+    private static Form Popup(Form owner, string message, Action<Form> onClick)
+    {
+        var popup = new Form { Text = "Synthetic FPT notice", ClientSize = new Size(280, 100) };
+        popup.Controls.Add(new Label { Text = message, AutoSize = true });
+        var button = new Button { Text = "OK", Top = 40 };
+        button.Click += delegate { onClick(popup); };
+        popup.Controls.Add(button);
+        if (owner == null) popup.Show();
+        else popup.Show(owner);
+        popup.Activate();
+        return popup;
+    }
+
+    private static async Task Exercise(Form main)
+    {
+        var settings = new MacroSettings { MainTitle = "Synthetic FPT", ScreenTitle = "Xuất dược nội bộ",
+            ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true } };
+        var driver = new WindowsMacroDriver(settings, Console.WriteLine);
+        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready, "Cannot bind synthetic main");
+        var field = new TextBox { Text = "TEST-01", Location = new Point(15, 15), Width = 150 };
+        main.Controls.Add(field);
+        field.Focus();
+        Field("selectedValue").SetValue(driver, field.Text);
+        Field("valuePoint").SetValue(driver, new MacroPoint { X = 22, Y = 22,
+            Width = main.ClientSize.Width, Height = main.ClientSize.Height, Captured = true });
+        // The changed value makes the post-save check fail after the real Ctrl+S input.
+        int keys = 0, commands = 0;
+        main.KeyPreview = true;
+        main.KeyDown += delegate(object sender, KeyEventArgs e) {
+            if (e.Control && e.KeyCode == Keys.S) { keys++; field.Text = "NEW-DRAFT"; e.SuppressKeyPress = true; }
+            if (e.Control && e.KeyCode == Keys.M) throw new Exception("Unexpected report shortcut");
+        };
+        Environment.SetEnvironmentVariable("PHARMADESK_RPT_FOLDER", "missing-relative-test-folder");
+        try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
+        catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
+        Require(commands == 1 && keys == 1, "Save must be dispatched exactly once");
+
+        using (var other = Popup(null, "Lỗi hệ thống.", f => { throw new Exception("Clicked unrelated window"); }))
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait, "Unowned popup accepted");
+        using (var unknown = Popup(main, "Mất kết nối. Xóa phiếu?", f => { throw new Exception("Clicked unknown OK"); }))
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait, "Unknown dialog accepted");
+        int clicks = 0;
+        using (var network = Popup(main, "Lỗi kết nối.", f => { clicks++; f.Close(); main.Activate(); }))
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.SkipVoucher && clicks == 1,
+                "Network popup did not close or old Save was resumed");
+        Require(!(bool)Field("saveConfirmed").GetValue(driver), "Network recovery confirmed a Save");
+
+        field.Text = "TEST-01";
+        field.Focus();
+        try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Duplicate Save accepted"); }
+        catch (Exception e) { Require(e.Message.Contains("TEST-01"), e.Message); }
+        Require(commands == 1 && keys == 1, "Repeated Ctrl+S");
+
+        // Force the duplicate-head path on a real two-row grid with the code column second.
+        using (var lookup = new Form { Text = "List of Values", Width = 400, Height = 220 })
+        using (var grid = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false })
+        {
+            grid.Columns.Add("department", "Nơi lĩnh");
+            grid.Columns.Add("number", "Số chứng từ");
+            grid.Rows.Add("TEST A", "TEST-01");
+            grid.Rows.Add("TEST B", "TEST-02");
+            lookup.Controls.Add(grid);
+            lookup.Show(main);
+            lookup.Activate();
+            grid.Focus();
+            grid.CurrentCell = grid.Rows[0].Cells[0];
+            grid.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.KeyCode != Keys.Enter) return;
+                field.Text = (string)grid.CurrentRow.Cells[1].Value;
+                e.SuppressKeyPress = true;
+                lookup.Hide();
+                main.Activate();
+            };
+            Field("dialog").SetValue(driver, lookup.Handle);
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "TEST-02", "Duplicate head did not advance");
+        }
+        using (var oldPreview = new Form { Text = "Show Report - [BCDP_021 - ReportCommon]" })
+        {
+            oldPreview.Show(main);
+            oldPreview.Hide();
+            main.Activate();
+            field.Focus();
+            try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
+            catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
+            Require(commands == 2 && keys == 2, "Second distinct voucher was not saved exactly once");
+            oldPreview.Show();
+            oldPreview.Activate();
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait && oldPreview.Visible,
+                "Recovery closed an old preview");
+        }
+        // RequireSaveNotice is off. Only a recognized popup that actually closes can confirm.
+        using (var sticky = Popup(main, "Đã lưu thành công.", f => { clicks++; }))
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait &&
+                !(bool)Field("saveConfirmed").GetValue(driver), "Stuck popup confirmed a Save");
+        using (var success = Popup(main, "Đã lưu thành công.", f => { clicks++; f.Close(); main.Activate(); }))
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.SkipVoucher &&
+                (bool)Field("saveConfirmed").GetValue(driver), "Closed success popup was not recognized");
+
+        field.Text = "TEST-03";
+        main.Activate();
+        field.Focus();
+        Field("selectedValue").SetValue(driver, field.Text);
+        try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
+        catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
+        settings.RequireSaveNotice = true;
+        using (var fresh = new Form { Text = "Show Report - [BCDP_021 - ReportCommon]" })
+        {
+            fresh.FormClosed += delegate { main.Activate(); };
+            fresh.Show(main);
+            fresh.Activate();
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.SkipVoucher &&
+                !fresh.Visible && !(bool)Field("saveConfirmed").GetValue(driver), "Current preview was not closed safely");
+        }
+        Require(commands == 3 && keys == 3, "Recovery repeated a save command");
+
+        using (var replacement = new Form { Text = "Wrong screen" })
+        {
+            main.Close();
+            replacement.Show();
+            replacement.Activate();
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait, "Wrong replacement accepted");
+            replacement.Text = MainTitle;
+            settings.ExportRpt = true;
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait, "RPT rebound to a new window");
+            settings.ExportRpt = false;
+        }
+
+        using (var launcher = new Form { Text = "Synthetic test launcher" })
+        {
+            launcher.Show();
+            launcher.Activate();
+            await CheckReplacement(driver);
+        }
+    }
+
+    private static async Task CheckReplacement(WindowsMacroDriver driver)
+    {
+        var start = new ProcessStartInfo(Application.ExecutablePath, "--replacement")
+            { UseShellExecute = false, CreateNoWindow = true };
+        using (var child = Process.Start(start))
+        {
+            try
+            {
+                IntPtr window = IntPtr.Zero;
+                uint visiblePid = 0;
+                for (int i = 0; i < 100; i++)
+                {
+                    window = FindWindow(null, MainTitle);
+                    if (window != IntPtr.Zero && GetWindowThreadProcessId(window, out visiblePid) != 0 &&
+                        visiblePid == child.Id)
+                    {
+                        if (GetForegroundWindow() == window) break;
+                        SetForegroundWindow(window);
+                    }
+                    await Task.Delay(50);
+                }
+                Require(window != IntPtr.Zero && visiblePid == child.Id && GetForegroundWindow() == window,
+                    "Synthetic replacement form did not reach foreground");
+                Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.SkipVoucher &&
+                    (uint)Field("pid").GetValue(driver) == child.Id, "No-RPT did not bind the replacement process");
+                var history = (HashSet<string>)Field("sentVouchers").GetValue(driver);
+                Require(history.SetEquals(new[] { "TEST-01", "TEST-02", "TEST-03" }), "Reconnect lost voucher history");
+            }
+            finally
+            {
+                child.CloseMainWindow();
+                if (!child.WaitForExit(3000)) child.Kill();
+            }
+        }
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        int result = 1;
+        Application.EnableVisualStyles();
+        if (args.Length == 1 && args[0] == "--replacement")
+        {
+            using (var replacement = new Form { Text = MainTitle })
+            {
+                replacement.Shown += delegate { replacement.Activate(); };
+                Application.Run(replacement);
+            }
+            return 0;
+        }
+        using (var context = new ApplicationContext())
+        using (var main = new Form { Text = MainTitle })
+        using (var guard = new System.Windows.Forms.Timer { Interval = 60000 })
+        {
+            guard.Tick += delegate { Console.Error.WriteLine("Synthetic FPT window test timed out"); context.ExitThread(); };
+            main.Shown += async delegate {
+                try { main.Activate(); await Exercise(main); result = 0; Console.WriteLine("PASS Windows no-RPT recovery on synthetic forms."); }
+                catch (Exception e) { Console.Error.WriteLine(e); }
+                finally { context.ExitThread(); }
+            };
+            guard.Start();
+            main.Show();
+            Application.Run(context);
+        }
+        return result;
+    }
+}

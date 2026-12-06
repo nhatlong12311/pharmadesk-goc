@@ -50,9 +50,10 @@ namespace PharmaAutoPhieu
             return recognized && buttons == 1;
         }
 
-        private static bool IsLabel(string kind)
+        internal static bool IsLabel(string kind)
         {
             return String.Equals(kind, "Static", StringComparison.OrdinalIgnoreCase) ||
+                kind.StartsWith("WindowsForms10.STATIC.", StringComparison.OrdinalIgnoreCase) ||
                 kind.IndexOf("Label", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }

@@ -85,7 +85,8 @@ namespace PharmaAutoPhieu
         private readonly HashSet<string> sentVouchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
         private HashSet<IntPtr> priorSaveNotices;
-        private IntPtr acknowledgedSaveNotice;
+        private int confirmedSaves;
+        private bool inspectLookup, closingVoucher;
         private PendingOperation<string> pendingRead;
         private RptExporter.Session exportSession;
 
@@ -108,15 +109,16 @@ namespace PharmaAutoPhieu
 
         private string ReadVoucher()
         {
-            if (pendingRead != null && pendingRead.IsRunning)
-                throw new WorkflowException("Lần đọc ô Số phiếu lĩnh trước vẫn đang chờ FPT; chưa gửi thao tác mới.");
             IntPtr window = main;
             MacroPoint point = valuePoint;
-            pendingRead = new PendingOperation<string>(check =>
-            {
-                check();
-                return VoucherField.Read(window, point);
-            }, CheckCancel);
+            return ReadBounded(() => VoucherField.Read(window, point));
+        }
+
+        private string ReadBounded(Func<string> read)
+        {
+            if (pendingRead != null && pendingRead.IsRunning)
+                throw new WorkflowException("Lần đọc phiếu trước vẫn đang chờ FPT.");
+            pendingRead = new PendingOperation<string>(check => { check(); return read(); }, CheckCancel);
             try { return pendingRead.Wait(CheckCancel, 3500, "FPT chưa trả giá trị ô Số phiếu lĩnh; sẽ thử lại sau."); }
             finally { if (!pendingRead.IsRunning) pendingRead = null; }
         }
@@ -218,6 +220,7 @@ namespace PharmaAutoPhieu
             dialog = IntPtr.Zero;
 
             Press(main, 87, true);
+            closingVoucher = true;
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
@@ -226,14 +229,15 @@ namespace PharmaAutoPhieu
             }
             else
             {
-                bool network;
+                bool operationFailed;
                 bool canceled;
                 string detail;
-                if (!Native.TryDismissDialog(target, pid, CheckCancel, true, out network, out canceled, out detail))
+                if (!Native.TryDismissDialog(target, pid, main, CheckCancel, true, out operationFailed, out canceled, out detail))
                     throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
+            closingVoucher = false;
         }
 
         private IntPtr WaitAfterCloseVoucher()
@@ -278,7 +282,8 @@ namespace PharmaAutoPhieu
             selectedValue = null;
             saveReserved = saveDispatchCompleted = saveObserved = saveConfirmed = failedOperationNotice = exportCanceled = previewRequested = false;
             priorSaveNotices = null;
-            acknowledgedSaveNotice = IntPtr.Zero;
+            reportsBeforeSave = null;
+            openedReport = IntPtr.Zero;
             exportSession = null;
         }
         public void OpenLookup(CancellationToken cancellation)
@@ -357,6 +362,21 @@ namespace PharmaAutoPhieu
         {
             token = cancellation;
             Step(dialog, 116, false);
+            string expected = null;
+            if (inspectLookup && !settings.ExportRpt)
+            {
+                IntPtr lookup = dialog, grid = Native.Focus();
+                Action guardGrid = () =>
+                {
+                    Guard(lookup);
+                    if (!OwnedByMain(lookup) || Native.Focus() != grid || Native.Root(grid) != lookup)
+                        throw new WorkflowException("Tiêu điểm đã rời bảng phiếu; chờ trước khi chọn dòng.");
+                };
+                expected = SaveRecovery.FindUnsent(sentVouchers,
+                    () => { guardGrid(); return ReadBounded(() => LookupVoucher.Read(lookup, grid)); },
+                    () => { guardGrid(); Step(lookup, 40, false); }); // Down within the verified grid
+                guardGrid();
+            }
             Press(dialog, 13, false);
             Stopwatch watch = Stopwatch.StartNew();
             while (true)
@@ -374,6 +394,9 @@ namespace PharmaAutoPhieu
                         string value = ReadVoucher();
                         if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
                         {
+                            if (expected != null && !String.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
+                                throw new WorkflowException("Mã phiếu mở ra khác dòng đã kiểm tra. Chưa gửi Ctrl+S.");
+                            inspectLookup = false;
                             selectedValue = value;
                             return true;
                         }
@@ -402,12 +425,16 @@ namespace PharmaAutoPhieu
             if (selectedValue == null || ReadVoucher() != selectedValue)
                 throw new BeforeSaveException("Số phiếu lĩnh đã thay đổi trước Ctrl+S.");
             if (sentVouchers.Contains(selectedValue))
-                throw new BeforeSaveException("Phiếu này đã nhận Ctrl+S trong phiên hiện tại. Kiểm tra FPT trước khi xử lý lại.");
+            {
+                inspectLookup = !settings.ExportRpt;
+                throw new BeforeSaveException("Phiếu " + selectedValue + " đã có lệnh lưu trong phiên. Bỏ lượt, giữ mã để đối chiếu.");
+            }
             reportsBeforeSave = new HashSet<IntPtr>(RptExporter.ReportWindows(pid));
             openedReport = IntPtr.Zero;
+            if (!settings.ExportRpt && Native.HasOwnedDialog(main, pid, reportsBeforeSave))
+                throw new BeforeSaveException("FPT còn hộp thoại đang mở trước Ctrl+S. Chờ trước khi lưu phiếu.");
             priorSaveNotices = settings.RequireSaveNotice ? ReadSaveStatus() : null;
             saveConfirmed = false;
-            acknowledgedSaveNotice = IntPtr.Zero;
             saveObserved = false;
             try { Guard(main); Native.CheckModifiers(); }
             catch (OperationCanceledException) { throw; }
@@ -440,28 +467,21 @@ namespace PharmaAutoPhieu
                 CheckCancel();
                 IntPtr active = Native.Root(Native.GetForegroundWindow());
                 if (active != IntPtr.Zero) lastVisible = active;
-                if (settings.RequireSaveNotice && !saveConfirmed)
+                if (!saveConfirmed && active != main && OwnedByMain(active) && IsMainCandidate(main) &&
+                    !RptExporter.IsReportWindow(active, pid))
                 {
-                    if (active == main && Native.IsWindowEnabled(main) && watch.ElapsedMilliseconds >= nextStatusRead)
-                    {
-                        var notices = ReadSaveStatus();
-                        saveConfirmed = !notices.IsSubsetOf(priorSaveNotices);
-                        priorSaveNotices.IntersectWith(notices);
-                        nextStatusRead = watch.ElapsedMilliseconds + 250;
-                    }
-                    else if (active != acknowledgedSaveNotice && OwnedByMain(active) && !RptExporter.IsReportWindow(active, pid) &&
-                        Native.IsWindowEnabled(active))
-                    {
-                        string detail;
-                        // Snapshot and acknowledgement are bounded native calls, not UIA.
-                        if (Native.TryAcknowledgeSaveSuccess(active, pid, CheckCancel, out detail))
-                        {
-                            acknowledgedSaveNotice = active;
-                            saveConfirmed = true;
-                            Note(detail);
-                        }
-                    }
-                    if (saveConfirmed) Note("FPT đã báo lưu thành công cho lượt hiện tại.");
+                    string detail;
+                    if (Native.TryAcknowledgeSaveSuccess(active, pid, main, CheckCancel, out detail))
+                        ConfirmSave();
+                }
+                if (settings.RequireSaveNotice && !saveConfirmed && active == main &&
+                    Native.IsWindowEnabled(main) && watch.ElapsedMilliseconds >= nextStatusRead)
+                {
+                    Guard(main);
+                    var notices = ReadSaveStatus();
+                    if (!notices.IsSubsetOf(priorSaveNotices)) ConfirmSave();
+                    priorSaveNotices.IntersectWith(notices);
+                    nextStatusRead = watch.ElapsedMilliseconds + 250;
                 }
                 if (IsNewReport(active))
                 {
@@ -497,6 +517,13 @@ namespace PharmaAutoPhieu
                         DescribePreviewWait(lastVisible) + ".");
                 Thread.Sleep(50);
             }
+        }
+
+        private void ConfirmSave()
+        {
+            if (saveConfirmed) return;
+            saveConfirmed = true;
+            Note("FPT xác nhận lưu phiếu " + selectedValue + ". Số phiếu được FPT xác nhận trong phiên: " + (++confirmedSaves) + ".");
         }
 
         public string ExportRpt(CancellationToken cancellation, RptAttempt attempt)
@@ -559,7 +586,8 @@ namespace PharmaAutoPhieu
 
         private bool IsMainCandidate(IntPtr window)
         {
-            if (window == IntPtr.Zero || !Native.IsWindow(window) || !Native.IsWindowVisible(window)) return false;
+            if (window == IntPtr.Zero || !Native.IsWindow(window) || !Native.IsWindowVisible(window) ||
+                String.IsNullOrWhiteSpace(settings.MainTitle) || String.IsNullOrWhiteSpace(settings.ScreenTitle)) return false;
             string title = Native.Title(window);
             if (title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) < 0 ||
                 title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) < 0) return false;
@@ -599,23 +627,25 @@ namespace PharmaAutoPhieu
                 // modal dialog, so allow only safe native dismissal while it drains.
                 if (HasPendingWork()) CancelPendingWork();
                 if (pendingRead != null && !pendingRead.IsRunning) pendingRead = null;
-                if (main != IntPtr.Zero && (!Native.IsWindow(main) || Native.Pid(main) != pid || !IsMainCandidate(main)))
-                {
-                    if (phase != RecoveryPhase.BeforeSave)
-                    {
-                        detail = "Chưa tìm lại được cửa sổ FPT của lượt đã lưu; giữ nguyên mã phiếu để tránh lưu trùng.";
-                        return RecoveryOutcome.Wait;
-                    }
-                    main = IntPtr.Zero;
-                    pid = 0;
-                }
-                if (main == IntPtr.Zero)
+                bool lost = main == IntPtr.Zero || !Native.IsWindow(main) || Native.Pid(main) != pid;
+                if (lost || (phase == RecoveryPhase.BeforeSave && !IsMainCandidate(main)))
                 {
                     IntPtr candidate = Native.Root(Native.GetForegroundWindow());
-                    if (!settings.Ready || !IsMainCandidate(candidate)) return RecoveryOutcome.Wait;
+                    if (!SaveRecovery.CanRebind(phase, settings.ExportRpt, HasPendingWork()) ||
+                        !settings.Ready || !IsMainCandidate(candidate) || !Native.IsWindowEnabled(candidate) ||
+                        Native.IsIconic(candidate) || Native.GetWindow(candidate, 4) != IntPtr.Zero)
+                    {
+                        detail = "Đang chờ đúng màn hình Xuất dược nội bộ và thao tác cũ kết thúc.";
+                        return RecoveryOutcome.Wait;
+                    }
                     main = candidate;
-                    pid = Native.Pid(main);
+                    pid = Native.Pid(candidate);
+                    dialog = openedReport = IntPtr.Zero;
+                    reportsBeforeSave = null;
+                    closingVoucher = false;
+                    Note("Đã nhận lại cửa sổ FPT; giữ lịch sử mã phiếu trong phiên.");
                 }
+                if (!IsMainCandidate(main)) return RecoveryOutcome.Wait;
                 long readySince = -1;
                 while (true)
                 {
@@ -629,6 +659,11 @@ namespace PharmaAutoPhieu
                     if (active != main)
                     {
                         readySince = -1;
+                        if (phase == RecoveryPhase.SavePending && saveReserved && reportsBeforeSave == null)
+                        {
+                            detail = "Chưa xác định được hộp thoại thuộc lượt lưu cũ. Chờ màn hình xuất.";
+                            return RecoveryOutcome.Wait;
+                        }
                         if (RptExporter.IsReportWindow(active, pid))
                         {
                             if (HasPendingWork())
@@ -644,6 +679,11 @@ namespace PharmaAutoPhieu
                             openedReport = active;
                             if (phase == RecoveryPhase.SavePending)
                             {
+                                if (!settings.ExportRpt)
+                                {
+                                    ClosePreview(active);
+                                    continue;
+                                }
                                 detail = "Đã thấy bản xem trước của phiếu hiện tại; tiếp tục kiểm tra kết quả lưu.";
                                 return RecoveryOutcome.Ready;
                             }
@@ -664,21 +704,21 @@ namespace PharmaAutoPhieu
                         }
                         else
                         {
-                            if (phase == RecoveryPhase.SavePending && Native.TryAcknowledgeSaveSuccess(active, pid, check, out detail))
+                            if (phase == RecoveryPhase.SavePending && saveReserved && reportsBeforeSave != null &&
+                                Native.TryAcknowledgeSaveSuccess(active, pid, main, check, out detail))
                             {
-                                saveConfirmed = true;
-                                acknowledgedSaveNotice = active;
+                                ConfirmSave();
                             }
                             else
                             {
-                                bool network, canceled;
-                                if (!Native.TryDismissDialog(active, pid, check, phase == RecoveryPhase.BeforeSave,
-                                    out network, out canceled, out detail))
+                                bool operationFailed, canceled;
+                                if (!Native.TryDismissDialog(active, pid, main, check, closingVoucher && phase == RecoveryPhase.BeforeSave,
+                                    out operationFailed, out canceled, out detail))
                                 {
                                     detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";
                                     return RecoveryOutcome.Wait;
                                 }
-                                failedOperationNotice |= network || (canceled && phase == RecoveryPhase.SavePending);
+                                failedOperationNotice |= operationFailed || (canceled && phase == RecoveryPhase.SavePending);
                                 exportCanceled |= canceled && phase == RecoveryPhase.ExportPending;
                             }
                             Note(detail);
@@ -693,21 +733,31 @@ namespace PharmaAutoPhieu
                         return RecoveryOutcome.Wait;
                     }
                     UIntPtr answer;
-                    bool ready = Native.IsWindowEnabled(main) && !Native.IsIconic(main) &&
+                    bool ready = Native.Pid(main) == pid && IsMainCandidate(main) && Native.IsWindowEnabled(main) && !Native.IsIconic(main) &&
                         Native.SendMessageTimeout(main, 0, UIntPtr.Zero, IntPtr.Zero, 2, 100, out answer) != IntPtr.Zero &&
                         Native.Root(Native.GetForegroundWindow()) == main;
                     if (!ready) readySince = -1;
                     else if (readySince < 0) readySince = recovery.ElapsedMilliseconds;
                     else if (recovery.ElapsedMilliseconds - readySince >= 350)
                     {
+                        if (phase == RecoveryPhase.SavePending && !settings.ExportRpt &&
+                            Native.HasOwnedDialog(main, pid, reportsBeforeSave))
+                        {
+                            detail = "FPT còn cửa sổ của thao tác khác đang mở. Chờ trước khi kết thúc lượt lưu.";
+                            return RecoveryOutcome.Wait;
+                        }
+                        Guard(main);
+                        closingVoucher = false;
                         dialog = IntPtr.Zero;
                         if (phase == RecoveryPhase.ExportPending) return RecoverExport(attempt, check, out detail);
-                        if (phase == RecoveryPhase.SavePending && (!saveReserved || failedOperationNotice ||
-                            (!saveDispatchCompleted && !saveConfirmed)))
+                        if (phase == RecoveryPhase.SavePending && SaveRecovery.OnStableMain(settings.ExportRpt,
+                            saveReserved, failedOperationNotice, saveDispatchCompleted, saveConfirmed) == RecoveryOutcome.SkipVoucher)
                         {
-                            detail = "Đã trở về FPT; bỏ lượt lỗi ở bước lưu phiếu " + (selectedValue ?? "chưa chọn") +
-                                ". Giữ mã đã thử lưu để tránh gửi Ctrl+S trùng; cần đối chiếu kết quả trên FPT.";
-                            Note(detail);
+                            string outcome = !saveReserved ? "chưa gửi lệnh lưu" : saveConfirmed
+                                ? "đã nhận xác nhận lưu của FPT" : "kết quả lưu chưa xác minh, cần đối chiếu trên FPT";
+                            detail = "Kết thúc lượt phiếu " + (selectedValue ?? "chưa chọn") + ": " + outcome + ".";
+                            reportsBeforeSave = null;
+                            openedReport = IntPtr.Zero;
                             return RecoveryOutcome.SkipVoucher;
                         }
                         detail = phase == RecoveryPhase.SavePending
@@ -833,8 +883,16 @@ namespace PharmaAutoPhieu
 
         private bool IsNewReport(IntPtr window)
         {
-            return reportsBeforeSave != null && !reportsBeforeSave.Contains(window) &&
-                RptExporter.IsReportWindow(window, pid) && OwnedByMain(window);
+            if (reportsBeforeSave == null || reportsBeforeSave.Contains(window) ||
+                !RptExporter.IsReportWindow(window, pid) || !OwnedByMain(window)) return false;
+            if (!settings.ExportRpt)
+            {
+                if (!saveReserved || (openedReport != IntPtr.Zero && openedReport != window)) return false;
+                foreach (IntPtr other in RptExporter.ReportWindows(pid))
+                    if (other != window && !reportsBeforeSave.Contains(other) && OwnedByMain(other) &&
+                        Native.IsWindowVisible(other)) return false;
+            }
+            return true;
         }
         private string DescribePreviewWait(IntPtr active)
         {
@@ -866,15 +924,7 @@ namespace PharmaAutoPhieu
         }
         private bool OwnedByMain(IntPtr window)
         {
-            if (window == IntPtr.Zero || window == main || Native.Pid(window) != pid) return false;
-            IntPtr owner = window;
-            for (int depth = 0; depth < 8; depth++)
-            {
-                owner = Native.GetWindow(owner, 4); // GW_OWNER
-                if (owner == IntPtr.Zero) return false;
-                if (owner == main) return true;
-            }
-            return false;
+            return Native.OwnedBy(window, main, pid);
         }
     }
 }

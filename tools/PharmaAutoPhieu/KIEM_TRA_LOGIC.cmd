@@ -23,5 +23,9 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 test-output\MacroFormUiTests.exe
 if errorlevel 1 exit /b 1
+"%PHARMA_CSC%" /nologo /codepage:65001 /target:exe /out:test-output\WindowsRecoveryTests.exe /reference:PharmaAutoPhieu_Macro.exe,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll tests\WindowsRecoveryTests.cs
+if errorlevel 1 exit /b 1
+test-output\WindowsRecoveryTests.exe
+if errorlevel 1 exit /b 1
 pause
 exit /b 0

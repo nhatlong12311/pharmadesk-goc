@@ -71,7 +71,7 @@ namespace PharmaAutoPhieu
                 else ShowReadiness();
                 ReportHotkeyProblems();
                 Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
-                Log("Khi phiên chạy liên tục bị gián đoạn, tự thử lại sau 4 phút. Dừng/F12 hủy cả thời gian chờ.");
+                Log("Khi phiên chạy liên tục bị gián đoạn, tự thử lại sau 3 phút. Dừng/F12 hủy cả thời gian chờ.");
             };
         }
 
@@ -169,7 +169,7 @@ namespace PharmaAutoPhieu
             tips.SetToolTip(folder, RptFile.OutputFolder);
             filters.Controls.Add(location, 0, 5);
             tips.SetToolTip(departmentName, "Macro điền tên bạn nhập vào F8 của điều kiện Nơi lĩnh.");
-            tips.SetToolTip(requireSaveNotice, "Chỉ tiếp tục khi FPT báo lưu thành công cho lượt hiện tại.");
+            tips.SetToolTip(requireSaveNotice, "Chờ FPT báo lưu thành công. Khi tắt Xuất RPT, lượt chưa rõ kết quả được ghi để đối chiếu sau khi phục hồi.");
 
             ButtonStyle(lookupButton, "Chọn nút … cạnh Số phiếu lĩnh", Surface, Ink);
             ButtonStyle(fieldButton, "Chọn ô Số phiếu lĩnh", Surface, Ink);
@@ -219,7 +219,7 @@ namespace PharmaAutoPhieu
             runButton.Click += delegate { StartRun(false, false); };
             previewButton.Click += delegate { StartRun(true, false); };
             stopButton.Click += delegate { RequestStop(); };
-            tips.SetToolTip(runButton, "Chạy liên tục; khi bị gián đoạn, chờ 4 phút rồi tự thử lại. Dừng/F12 để kết thúc.");
+            tips.SetToolTip(runButton, "Chạy liên tục; khi bị gián đoạn, chờ 3 phút rồi tự thử lại. Dừng/F12 để kết thúc.");
             tips.SetToolTip(stopButton, "Dừng phiên chạy, kể cả lúc đang chờ thử lại.");
             actions.Controls.Add(runButton, 0, 0);
             actions.Controls.Add(previewButton, 1, 0);
