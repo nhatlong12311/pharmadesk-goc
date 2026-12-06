@@ -19,6 +19,7 @@ import time
 import tempfile
 from PIL import ImageFont
 from datetime import datetime
+from catalog_store import catalog_name_column, catalog_name_override
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
 
@@ -139,6 +140,9 @@ def write_drug_name(cell, name):
             for part in name
         ])
     cell.value = name
+    if isinstance(name, str):
+        # A display name is literal text, including names beginning with '='.
+        cell.data_type = "s"
 
 
 def infer_group(names, ingredients, groups_by_name, groups_by_ingredient):
@@ -504,6 +508,7 @@ def write_merge_report(job, log=print):
         raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
     profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {template.name}")
     ws_lookup = wb["Sheet2"]
+    name_column = catalog_name_column(ws_lookup)
     # Giữ thứ tự của các dòng trùng mã để tra nhóm theo toàn bộ danh mục
     # khi cần. Tra trực tiếp theo mã dùng dòng cuối như trong mẫu gốc.
     catalog_rows = [
@@ -549,7 +554,7 @@ def write_merge_report(job, log=print):
     profile_event("GROUP_BY_XONG", f"{len(grouped)} ma thuoc | {time.perf_counter()-group_t0:.2f}s")
 
     new_drugs = {}
-    if not is_test and not set(grouped["Mã"]).issubset(row_by_code):
+    if not set(grouped["Mã"]).issubset(row_by_code):
         groups_by_name = defaultdict(set)
         groups_by_ingredient = defaultdict(set)
         for _, r in catalog_rows:
@@ -596,7 +601,12 @@ def write_merge_report(job, log=print):
             group = "Khác"
         group = str(group).strip()
         name_cell = ws_lookup.cell(catalog_row, 3) if catalog_row else None
-        if not is_test and name_cell is not None and not is_blank(name_cell.value):
+        override = catalog_name_override(ws_lookup, catalog_row, name_column) if catalog_row else None
+        if override is not None:
+            # User display names are complete; do not append the original
+            # strength or strip parenthesized text from this shared lookup.
+            name = override
+        elif name_cell is not None and not is_blank(name_cell.value):
             name = catalog_display_name(name_cell, ws_lookup.cell(catalog_row, 6))
         elif is_blank(source_name):
             name = str(name_cell.value or "") if name_cell is not None else ""
@@ -801,3 +811,4 @@ if __name__ == "__main__":
     merge_reports({"output": Path(__file__).parent / output} if output else {})
 elif "MERGE_JOB" in globals():
     records = merge_reports(MERGE_JOB)
+

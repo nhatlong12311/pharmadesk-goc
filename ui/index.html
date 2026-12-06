@@ -327,6 +327,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 </style>
 <link rel="stylesheet" href="/ui/assets/workspace.css">
 <link rel="stylesheet" href="/ui/assets/assistant.css">
+<link rel="stylesheet" href="/ui/assets/catalog-editor.css">
 </head>
 <body>
 <header class="workspace-header">
@@ -370,6 +371,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       </div>
       <div class="merge-context" id="mergeContext">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
+          <button class="ghost catalog-launch" id="openDrugCatalog" type="button" aria-haspopup="dialog" aria-controls="drugCatalogDialog"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg>Danh mục thuốc</button>
           <button class="ghost" id="openSlipDemo" type="button" aria-haspopup="dialog" aria-controls="slipDemo">Xem demo</button>
           <dl class="session-metrics">
             <div><dt>Đã gộp</dt><dd id="mergedCount">0 phiếu</dd></div>
@@ -396,7 +398,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 </main>
 
 <main id="truMain" aria-labelledby="screenTitle" style="display:none"><section class="card wide" id="testCard">
-<h2>Dữ liệu đối chiếu</h2>
+<div class="catalog-section-heading"><h2>Dữ liệu đối chiếu</h2><button class="ghost catalog-launch" id="openCompareCatalog" type="button" aria-haspopup="dialog" aria-controls="drugCatalogDialog">Danh mục thuốc</button></div>
 <div class="compare-files">
   <label for="testBefore">Phiếu RPT trước
     <small id="baselineHint">Có thể bỏ trống để lấy số lượng ban đầu bằng 0.</small>
@@ -427,6 +429,57 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <button type="submit" class="go" id="catalogSave">Lưu vào mẫu và mở Excel</button>
     </footer>
   </form>
+</dialog>
+<dialog id="drugCatalogDialog" aria-labelledby="drugCatalogTitle" aria-describedby="drugCatalogIntro">
+  <div class="drug-catalog-heading">
+    <div><h2 id="drugCatalogTitle">Danh mục thuốc</h2><p id="drugCatalogIntro">Tên hiển thị và phân nhóm dùng chung cho Tổng hợp phiếu và Trừ tổng.</p></div>
+    <button class="ghost" id="drugCatalogClose" type="button">Đóng</button>
+  </div>
+  <div class="drug-catalog-body">
+    <section class="drug-catalog-browser" aria-label="Tìm và chọn thuốc">
+      <label for="drugCatalogSearch">Tìm mã dược hoặc tên thuốc</label>
+      <div class="drug-catalog-search">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="drugCatalogSearch" type="search" maxlength="255" placeholder="Nhập mã dược hoặc tên…" autocomplete="off" spellcheck="false" aria-describedby="drugCatalogCount" autofocus>
+      </div>
+      <p id="drugCatalogCount" class="drug-catalog-count" role="status"></p>
+      <ul id="drugCatalogResults" class="drug-catalog-results" aria-label="Thuốc trong danh mục"></ul>
+      <div id="drugCatalogEmpty" class="drug-catalog-empty" hidden></div>
+      <button class="ghost" id="drugCatalogRetry" type="button" hidden>Thử tải lại</button>
+    </section>
+    <section class="drug-catalog-detail" aria-label="Chỉnh sửa thuốc đã chọn">
+      <div id="drugCatalogPrompt" class="drug-catalog-prompt">
+        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg>
+        <h3>Chọn thuốc để chỉnh sửa</h3>
+        <p>Tìm theo mã dược, rồi chọn thuốc trong danh sách bên cạnh.</p>
+      </div>
+      <form id="drugCatalogForm" hidden>
+        <div class="drug-catalog-selection"><span>Mã dược</span><output id="drugCatalogCode"></output><span id="drugCatalogDirty" hidden>Chưa lưu</span></div>
+        <dl class="drug-catalog-source" aria-label="Thông tin tham khảo">
+          <div class="drug-catalog-source-name"><dt>Tên gốc</dt><dd id="drugCatalogSource"></dd></div>
+          <div><dt>Hàm lượng</dt><dd id="drugCatalogStrength"></dd></div>
+          <div><dt>Đơn vị tính</dt><dd id="drugCatalogUnit"></dd></div>
+        </dl>
+        <div class="drug-catalog-field">
+          <label for="drugCatalogName">Tên hiển thị <span aria-hidden="true">*</span></label>
+          <input id="drugCatalogName" type="text" maxlength="255" required autocomplete="off" aria-describedby="drugCatalogNameHint">
+          <p id="drugCatalogNameHint">Nhập đầy đủ tên muốn hiện trên phiếu, gồm hàm lượng nếu cần. Phiếu sẽ dùng đúng tên này.</p>
+        </div>
+        <div class="drug-catalog-field">
+          <label for="drugCatalogGroup">Phân nhóm <span aria-hidden="true">*</span></label>
+          <input id="drugCatalogGroup" type="text" maxlength="255" required autocomplete="off" list="drugCatalogGroups" aria-describedby="drugCatalogGroupHint">
+          <datalist id="drugCatalogGroups"></datalist>
+          <p id="drugCatalogGroupHint">Chọn nhóm có sẵn hoặc nhập tên nhóm mới.</p>
+        </div>
+        <div class="drug-catalog-footer">
+          <p id="drugCatalogNotice" role="status" aria-live="polite" hidden></p>
+          <button class="ghost" id="drugCatalogReload" type="button" hidden>Tải lại thông tin thuốc</button>
+          <div class="drug-catalog-actions"><button class="ghost" id="drugCatalogRevert" type="button" disabled>Bỏ thay đổi</button><button class="go" id="drugCatalogSave" type="submit" disabled>Lưu thay đổi</button></div>
+          <p class="drug-catalog-apply">Sau khi lưu, bấm Tổng hợp lại để cập nhật các phiếu đã tạo.</p>
+        </div>
+      </form>
+    </section>
+  </div>
 </dialog>
 <main id="gopMain" aria-labelledby="screenTitle">
 
@@ -1425,6 +1478,8 @@ async function runTestCompare(){
 }
 </script>
 <script src="/ui/assets/slip-workspace.js"></script>
+<script src="/ui/assets/catalog-editor.js"></script>
 <script src="/ui/assets/assistant.js"></script>
 </body>
 </html>
+

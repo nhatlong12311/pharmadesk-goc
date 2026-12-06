@@ -39,6 +39,20 @@ Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu c�
 
 Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk`.
 
+## Chỉnh tên hiển thị và phân nhóm thuốc
+
+Trong **Tổng hợp phiếu thuốc**, bấm **Danh mục thuốc**. Bạn cũng có thể mở cùng danh mục từ màn hình **Trừ tổng**.
+
+1. Nhập mã dược hoặc một phần tên thuốc vào ô tìm kiếm. Có thể tìm tên không dấu.
+2. Chọn đúng thuốc trong danh sách. Mã dược, tên gốc, hàm lượng và đơn vị tính giúp đối chiếu trước khi sửa.
+3. Sửa **Tên hiển thị**, ví dụ `Nước muối sinh lý 0,9% (chai 500 ml)`. Nhập đầy đủ phần tên và hàm lượng bạn muốn dùng; tên đã chỉnh không bị tự nối thêm hàm lượng gốc.
+4. Ở **Phân nhóm**, chọn nhóm có sẵn hoặc nhập nhóm mới, rồi bấm **Lưu thay đổi**.
+5. Bấm **Tổng hợp** lại ở Tổng hợp phiếu hoặc Trừ tổng để tạo kết quả theo thông tin vừa lưu. Việc lưu danh mục không tự chạy chuyển đổi RPT.
+
+Cả hai phân hệ dùng chung tên hiển thị và phân nhóm theo mã dược. Nếu chưa chỉnh tên, cả hai dùng tên và hàm lượng trong danh mục. Trừ tổng vẫn tính số lượng sau trừ trước, giữ các dòng tăng/giảm và bỏ dòng có chênh lệch bằng 0.
+
+Lựa chọn được lưu trong `Mau tong.xlsx` để dùng lại khi mở phần mềm; tên gốc, hàm lượng và mã dược được giữ lại. Bản mẫu trước lần lưu gần nhất nằm ở `Mau tong.xlsx.bak`. Khi mẫu đang mở trong Excel hoặc đã bị sửa từ cửa sổ khác, phần mềm yêu cầu đóng mẫu hoặc tải lại thông tin thuốc trước khi lưu tiếp.
+
 ## Hỏi PharmaDesk AI
 
 Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn Enter. Shift+Enter xuống dòng. Nút bên dưới câu trả lời mở phân hệ tương ứng. Bạn có thể đóng khung rồi mở lại để tiếp tục. Nút **Cuộc trò chuyện mới** hoặc tải lại trang sẽ xóa hội thoại của tab đó.
@@ -80,8 +94,10 @@ py -3.12 -m venv .venv
 | Trợ lý PharmaDesk AI | `assistant_ai.py`, `ui/assets/assistant.js`, `ui/assets/assistant.css` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
+| Tra cứu và sửa tên hiển thị, phân nhóm dùng chung | `catalog_store.py`, `ui/assets/catalog-editor.js`, `ui/assets/catalog-editor.css` |
 | So sánh hai phiếu trước và sau | `rpt_test.py` |
 | Báo cáo ABC/VEN | `abcven.py` |
 | Tương tác thuốc, TDM, ADR | `ttt.py`, `tdm.py`, `adr.py` |
 
 Dữ liệu báo cáo, lịch sử và cấu hình của người dùng nằm dưới `%LOCALAPPDATA%\PharmaDesk` trên Windows. Phiếu nhập, tệp Excel trung gian và nhật ký trong thư mục chạy đã được khai báo trong `.gitignore`.
+

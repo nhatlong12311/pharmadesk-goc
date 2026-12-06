@@ -1,4 +1,4 @@
-"""Append reviewed codes to the live template without reserializing its pivot caches or links."""
+"""Read and edit the shared catalog without reserializing template caches or links."""
 import hashlib
 import io
 import os
@@ -6,15 +6,209 @@ import posixpath
 import re
 import tempfile
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from zipfile import ZipFile
 
 from lxml import etree
-from openpyxl.utils.cell import range_boundaries, get_column_letter
+from openpyxl.utils.cell import range_boundaries, get_column_letter, column_index_from_string
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+CATALOG_NAME_HEADER = "Tên hiển thị PharmaDesk"
+CATALOG_SEARCH_LIMIT = 50
+
+
+class CatalogConflictError(ValueError):
+    """The workbook changed after the caller selected a catalog entry."""
+
+
+def catalog_name_column(ws):
+    """Find the optional display-name override without assuming a column position."""
+    for cell in ws[1]:
+        if str(cell.value or "").strip() == CATALOG_NAME_HEADER:
+            return cell.column
+    return None
+
+
+def catalog_name_override(ws, row, column=None):
+    """Return literal display text, or None to keep the original rich-text name."""
+    column = catalog_name_column(ws) if column is None else column
+    if column is None:
+        return None
+    value = ws.cell(row, column).value
+    return str(value).strip() if value is not None and str(value).strip() else None
+
+
+def _cell_text(value):
+    return "" if value is None else str(value).strip()
+
+
+@lru_cache(maxsize=2)
+def _catalog_snapshot(original):
+    # Keying by bytes makes external Excel edits visible even when file timestamps
+    # are preserved. The cached dictionaries are internal and never mutated.
+    import openpyxl
+    from Gop_va_sort_AZ import catalog_display_name, is_blank
+
+    wb = openpyxl.load_workbook(io.BytesIO(original), rich_text=True)
+    try:
+        if "Sheet2" not in wb.sheetnames:
+            raise ValueError("Mẫu tổng chưa có Sheet2 để tra cứu thuốc.")
+        ws = wb["Sheet2"]
+        name_column = catalog_name_column(ws)
+        by_code, rows_by_code, groups = {}, {}, {"Khác"}
+        last_column = 15  # O is the existing group column, including blank catalogs.
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.value is not None:
+                    last_column = max(last_column, cell.column)
+            if row[0].row == 1:
+                continue
+            number = row[0].row
+            code = _cell_text(ws.cell(number, 2).value)
+            if not code:
+                continue
+            name_cell, strength_cell = ws.cell(number, 3), ws.cell(number, 6)
+            override = catalog_name_override(ws, number, name_column) if name_column else None
+            name = override if override is not None else (
+                str(catalog_display_name(name_cell, strength_cell)) if not is_blank(name_cell.value) else "")
+            raw_group = _cell_text(ws.cell(number, 15).value)
+            group = raw_group or "Khác"
+            groups.add(group)
+            # Existing merge lookup selects the last row for duplicate codes.
+            by_code[code] = {"code": code, "name": name, "group": group,
+                             "unit": _cell_text(ws.cell(number, 9).value),
+                             "source_name": _cell_text(name_cell.value),
+                             "strength": _cell_text(strength_cell.value)}
+            rows_by_code.setdefault(code, []).append((number, raw_group))
+        return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
+                "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
+                "name_column": name_column, "last_column": last_column}
+    finally:
+        wb.close()
+
+
+def search_catalog(path, query=""):
+    from common import norm
+
+    snapshot = _catalog_snapshot(Path(path).read_bytes())
+    query = str(query or "").strip()
+    term = norm(query)
+    items = [item for item in snapshot["by_code"].values()
+             if not term or term in norm(item["code"]) or term in norm(item["name"])]
+    items.sort(key=lambda item: (item["code"].casefold() != query.casefold(), norm(item["code"]) != term,
+                                 not norm(item["code"]).startswith(term), item["code"].casefold()))
+    return {"ok": True, "revision": snapshot["revision"],
+            "items": [dict(item) for item in items[:CATALOG_SEARCH_LIMIT]],
+            "groups": list(snapshot["groups"]), "total": len(snapshot["by_code"]),
+            "matched": len(items), "limit": CATALOG_SEARCH_LIMIT}
+
+
+def _validated_edit_text(value, label):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 255:
+        raise ValueError(f"Hãy nhập {label} từ 1 đến 255 ký tự.")
+    if any(not (ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or
+                0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF) for ch in value):
+        raise ValueError(f"{label.capitalize()} chứa ký tự không hợp lệ.")
+    return value.strip()
+
+
+def _set_xml_text(row, column, value):
+    reference = f"{get_column_letter(column)}{row.get('r')}"
+    cell = next((c for c in row if c.tag == SHEET + "c" and c.get("r") == reference), None)
+    if cell is None:
+        cell = etree.Element(SHEET + "c", r=reference)
+        position = len(row)
+        for i, other in enumerate(row):
+            if other.tag != SHEET + "c" or column_index_from_string(re.sub(r"\d", "", other.get("r"))) > column:
+                position = i
+                break
+        row.insert(position, cell)
+    for child in list(cell):
+        cell.remove(child)
+    cell.set("t", "inlineStr")
+    text = etree.SubElement(etree.SubElement(cell, SHEET + "is"), SHEET + "t")
+    text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    text.text = value
+    if row.get("spans"):
+        first, last = (int(n) for n in row.get("spans").split(":", 1))
+        row.set("spans", f"{min(first, column)}:{max(last, column)}")
+
+
+def _edit_workbook(original, destination, snapshot, code, name, group, rename):
+    with ZipFile(io.BytesIO(original)) as source, ZipFile(destination, "w") as target:
+        workbook = etree.fromstring(source.read("xl/workbook.xml"))
+        sheet = next(s for s in workbook.find(SHEET + "sheets") if s.get("name") == "Sheet2")
+        relations = etree.fromstring(source.read("xl/_rels/workbook.xml.rels"))
+        rel = next(r for r in relations if r.get("Id") == sheet.get(REL))
+        path = posixpath.normpath(posixpath.join("xl", rel.get("Target"))).lstrip("/")
+        ws = etree.fromstring(source.read(path))
+        data = ws.find(SHEET + "sheetData")
+        xml_rows = {int(row.get("r")): row for row in data}
+        column = snapshot["name_column"]
+        if rename and column is None:
+            column = snapshot["last_column"] + 1
+            if column > 16384:
+                raise ValueError("Sheet2 đã hết cột trống để lưu tên hiển thị.")
+            if 1 not in xml_rows:
+                xml_rows[1] = etree.Element(SHEET + "row", r="1")
+                data.insert(0, xml_rows[1])
+            _set_xml_text(xml_rows[1], column, CATALOG_NAME_HEADER)
+        for number, raw_group in snapshot["rows_by_code"][code]:
+            row = xml_rows[number]
+            if raw_group != group:
+                _set_xml_text(row, 15, group)
+            if rename:
+                _set_xml_text(row, column, name)
+        dimension = ws.find(SHEET + "dimension")
+        if dimension is not None:
+            c1, r1, c2, r2 = range_boundaries(dimension.get("ref"))
+            dimension.set("ref", f"{get_column_letter(c1)}{min(r1, 1)}:"
+                          f"{get_column_letter(max(c2, 15, column if rename else 0))}{r2}")
+        target.comment = source.comment
+        for entry in source.infolist():
+            content = (etree.tostring(ws, encoding="UTF-8", xml_declaration=True, standalone=True)
+                       if entry.filename == path else source.read(entry))
+            target.writestr(entry, content)
+
+
+def update_catalog_drug(path, expected_digest, code, name, group):
+    """Edit one known code, applying its chosen group/name to duplicate rows too."""
+    if not isinstance(expected_digest, str) or not expected_digest:
+        raise ValueError("Hãy tải lại danh mục trước khi lưu thuốc.")
+    if not isinstance(code, str) or not code or code != code.strip():
+        raise ValueError("Hãy chọn một mã thuốc có sẵn trong danh mục.")
+    name = _validated_edit_text(name, "tên hiển thị")
+    group = _validated_edit_text(group, "phân nhóm")
+    path = Path(path)
+    with _catalog_lock(path):
+        original = path.read_bytes()
+        if hashlib.sha256(original).hexdigest() != expected_digest:
+            raise CatalogConflictError("Danh mục đã thay đổi. Hãy tìm và chọn lại thuốc trước khi lưu.")
+        snapshot = _catalog_snapshot(original)
+        current = snapshot["by_code"].get(code)
+        if current is None:
+            raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
+        rename = name != current["name"]
+        changed = rename or any(raw_group != group for _, raw_group in snapshot["rows_by_code"][code])
+        if not changed:
+            return {"revision": snapshot["revision"], "item": dict(current), "changed": False}
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".catalog-") as tmp:
+            new = Path(tmp) / path.name
+            _edit_workbook(original, new, snapshot, code, name, group, rename)
+            updated = new.read_bytes()
+            # Parse before replacing the live file so malformed edits cannot be published.
+            updated_snapshot = _catalog_snapshot(updated)
+            backup = Path(tmp) / "backup"
+            backup.write_bytes(original)
+            if path.read_bytes() != original:
+                raise CatalogConflictError("Mẫu tổng vừa được sửa. Hãy tìm và chọn lại thuốc trước khi lưu.")
+            os.replace(backup, path.with_suffix(".xlsx.bak"))
+            os.replace(new, path)
+        return {"revision": updated_snapshot["revision"],
+                "item": dict(updated_snapshot["by_code"][code]), "changed": True}
 
 
 def reviewed_rows(items, decisions):
@@ -118,3 +312,4 @@ def save_catalog(path, expected_digest, rows):
                 raise ValueError("Mẫu tổng vừa được sửa. Hãy tổng hợp lại.")
             os.replace(backup, path.with_suffix(".xlsx.bak"))
             os.replace(new, path)
+

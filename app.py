@@ -54,7 +54,7 @@ VERSION = "V4.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/slips/catalog', '/api/open'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/slips/catalog', '/api/catalog/drugs', '/api/open'}
 
 
 @app.before_request
@@ -685,6 +685,38 @@ def update_slip_catalog():
     return jsonify(ok=True, count=len(rows))
 
 
+@app.get("/api/catalog/drugs")
+def catalog_drugs():
+    from catalog_store import search_catalog
+    try:
+        return jsonify(search_catalog(ROOT / "Mau tong.xlsx", request.args.get("q", "")))
+    except FileNotFoundError:
+        return jsonify(ok=False, msg="Không tìm thấy Mau tong.xlsx. Hãy kiểm tra thư mục PharmaDesk."), 404
+    except PermissionError:
+        return jsonify(ok=False, msg="Chưa đọc được mẫu tổng. Hãy đóng Mau tong.xlsx trong Excel rồi thử lại."), 409
+
+
+@app.post("/api/catalog/drugs")
+def edit_catalog_drug():
+    from catalog_store import CatalogConflictError, update_catalog_drug
+    global _slip_review
+    body = request.get_json(silent=True) or {}
+    try:
+        result = update_catalog_drug(ROOT / "Mau tong.xlsx", body.get("revision"),
+                                     body.get("code"), body.get("name"), body.get("group"))
+    except CatalogConflictError as exc:
+        return jsonify(ok=False, msg=str(exc)), 409
+    except (PermissionError, BlockingIOError):
+        return jsonify(ok=False, msg="Chưa ghi được mẫu. Hãy đóng Mau tong.xlsx trong Excel và kiểm tra quyền ghi thư mục PharmaDesk rồi thử lại."), 409
+    except OSError:
+        return jsonify(ok=False, msg="Không lưu được mẫu tổng. Hãy kiểm tra dung lượng và quyền ghi thư mục rồi thử lại."), 409
+    if result["changed"]:
+        _slip_review = None
+        _RES.clear()
+        _META.clear()
+    return jsonify(ok=True, **result)
+
+
 def export_reports(script):
     cs = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "cscript.exe"
     return sh([str(cs) if cs.exists() else "cscript", "//nologo", str(script)])
@@ -1003,3 +1035,4 @@ if __name__ == "__main__":
              if age is not None and _AGE0 is not None else "")
     print(f"Phan mem {VERSION} san sang sau {time.perf_counter() - _T0:.2f}s{extra} tai {url}")
     srv.serve_forever()
+
