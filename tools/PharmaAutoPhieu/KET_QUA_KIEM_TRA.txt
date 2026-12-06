@@ -1,27 +1,39 @@
-﻿NGỦ XUẤT PHIẾU 2.6.14 · PHARMADESK
-Bản Windows .NET Framework 4.8, AnyCPU, C# 5. Kiểm tra EXE và thư viện đi kèm bằng SHA256.txt.
+﻿NGỦ XUẤT PHIẾU 2.6.15 · KẾT QUẢ KIỂM TRA
 
-PHẠM VI BẢN 2.6.14
-Phiên chạy liên tục chờ 4 phút và thử lại không giới hạn khi bị gián đoạn.
-Dừng/F12 hủy cả thời gian chờ; Thử 1 vòng vẫn dừng trước Ctrl+S.
-Giữ cùng phiên, số lượt lưu, mã phiếu và file RPT đang xử lý qua các lần thử.
-Không gửi lại Ctrl+S khi lệnh lưu của phiếu hiện tại đã được gửi.
-Chỉ xử lý hộp thoại thuộc đúng FPT và đã nhận diện rõ; hộp thoại lạ tiếp tục chờ.
+BẢN PHÂN PHỐI
+PharmaAutoPhieu_Macro.exe 2.6.15.0, Windows GUI, AnyCPU (ILOnly).
+GitHub Actions đã chạy BUILD_LAI.cmd bằng trình biên dịch .NET Framework,
+C# 5, trên Windows Server 2022. KIEM_TRA_LOGIC.cmd kiểm tra chính EXE vừa
+build. SHA256.txt chứa mã băm của EXE lấy từ lần chạy này và OpenMcdf.dll.
+Một lượt biên dịch độc lập trên Linux cũng đạt với reference assemblies .NET Framework 4.8.
 
-KẾT QUẢ BUILD VÀ KIỂM TRA TỰ ĐỘNG
-Đã biên dịch EXE phân phối phiên bản 2.6.14.0 ở chế độ C# 5, AnyCPU/ILOnly,
-bằng bộ reference assemblies chính thức của .NET Framework 4.8 trên Linux.
-EXE dùng CLR v4.0.30319 và các assembly .NET Framework 4 như bản trước.
-Bộ kiểm tra Windows Forms đã biên dịch thành công cho .NET Framework 4.8; chưa chạy giao diện.
+KIỂM THỬ TỰ ĐỘNG TRÊN WINDOWS
+• Đạt 55 bài kiểm tra luồng macro, quy tắc phục hồi và tác vụ đang chờ.
+  Đồng hồ giả kiểm tra đủ 180 nhịp từ 03:00 đến 00:01, tổng 180000 ms mỗi
+  lần và 206 lần phục hồi liên tiếp. Kiểm tra cả Dừng trong thời gian chờ
+  thực, hủy trước Ctrl+S, hủy trong phục hồi và Thử 1 vòng dừng trước khi lưu.
+• Bộ kiểm tra tệp RPT và vòng đời mở/đóng tệp đạt. Các ca luồng bật Xuất RPT
+  kiểm tra tiếp tục đúng lượt xuất sau lỗi và chặn gửi lại lệnh lưu.
+• Bộ kiểm tra Windows Forms đạt ở 96 DPI, gồm bố cục, trạng thái các nút,
+  bộ lọc và khả năng đọc nút.
+• WindowsRecoveryTests chạy driver trong EXE với các cửa sổ WinForms và mã
+  phiếu tổng hợp. Ba mã khác nhau nhận tổng cộng ba lệnh Ctrl+S. Macro bỏ qua
+  dòng có mã cũ trên bảng thật của WinForms, đọc đúng cột mã thứ hai và đối
+  chiếu mã trên phiếu. Thư mục RPT giả không hợp lệ không cản luồng tắt RPT.
+• Các cửa sổ giả lập kiểm tra mất kết nối, hộp thoại không thuộc màn hình
+  xuất, thông báo lạ, hộp lưu thành công chưa đóng và đã đóng, bản xem trước
+  cũ và bản của lượt hiện tại. Xác nhận lưu chỉ được tính sau khi hộp đã đóng.
+• Khi cửa sổ cũ mất, driver chờ nếu sai màn hình hoặc đang xử lý lượt RPT.
+  Luồng tắt RPT nhận lại đúng cửa sổ của tiến trình thay thế và giữ cả ba mã.
 
-Đạt 52 bài kiểm tra luồng, phục hồi, hủy chờ và tác vụ còn đang xử lý.
-Bộ kiểm tra cấu trúc RPT và vòng đời đọc file cũng đạt.
-Source kiểm thử đã được biên dịch cho .NET Framework 4.8, đồng thời được
-biên dịch riêng cho .NET 10 để chạy kiểm tra logic trên Linux.
-Các thao tác FPT và Crystal Reports trong bài kiểm tra luồng được mô phỏng.
+BẰNG CHỨNG
+Windows build và test: https://github.com/nhatlong12311/pharmadesk-goc/actions/runs/47702202277
+Bộ hồi quy Python trên Linux chạy 67 ca: 66 đạt, 1 bỏ qua do yêu cầu kho lưu
+thông tin đăng nhập Windows. Bao gồm kiểm tra PharmaDesk mở đúng EXE và
+truyền thư mục đã chọn.
 
-GIỚI HẠN KIỂM CHỨNG
-Chưa chạy giao diện Windows Forms của bản 2.6.14 trên Windows hoặc Wine.
-Chưa kiểm chứng giao dịch trên FPT.eHospital thật, mạng thật hoặc hộp thoại Crystal thật.
-Kết quả kiểm tra giao diện và DPI của bản 2.6.13 không được tính cho bản 2.6.14.
-Có thể build bằng BUILD_LAI.cmd rồi chạy KIEM_TRA_LOGIC.cmd trên Windows có .NET Framework 4.8.
+PHẠM VI
+Không thử giao dịch trên FPT.eHospital thật, dữ liệu bệnh nhân hoặc mạng bệnh
+viện. Kiểm thử báo cáo dùng dữ liệu mẫu; chưa thử giao diện Crystal thực tế.
+Việc nhận diện trên máy vận hành phụ thuộc vào tiêu đề, nội dung hộp thoại
+và khả năng cung cấp mã dòng của bảng FPT.

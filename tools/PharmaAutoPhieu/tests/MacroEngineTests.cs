@@ -30,7 +30,7 @@ internal static class MacroEngineTests
             Test("Cancellation after selection prevents Ctrl+S", CancelAfterSelection);
             Test("Preview selection failure prevents saving or restarting", SelectionFailure);
             Test("Cancellation in cooldown preserves uncertain partial Save dispatch", SaveFailure);
-            Test("A pre-save failure waits four minutes then restarts the cycle", RecoverBeforeSave);
+            Test("A pre-save failure waits three minutes then restarts the cycle", RecoverBeforeSave);
             Test("Recovery retries continue beyond 205 failures", UnlimitedRecovery);
             Test("An unresolved recovery waits again without sending workflow input", RecoveryStillWaiting);
             Test("Recovery probe exceptions also wait and retry", RecoveryProbeFailure);
@@ -42,10 +42,13 @@ internal static class MacroEngineTests
             Test("A resumed Save failure stays in the same pending phase", ResumeFailure);
             Test("Recovery can skip a voucher while retaining the same driver", SkipVoucher);
             Test("Skipping a voucher resets its recovery attempt counter", SkipResetsRecoveryCounter);
+            Test("No-RPT skips an uncertain Save after repeated waits and saves another voucher", NoRptAfterTimeout);
+            Test("Only a settled no-RPT Save can abandon the old window", ReplacementPolicy);
+            Test("Duplicate rows advance only over identified reserved codes", ReservedRows);
             Test("Cancellation from a driver is never retried", DriverCancellation);
             Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
             Test("The real retry wait wakes immediately when Stop cancels its token", RealWaitCancellation);
-            Test("Countdown reports four minutes through the final second", RetryCountdown);
+            Test("Countdown reports three minutes through the final second", RetryCountdown);
             Test("Status and log exceptions do not interrupt input", FailedCallbacks);
             Test("RPT export closes preview before the next voucher cycle", ExportRptEachCycle);
             Test("Preview-only still stops before save and RPT export", ExportRptPreviewOnly);
@@ -417,7 +420,7 @@ internal static class MacroEngineTests
             var statuses = new List<string>();
             RunUntilStop(driver, stop.Token, null, statuses.Add);
             Equal(2, driver.RecoveryPhases.Count);
-            Equal(480, statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 ")).Count);
+            Equal(360, statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 ")).Count);
             Equal(false, statuses.Exists(s => s.StartsWith("Chờ thử lại lần 2 ")));
         }
     }
@@ -471,11 +474,15 @@ internal static class MacroEngineTests
             var driver = new FakeDriver { FailAt = "Sort", FailuresRemaining = 1, CancelAt = "CtrlS", Stop = stop };
             var statuses = new List<string>();
             RunUntilStop(driver, stop.Token, null, statuses.Add);
-            Equal(true, statuses.Exists(s => s.Contains("04:00")));
-            Equal(true, statuses.Exists(s => s.Contains("03:59")));
-            Equal(true, statuses.Exists(s => s.Contains("00:01")));
+            var countdown = statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 "));
+            Equal(180, countdown.Count);
+            for (int i = 0; i < countdown.Count; i++)
+            {
+                string remaining = TimeSpan.FromSeconds(180 - i).ToString(@"mm\:ss");
+                Equal(true, countdown[i].Contains("sau " + remaining + " ·"));
+            }
             Equal(true, statuses.Exists(s => s.Contains("Đang thử phục hồi")));
-            Equal(240000, driver.WaitMilliseconds);
+            Equal(180000, driver.WaitMilliseconds);
         }
     }
 
@@ -656,8 +663,54 @@ internal static class MacroEngineTests
         Equal(false, RecoveryRules.IsNo("No, delete all"));
     }
 
+    private static void NoRptAfterTimeout()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1, CancelAt = "CtrlS", CancelOccurrence = 2, Stop = stop };
+            driver.Outcomes.Enqueue(RecoveryOutcome.Wait);
+            driver.Outcomes.Enqueue(RecoveryOutcome.Wait);
+            driver.Outcomes.Enqueue(SaveRecovery.OnStableMain(false, true, false, true, false));
+            var result = RunUntilStop(driver, stop.Token);
+            Equal(Cycle + ",CtrlS,Recover:SavePending,Recover:SavePending,Recover:SavePending," + Cycle + ",CtrlS", driver.Sequence);
+            Equal(2, result.SaveCommands);
+            Equal(3 * 180000, driver.WaitMilliseconds);
+            Equal(0, driver.Exports.Count);
+        }
+    }
+
+    private static void ReplacementPolicy()
+    {
+        Equal(true, SaveRecovery.CanRebind(RecoveryPhase.BeforeSave, true, false));
+        Equal(true, SaveRecovery.CanRebind(RecoveryPhase.SavePending, false, false));
+        Equal(false, SaveRecovery.CanRebind(RecoveryPhase.SavePending, false, true));
+        Equal(false, SaveRecovery.CanRebind(RecoveryPhase.SavePending, true, false));
+        Equal(false, SaveRecovery.CanRebind(RecoveryPhase.ExportPending, true, false));
+        Equal(RecoveryOutcome.Ready, SaveRecovery.OnStableMain(true, true, false, true, false));
+        Equal(RecoveryOutcome.SkipVoucher, SaveRecovery.OnStableMain(true, true, true, true, false));
+    }
+
+    private static void ReservedRows()
+    {
+        var sent = new HashSet<string>(new[] { "P01", "P02" }, StringComparer.OrdinalIgnoreCase);
+        string[] rows = { "p01", "P02", "P03" };
+        int position = 0;
+        Equal("P03", SaveRecovery.FindUnsent(sent, () => rows[position], () => position++));
+        Equal(2, position);
+        int moves = 0;
+        try { SaveRecovery.FindUnsent(sent, () => "P01", () => moves++); throw new Exception("Repeated row accepted"); }
+        catch (InvalidOperationException) { Equal(1, moves); }
+        try { SaveRecovery.FindUnsent(sent, () => "", () => moves++); throw new Exception("Unknown row accepted"); }
+        catch (InvalidOperationException) { Equal(1, moves); }
+    }
+
     private static void RecoveryNoticeRules()
     {
+        foreach (string message in new[] { "Lưu phiếu thất bại.", "Lỗi hệ thống.", "Connection lost.", "Failed to save the voucher." })
+            Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { message }, new[] { "OK" }));
+        Equal(false, RecoveryRules.CanAcknowledge("FPT", new[] { "Mất kết nối. Xóa phiếu?" }, new[] { "OK" }));
+        Equal(false, RecoveryRules.CanAcknowledge("FPT", new[] { "Mất kết nối", "Thử ghi đè?" }, new[] { "OK" }));
+        Equal(false, RecoveryRules.CanAcknowledge("Xóa phiếu", new[] { "Lỗi hệ thống." }, new[] { "OK" }));
         Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "Mất kết nối máy chủ." }, new[] { "OK" }));
         Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "A network error occurred." }, new[] { "&OK" }));
         Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "Đã lưu phiếu xuất thành công." }, new[] { "OK" }));
@@ -674,6 +727,7 @@ internal static class MacroEngineTests
         Equal(true, RecoveryRules.CanDiscardChanges(new[] { "Bạn có muốn lưu dữ liệu không?" }, new[] { "Có", "Không" }));
         Equal(false, RecoveryRules.CanDiscardChanges(new[] { "Delete all records?" }, new[] { "Yes", "No" }));
         Equal(false, RecoveryRules.CanDiscardChanges(new[] { "Save changes?" }, new[] { "Yes", "No", "Delete" }));
+        Equal(false, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn bỏ qua hay không?" }, new[] { "Có", "Không" }, "Xóa phiếu"));
         Equal(true, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn bỏ qua hay không?" }, new[] { "Có", "Không" }));
         Equal(false, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn xóa phiếu hay không?" }, new[] { "Có", "Không" }));
         Equal(false, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn bỏ qua hay không?", "Xóa toàn bộ dữ liệu." }, new[] { "Có", "Không" }));

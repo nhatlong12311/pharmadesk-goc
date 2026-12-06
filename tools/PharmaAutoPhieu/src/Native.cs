@@ -58,7 +58,8 @@ namespace PharmaAutoPhieu
 
         internal static IntPtr Root(IntPtr h) { return h == IntPtr.Zero ? IntPtr.Zero : GetAncestor(h, 2); }
         internal static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
-        internal static string ProcessName(IntPtr h) { return Process.GetProcessById((int)Pid(h)).ProcessName; }
+        internal static string ProcessName(IntPtr h)
+        { using (var process = Process.GetProcessById((int)Pid(h))) return process.ProcessName; }
         internal static string Title(IntPtr h) { StringBuilder b = new StringBuilder(1024); GetWindowText(h, b, b.Capacity); return b.ToString(); }
         internal static string Class(IntPtr h) { StringBuilder b = new StringBuilder(256); GetClassName(h, b, b.Capacity); return b.ToString(); }
         internal static string Text(IntPtr h)
@@ -89,14 +90,14 @@ namespace PharmaAutoPhieu
             return result;
         }
 
-        internal static bool TryDismissDialog(IntPtr window, uint pid, Action check,
-            bool allowDiscard, out bool networkFailure, out bool operationCanceled, out string detail, bool saveSuccessOnly = false)
+        internal static bool TryDismissDialog(IntPtr window, uint pid, IntPtr main, Action check,
+            bool allowDiscard, out bool operationFailure, out bool operationCanceled, out string detail, bool saveSuccessOnly = false)
         {
-            networkFailure = false;
+            operationFailure = false;
             operationCanceled = false;
             detail = "Chưa nhận diện được nút đóng an toàn.";
             check();
-            if (window == IntPtr.Zero || Pid(window) != pid || !IsWindowVisible(window) ||
+            if (!OwnedBy(window, main, pid) || !IsWindowVisible(window) ||
                 !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
             var labels = new List<string>();
             var buttons = new List<KeyValuePair<IntPtr, string>>();
@@ -111,8 +112,7 @@ namespace PharmaAutoPhieu
                 if (!IsWindowVisible(child) || Pid(child) != pid || Root(child) != window) continue;
                 string kind = Class(child);
                 bool button = kind.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool label = String.Equals(kind, "Static", StringComparison.OrdinalIgnoreCase) ||
-                    kind.IndexOf("Label", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool label = SaveNotice.IsLabel(kind);
                 hasInput |= kind.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     kind.IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0;
                 if ((!button || !IsWindowEnabled(child)) && !label) continue;
@@ -122,17 +122,17 @@ namespace PharmaAutoPhieu
                 else if (label && !String.IsNullOrWhiteSpace(value)) labels.Add(value);
             }
             string[] choices = buttons.Select(button => button.Value).ToArray();
-            networkFailure = !hasInput && RecoveryRules.IsNetworkFailure(labels);
+            operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
             if (saveSuccessOnly)
             {
                 if (hasInput || labels.Count == 0 || !labels.All(SaveNoticeRules.Matches) ||
-                    choices.Length != 1 || !RecoveryRules.IsOk(choices[0])) return false;
+                    !RecoveryRules.CanAcknowledge(Title(window), labels, choices)) return false;
                 select = RecoveryRules.IsOk;
             }
-            else if (allowDiscard && !hasInput && RecoveryRules.CanConfirmDiscard(labels, choices))
+            else if (allowDiscard && !hasInput && RecoveryRules.CanConfirmDiscard(labels, choices, Title(window)))
                 select = RecoveryRules.IsYes;
-            else if (allowDiscard && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices))
+            else if (allowDiscard && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices, Title(window)))
                 select = RecoveryRules.IsNo;
             else if (!choices.Any(RecoveryRules.IsCancel))
             {
@@ -144,7 +144,7 @@ namespace PharmaAutoPhieu
             if (targets.Length != 1) return false;
             IntPtr target = targets[0].Key;
             check();
-            if (Root(GetForegroundWindow()) != window || Pid(window) != pid ||
+            if (Root(GetForegroundWindow()) != window || !OwnedBy(window, main, pid) ||
                 !IsWindowEnabled(window) || Root(target) != window || Pid(target) != pid ||
                 !IsWindowVisible(target) || !IsWindowEnabled(target)) return false;
             UIntPtr answer;
@@ -153,14 +153,50 @@ namespace PharmaAutoPhieu
                 RecoveryRules.IsYes(targets[0].Value) || RecoveryRules.IsNo(targets[0].Value);
             detail = "Đã chọn " + RecoveryRules.Normalize(targets[0].Value) + " trên hộp thoại FPT.";
             if (!accepted) detail = "Đã yêu cầu đóng hộp thoại; FPT chưa phản hồi.";
+            if (saveSuccessOnly)
+            {
+                var closing = Stopwatch.StartNew();
+                while (OwnedBy(window, main, pid) && IsWindowVisible(window))
+                {
+                    check();
+                    if (closing.ElapsedMilliseconds >= 1200)
+                        throw new TimeoutException("Thông báo lưu vẫn còn mở; chưa ghi nhận xác nhận.");
+                    System.Threading.Thread.Sleep(25);
+                }
+                if (!accepted) throw new TimeoutException("Chưa xác minh được thao tác đóng thông báo lưu.");
+            }
             return true;
         }
 
-        internal static bool TryAcknowledgeSaveSuccess(IntPtr window, uint pid, Action check, out string detail)
+        internal static bool OwnedBy(IntPtr window, IntPtr main, uint pid)
+        {
+            if (window == IntPtr.Zero || window == main || main == IntPtr.Zero || pid == 0) return false;
+            for (int depth = 0; depth < 8 && window != IntPtr.Zero && Pid(window) == pid; depth++)
+            {
+                window = GetWindow(window, 4); // GW_OWNER
+                if (window == main) return Pid(main) == pid;
+            }
+            return false;
+        }
+
+        internal static bool HasOwnedDialog(IntPtr main, uint pid, HashSet<IntPtr> oldReports)
+        {
+            bool found = false;
+            bool scanned = EnumWindows(delegate(IntPtr window, IntPtr unused)
+            {
+                if (IsWindowVisible(window) && OwnedBy(window, main, pid) &&
+                    (oldReports == null || !oldReports.Contains(window)))
+                    found = true;
+                return !found;
+            }, IntPtr.Zero);
+            return found || !scanned;
+        }
+
+        internal static bool TryAcknowledgeSaveSuccess(IntPtr window, uint pid, IntPtr main, Action check, out string detail)
         {
             bool network;
             bool canceled;
-            return TryDismissDialog(window, pid, check, false, out network, out canceled, out detail, true);
+            return TryDismissDialog(window, pid, main, check, false, out network, out canceled, out detail, true);
         }
         internal static IntPtr Focus()
         {
