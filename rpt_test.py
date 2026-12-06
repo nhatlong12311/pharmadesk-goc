@@ -76,9 +76,12 @@ def make_blueprint():
                     for key, source in paths.items():
                         shutil.copy2(source,DATA/(token+'_'+key+'.xls'))
                     return jsonify(ok=False,msg=str(e),diagnostic_token=token)
-            html=render_template_string(PRINT_TEMPLATE,rows=rows,title=title)
+            # The workbook retains catalog rich text. HTML and JSON need the
+            # complete display name as a string rather than openpyxl text runs.
+            response_rows=[dict(row,name=str(row["name"])) for row in rows]
+            html=render_template_string(PRINT_TEMPLATE,rows=response_rows,title=title)
             (DATA/(token+'.html')).write_text(html,encoding='utf-8')
-            return jsonify(ok=True,rows=rows,token=token)
+            return jsonify(ok=True,rows=response_rows,token=token)
         except subprocess.TimeoutExpired: return jsonify(ok=False,msg='Chuyển RPT quá 180 giây. Kiểm tra phiếu trong Crystal Reports rồi thử lại.')
         except Exception as e: return jsonify(ok=False,msg=str(e))
         finally: LOCK.release()
@@ -108,3 +111,4 @@ def make_blueprint():
         if not path.is_file(): return 'Không tìm thấy',404
         return send_file(path,as_attachment=kind=='excel',download_name='Tru_tong.xlsx' if kind=='excel' else 'Tru_tong.html')
     return bp
+

@@ -3,6 +3,7 @@ let slipBusy = false;
 let slipScan = 0;
 let scanning = false;
 let reportSignature = null;
+let catalogReportStale = false;
 
 function setSlipStep(current) {
   document.querySelectorAll('.slip-steps li').forEach((step, index) => {
@@ -38,7 +39,7 @@ function updateInventory(data) {
   if (changed) $('wardSummary').textContent = '';
   slipInventory = data;
   $('folderPath').textContent = data.folder;
-  $('slipLast').hidden = !data.has_result;
+  $('slipLast').hidden = catalogReportStale || !data.has_result;
   if (!changed) return;
   renderSlipFiles();
   $('slipStatus').textContent = !data.rpt.length && !data.xls.length ? 'Chưa có phiếu. Thêm RPT vào thư mục trên hoặc bấm Chọn thư mục.'
@@ -291,6 +292,7 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
     }
   }
   setLog(result.log);
+  catalogReportStale = false;
   reportSignature = result.signature;
   showPreview(result.preview);
   $('legacyPreview').open = true;
@@ -313,6 +315,10 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
 
 });
 $('slipLast').onclick = () => slipAction('ĐANG MỞ KẾT QUẢ', async () => {
+  if (catalogReportStale) {
+    $('slipStatus').textContent = 'Danh mục thuốc đã thay đổi. Bấm Tổng hợp để lập phiếu mới.';
+    return;
+  }
   resetSlipView();
   const report = await api('/api/result?preview=1');
   displayReport(report);
@@ -371,3 +377,13 @@ $('openSlipDemo').onclick = () => {
   $('slipDemoFrame').src = '/ui/assets/stageshow-demo.html';
 };
 $('slipDemo').onclose = () => $('slipDemoFrame').removeAttribute('src');
+
+document.addEventListener('pharmadesk:catalog-updated', () => {
+  catalogReportStale = true;
+  resetSlipView();
+  resetTestResult();
+  $('slipLast').hidden = true;
+  $('slipStatus').textContent = 'Danh mục thuốc đã thay đổi. Bấm Tổng hợp để cập nhật phiếu; các tệp nguồn vẫn được giữ nguyên.';
+  $('testMessage').textContent = 'Danh mục thuốc đã thay đổi. Bấm Tổng hợp để cập nhật kết quả Trừ tổng.';
+});
+

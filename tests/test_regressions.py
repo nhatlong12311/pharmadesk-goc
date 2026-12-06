@@ -916,5 +916,233 @@ class Regressions(unittest.TestCase):
             server.server_close()
 
 
+    @contextlib.contextmanager
+    def editable_catalog(self):
+        """A disposable template; exercise the real API without touching the bundled catalog."""
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from openpyxl.cell.text import InlineFont
+        with tempfile.TemporaryDirectory(dir=self.scratch, prefix='catalog_editor_') as tmp:
+            root = Path(tmp)
+            wb = Workbook()
+            sheet = wb.active
+            sheet.title = 'Sheet2'
+            for column, title in [(2, 'MÃ'), (3, 'TÊN DƯỢC'), (6, 'HÀM LƯỢNG'),
+                                  (9, 'ĐVT'), (15, 'PHÂN NHÓM'), (16, 'Ghi chú riêng')]:
+                sheet.cell(1, column, title)
+            for row, code, name, strength, group in [
+                (2, 'NS001', 'Natri clorid', '0,9%', '2.1'),
+                (3, 'NS001', 'Natri clorid', '0,9%', '2.1'),
+                (4, '000123', 'Thuốc thử', '10mg', '1.1'),
+                (5, 'NS001X', 'Thuốc khác', '', 'Khác'),
+            ]:
+                sheet.cell(row, 2, code)
+                sheet.cell(row, 3, name)
+                sheet.cell(row, 6, CellRichText([TextBlock(InlineFont(b=True), strength)]) if strength else '')
+                sheet.cell(row, 9, 'Chai')
+                sheet.cell(row, 15, group)
+                sheet.cell(row, 16, 'Giữ nguyên ghi chú')
+            wb.create_sheet('In')
+            wb.create_sheet('Pivot')
+            wb.save(root / 'Mau tong.xlsx')
+            (root / 'reports').mkdir()
+            with patch.object(self.appmod, 'ROOT', root):
+                yield root
+
+    def catalog_get(self, query=''):
+        response = self.client.get('/api/catalog/drugs', query_string={'q': query})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertTrue(response.json['ok'])
+        return response.json
+
+    @contextlib.contextmanager
+    def crystal_fixture_reader(self):
+        """Keep Crystal's .xls filenames while using OOXML fixtures without a Windows converter."""
+        import Gop_va_sort_AZ as merger
+        read = merger.pd.read_excel
+        def read_fixture(path, *args, **kwargs):
+            if Path(path).suffix == '.xls':
+                kwargs['engine'] = 'openpyxl'
+                with Path(path).open('rb') as stream:
+                    return read(stream, *args, **kwargs)
+            return read(path, *args, **kwargs)
+        with patch.object(merger.pd, 'read_excel', side_effect=read_fixture):
+            yield
+
+    def test_catalog_search_and_edit_preserve_template_and_share_both_outputs(self):
+        from zipfile import ZipFile
+        from catalog_store import catalog_name_column
+        from Gop_va_sort_AZ import merge_reports
+        import rpt_test
+        with self.editable_catalog() as root:
+            template = root / 'Mau tong.xlsx'
+            original = template.read_bytes()
+            found = self.catalog_get('ns001')
+            self.assertEqual(found['items'][0]['code'], 'NS001')
+            self.assertEqual(len([r for r in found['items'] if r['code'] == 'NS001']), 1)
+            self.assertEqual(self.catalog_get('thuoc thu')['items'][0]['code'], '000123')
+            edited_name = 'Nước muối sinh lý (chai dùng ngoài)'
+            saved = self.post('/api/catalog/drugs', json={
+                'revision': found['revision'], 'code': 'NS001', 'name': edited_name, 'group': 'Dung dịch dùng ngoài'})
+            self.assertEqual(saved.status_code, 200, saved.json)
+            self.assertTrue(saved.json['ok'])
+            self.assertTrue(saved.json['changed'])
+            self.assertEqual(template.with_suffix('.xlsx.bak').read_bytes(), original)
+            self.assertNotEqual(saved.json['revision'], found['revision'])
+            current = self.catalog_get('nuoc muoi sinh ly')
+            self.assertEqual(current['items'][0]['name'], edited_name)
+            self.assertEqual(current['items'][0]['group'], 'Dung dịch dùng ngoài')
+            with ZipFile(io.BytesIO(original)) as before, ZipFile(template) as after:
+                self.assertEqual(set(before.namelist()), set(after.namelist()))
+                changed = [name for name in before.namelist() if before.read(name) != after.read(name)]
+                self.assertEqual(changed, ['xl/worksheets/sheet1.xml'])
+            book = load_workbook(template, rich_text=True)
+            try:
+                sheet = book['Sheet2']
+                name_column = catalog_name_column(sheet)
+                self.assertEqual(name_column, 17)
+                for row in (2, 3):
+                    self.assertEqual(sheet.cell(row, 3).value, 'Natri clorid')
+                    self.assertEqual(str(sheet.cell(row, 6).value), '0,9%')
+                    self.assertEqual(sheet.cell(row, 16).value, 'Giữ nguyên ghi chú')
+                    self.assertEqual(sheet.cell(row, name_column).value, edited_name)
+                    self.assertEqual(sheet.cell(row, 15).value, 'Dung dịch dùng ngoài')
+            finally:
+                book.close()
+            source = root / 'source'
+            source.mkdir()
+            workbook(source / 'normal.xlsx', [
+                ['Kho nhận: Nội'], ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
+                [1, 'NS001', 'Tên từ phiếu nguồn', 'Chai', 7, 12]])
+            normal = merge_reports({'root': root, 'source_dir': source, 'output': root / 'normal.xlsx'}, lambda _: None)
+            compare = root / 'comparison'
+            (compare / 'Excel_xuat').mkdir(parents=True)
+            for name, quantity in [('before', 3), ('after', 5)]:
+                workbook(compare / 'Excel_xuat' / (name + '.xls'), [
+                    ['Kho nhận: Nội'], ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
+                    [1, 'NS001', 'Tên khác trên phiếu ' + name, 'Chai', quantity, 12]])
+            with patch.object(rpt_test, 'ROOT', root), self.crystal_fixture_reader(), contextlib.redirect_stdout(io.StringIO()):
+                difference = rpt_test.merge_test(compare, root / 'difference.xlsx', 'before.rpt', 'after.rpt')
+            for rows in (normal, difference):
+                self.assertEqual(str(rows[0]['name']), edited_name)
+                self.assertEqual(rows[0]['group'], 'Dung dịch dùng ngoài')
+                self.assertEqual(rows[0]['code'], 'NS001')
+            self.assertEqual(normal[0]['qty'], 7)
+            self.assertEqual(difference[0]['qty'], 2)
+            self.assertEqual(difference[0]['price'], 12)
+
+    def test_catalog_group_only_keeps_original_rich_text_and_leading_zero_code(self):
+        from catalog_store import catalog_name_column
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from Gop_va_sort_AZ import merge_reports
+        with self.editable_catalog() as root:
+            found = self.catalog_get('000123')
+            item = found['items'][0]
+            self.assertEqual(item['code'], '000123')
+            response = self.post('/api/catalog/drugs', json={
+                'revision': found['revision'], 'code': item['code'], 'name': item['name'], 'group': 'Nhóm mới'})
+            self.assertEqual(response.status_code, 200, response.json)
+            book = load_workbook(root / 'Mau tong.xlsx', rich_text=True)
+            try:
+                self.assertIsNone(catalog_name_column(book['Sheet2']))
+                strength = book['Sheet2']['F4'].value
+                self.assertIsInstance(strength, CellRichText)
+                self.assertTrue(any(isinstance(p, TextBlock) and p.font.b for p in strength))
+                self.assertEqual(book['Sheet2']['B4'].value, '000123')
+            finally:
+                book.close()
+            source = root / 'Excel_xuat'
+            source.mkdir()
+            workbook(source / 'after.xls', [
+                ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
+                [1, '000123', 'Tên nguồn', 'Chai', 2, 9]])
+            with self.crystal_fixture_reader():
+                rows = merge_reports({'root': root, 'source_dir': source, 'output': root / 'difference.xlsx',
+                                      'test': True, 'zero_baseline': True, 'after_name': 'after.rpt'}, lambda _: None)
+            self.assertEqual(str(rows[0]['name']), item['name'])
+            self.assertIsInstance(rows[0]['name'], CellRichText)
+            self.assertEqual(rows[0]['group'], 'Nhóm mới')
+
+    def test_catalog_rejects_stale_revision_unknown_code_and_invalid_input(self):
+        with self.editable_catalog() as root:
+            template = root / 'Mau tong.xlsx'
+            found = self.catalog_get('NS001')
+            valid = dict(revision=found['revision'], code='NS001', name='Tên đã chọn', group='Nhóm đã chọn')
+            original = template.read_bytes()
+            for changes in [{'code': 'NOT_IN_CATALOG'}, {'name': ''}, {'name': '  '},
+                            {'name': 'x' * 256}, {'group': ''}, {'group': '\x00'}, {'revision': 123}]:
+                with self.subTest(changes=changes):
+                    response = self.post('/api/catalog/drugs', json=dict(valid, **changes))
+                    self.assertIn(response.status_code, (400, 409), response.json)
+                    self.assertFalse(response.json['ok'])
+                    self.assertEqual(template.read_bytes(), original)
+            first = self.post('/api/catalog/drugs', json=valid)
+            self.assertEqual(first.status_code, 200, first.json)
+            saved = template.read_bytes()
+            backup = template.with_suffix('.xlsx.bak').read_bytes()
+            stale = self.post('/api/catalog/drugs', json=dict(valid, name='Ghi đè từ cửa sổ cũ'))
+            self.assertEqual(stale.status_code, 409, stale.json)
+            self.assertEqual(template.read_bytes(), saved)
+            self.assertEqual(template.with_suffix('.xlsx.bak').read_bytes(), backup)
+
+    def test_catalog_save_requires_session_and_does_not_process_slips(self):
+        with self.editable_catalog() as root:
+            found = self.catalog_get('NS001')
+            body = dict(revision=found['revision'], code='NS001', name='Nước muối dùng ngoài', group='2.2')
+            self.assertEqual(self.client.post('/api/catalog/drugs', json=body).status_code, 403)
+            self.assertEqual(self.post('/api/catalog/drugs', json=body,
+                                      headers={'Origin': 'https://review.invalid'}).status_code, 403)
+            self.appmod.LOCK.acquire()
+            try:
+                self.assertEqual(self.post('/api/catalog/drugs', json=body).status_code, 409)
+            finally:
+                self.appmod.LOCK.release()
+            with patch.object(self.appmod, 'merge') as merge, \
+                 patch.object(self.appmod, 'export_reports') as export, \
+                 patch.object(self.appmod.slip_source, 'stage') as stage:
+                response = self.post('/api/catalog/drugs', json=body)
+                self.assertEqual(response.status_code, 200, response.json)
+                merge.assert_not_called()
+                export.assert_not_called()
+                stage.assert_not_called()
+
+    def test_catalog_compare_json_print_and_excel_keep_literal_display_name(self):
+        import rpt_test
+        with self.editable_catalog() as root:
+            found = self.catalog_get('NS001')
+            name = '=Nước muối (dùng ngoài) <b>nguyên văn</b>'
+            saved = self.post('/api/catalog/drugs', json={
+                'revision': found['revision'], 'code': 'NS001', 'name': name, 'group': 'Dung dịch'})
+            self.assertEqual(saved.status_code, 200, saved.json)
+            def converted(files, folder):
+                source = folder / 'Excel_xuat'
+                source.mkdir()
+                paths = {}
+                for key in files:
+                    paths[key] = source / (key + '.xls')
+                    workbook(paths[key], [['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
+                                          [1, 'NS001', 'Nguồn', 'Chai', 4, 12]])
+                return paths
+            with patch.object(rpt_test, 'ROOT', root), patch.object(rpt_test, 'DATA', root / 'reports'), \
+                 patch.object(rpt_test, 'convert_rpt', side_effect=converted), self.crystal_fixture_reader(), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                response = self.post('/api/test/compare', data={'after': (io.BytesIO(b'fixture'), 'after.rpt')})
+                self.assertEqual(response.status_code, 200, response.json)
+                self.assertTrue(response.json['ok'], response.json)
+                self.assertEqual(response.json['rows'][0]['name'], name)
+                token = response.json['token']
+                with self.client.get('/api/test/' + token + '/print') as preview:
+                    html = preview.data.decode()
+                self.assertIn('&lt;b&gt;nguyên văn&lt;/b&gt;', html)
+                with self.client.get('/api/test/' + token + '/excel') as output:
+                    book = load_workbook(io.BytesIO(output.data), rich_text=True)
+                try:
+                    rows = [r for r in book['In'].iter_rows() if len(r) > 2 and r[1].value == 'NS001']
+                    self.assertEqual(rows[0][2].value, name)
+                    self.assertEqual(rows[0][2].data_type, 's')
+                finally:
+                    book.close()
+
+
 if __name__=='__main__':
     unittest.main()
+
