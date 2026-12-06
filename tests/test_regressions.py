@@ -472,6 +472,125 @@ class Regressions(unittest.TestCase):
                 self.assertFalse(reply.json['ok'])
                 self.assertTrue(template.read_bytes().endswith(b'changed'))
 
+    def test_preview_metadata_preserves_raw_values_and_borrowed_workbook(self):
+        app = self.appmod
+        for marker in ('NA', 'NaN', 'NULL'):
+            with self.subTest(receiver=marker):
+                path = self.scratch / ('preview-' + marker + '.xlsx')
+                rows = [
+                    ['Số PX: PX260007', 'Số PL: K17PL2600023'],
+                    ['Kho nhận:', marker],
+                    ['Ngày 6 Tháng 12 Năm 2026'],
+                ]
+                if marker != 'NaN':
+                    rows.append(['Cộng khoản: 3'])
+                rows.extend([['Mã', 'Tên thuốc'], ['NA', 'Thuốc A'],
+                             ['NaN', 'Thuốc B'], ['NULL', 'Thuốc C']])
+                workbook(path, rows)
+                # Keep the existing fallback rule: without STT or an explicit
+                # total, literal NaN is not counted, while NA and NULL are.
+                expected = {'px': 'PX260007', 'px3': '007', 'pl': 'K17PL2600023',
+                            'kho': marker, 'ngay': '06/12/2026',
+                            'lines': '2' if marker == 'NaN' else '3'}
+
+                borrowed = load_workbook(path, read_only=True, data_only=True)
+                try:
+                    with patch('openpyxl.load_workbook', side_effect=AssertionError('Borrowed workbook must not reopen')), \
+                         patch.object(borrowed, 'close', wraps=borrowed.close) as close:
+                        self.assertEqual(app.meta(path, borrowed), expected)
+                        close.assert_not_called()
+                        self.assertEqual(borrowed.worksheets[0].max_row, len(rows))
+                        remaining = list(borrowed.worksheets[0].iter_rows(values_only=True))
+                        self.assertEqual([row[0] for row in remaining[-3:]], ['NA', 'NaN', 'NULL'])
+                finally:
+                    borrowed.close()
+
+                owned = load_workbook(path, read_only=True, data_only=True)
+                with patch('openpyxl.load_workbook', return_value=owned) as opening, \
+                     patch.object(owned, 'close', wraps=owned.close) as closing:
+                    self.assertEqual(app.meta(path), expected)
+                    opening.assert_called_once_with(path, read_only=True, data_only=True)
+                    closing.assert_called_once()
+
+    def test_quick_merge_reuses_input_workbooks_and_isolates_preview_errors(self):
+        from collections import Counter
+        import openpyxl
+        import Gop_va_sort_AZ as merger
+
+        app = self.appmod
+        source = self.scratch / 'shared-preview-source'
+        settings = self.scratch / 'shared-preview-settings'
+        settings.mkdir()
+        header = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
+        labels = ['A/first.xlsx', 'B/first.xlsx', 'z.xlsx']
+        staged = ['first.xlsx', 'first_2.xlsx', 'z.xlsx']
+        wards = ['Nội', 'Ngoại', 'Cấp cứu']
+        for index, (relative, ward, quantity) in enumerate(zip(labels, wards, (1, 2, 4)), 1):
+            path = source / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            workbook(path, [
+                [f'Số PX: PX26000{index}', f'Số PL: K17PL260001{index}'],
+                ['Kho nhận: ' + ward], ['Ngày 6 Tháng 12 Năm 2026'], ['Cộng khoản: 1'],
+                header, [1, 'REUSE01', 'Mẫu kiểm thử', 'Viên', quantity, quantity * 10],
+            ])
+
+        real_open, real_meta, real_parse = openpyxl.load_workbook, app.meta, merger.pd.ExcelFile.parse
+        opened, events = [], []
+        preview_error = 'Lỗi chỉ ở phần xem trước: ' + 'x' * 140
+
+        def track_open(filename, *args, **kwargs):
+            candidate = getattr(filename, 'name', filename)
+            if isinstance(candidate, (str, os.PathLike)):
+                candidate = Path(candidate)
+                if candidate.parent.name == 'Excel_xuat' and candidate.name in staged:
+                    opened.append(candidate.name)
+            return real_open(filename, *args, **kwargs)
+
+        def collect_preview(path, book=None):
+            self.assertIsNotNone(book, 'Quick merge must pass its already-open workbook')
+            # pandas may reset read-only worksheet dimensions during parse.
+            # Preview must receive the original dimensions and raw cell values.
+            self.assertEqual((book.worksheets[0].max_row, book.worksheets[0].max_column), (6, 6))
+            events.append(('preview', path.name))
+            if path.name == 'z.xlsx':
+                raise ValueError(preview_error)
+            return real_meta(path, book)
+
+        def parse_after_preview(excel_file, *args, **kwargs):
+            name = Path(excel_file.io).name
+            self.assertEqual(events[-1], ('preview', name))
+            events.append(('parse', name))
+            return real_parse(excel_file, *args, **kwargs)
+
+        with patch.object(app, 'slip_folder', return_value=source), patch.object(app, 'CONFIG_DIR', settings), \
+             patch('openpyxl.load_workbook', side_effect=track_open), \
+             patch.object(app, 'meta', side_effect=collect_preview) as preview_reader, \
+             patch.object(merger.pd.ExcelFile, 'parse', new=parse_after_preview):
+            response = self.post('/api/slips/run', json={})
+        result = response.json
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(result['mode'], 'boi')
+        self.assertEqual(Counter(opened), Counter(staged))
+        self.assertEqual(preview_reader.call_count, 3)
+        self.assertEqual(events, [(stage, name) for name in staged for stage in ('preview', 'parse')])
+        preview = result['preview']
+        self.assertEqual([row['file'] for row in preview['files']], labels)
+        self.assertEqual(preview['wards'], ['Nội', 'Ngoại'])
+        for index, row in enumerate(preview['files'][:2], 1):
+            self.assertEqual((row['px'], row['px3'], row['pl'], row['kho'], row['ngay'], row['lines']),
+                             (f'PX26000{index}', f'00{index}', f'K17PL260001{index}',
+                              wards[index - 1], '06/12/2026', '1'))
+        self.assertEqual(preview['files'][2], {'file': 'z.xlsx', 'error': preview_error[:120]})
+        item = next(row for row in result['report']['items'] if row['code'] == 'REUSE01')
+        self.assertEqual((item['qty'], item['amount']), (7, 70))
+        report = load_workbook(app.OUTS['boi'], read_only=True, data_only=True)
+        try:
+            rows = list(report['Dulieu'].iter_rows(values_only=True))
+            file_column = rows[0].index('File nguồn')
+            self.assertEqual([row[file_column] for row in rows[1:]], staged)
+        finally:
+            report.close()
+
     def test_quick_merge_rescans_and_clean_preserves_source(self):
         app = self.appmod
         source = self.scratch / 'quick-source'
@@ -1033,7 +1152,7 @@ class Regressions(unittest.TestCase):
     def test_catalog_group_only_keeps_original_rich_text_and_leading_zero_code(self):
         from catalog_store import catalog_name_column
         from openpyxl.cell.rich_text import CellRichText, TextBlock
-        from Gop_va_sort_AZ import merge_reports
+        import Gop_va_sort_AZ as merger
         with self.editable_catalog() as root:
             found = self.catalog_get('000123')
             item = found['items'][0]
@@ -1054,13 +1173,25 @@ class Regressions(unittest.TestCase):
             source.mkdir()
             workbook(source / 'after.xls', [
                 ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
-                [1, '000123', 'Tên nguồn', 'Chai', 2, 9]])
-            with self.crystal_fixture_reader():
-                rows = merge_reports({'root': root, 'source_dir': source, 'output': root / 'difference.xlsx',
-                                      'test': True, 'zero_baseline': True, 'after_name': 'after.rpt'}, lambda _: None)
-            self.assertEqual(str(rows[0]['name']), item['name'])
-            self.assertIsInstance(rows[0]['name'], CellRichText)
-            self.assertEqual(rows[0]['group'], 'Nhóm mới')
+                [1, '000123', 'Tên nguồn', 'Chai', 2, 9],
+                [2, 'NS001', 'Tên khác trên phiếu', 'Chai', 3, 12]])
+            # A template without overrides is common. Detect the absent column
+            # once, rather than scanning the catalog again for every drug.
+            # Observe both aliases so a fallback inside catalog_name_override
+            # cannot hide repeated detection behind the imported function.
+            with self.crystal_fixture_reader(), \
+                 patch.object(merger, 'catalog_name_column', wraps=catalog_name_column) as find_column, \
+                 patch('catalog_store.catalog_name_column', find_column):
+                rows = merger.merge_reports({'root': root, 'source_dir': source, 'output': root / 'difference.xlsx',
+                                             'test': True, 'zero_baseline': True, 'after_name': 'after.rpt'}, lambda _: None)
+                find_column.assert_called_once()
+            by_code = {row['code']: row for row in rows}
+            self.assertEqual(set(by_code), {'000123', 'NS001'})
+            self.assertEqual(str(by_code['000123']['name']), item['name'])
+            self.assertIsInstance(by_code['000123']['name'], CellRichText)
+            self.assertEqual((by_code['000123']['group'], by_code['000123']['qty']), ('Nhóm mới', 2))
+            self.assertEqual((str(by_code['NS001']['name']), by_code['NS001']['group'], by_code['NS001']['qty']),
+                             ('Natri clorid 0,9%', '2.1', 3))
 
     def test_catalog_rejects_stale_revision_unknown_code_and_invalid_input(self):
         with self.editable_catalog() as root:
