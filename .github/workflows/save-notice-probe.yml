@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify packaged EXE and DLL
         shell: bash
-        run: sha256sum --check SHA256.txt
+        run: sed 's/\r$//' SHA256.txt | sha256sum --check -
       - name: Run macro, RPT and Windows Forms tests
         shell: cmd
         run: call KIEM_TRA_LOGIC.cmd < nul
