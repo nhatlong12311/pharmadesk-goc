@@ -1,0 +1,40 @@
+name: Test macro save confirmation on Windows
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/PharmaAutoPhieu/**'
+      - '.github/workflows/save-notice-probe.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/PharmaAutoPhieu/**'
+      - '.github/workflows/save-notice-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: tools/PharmaAutoPhieu
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify packaged EXE and DLL
+        shell: bash
+        run: sed 's/\r$//' SHA256.txt | sha256sum --check -
+      - name: Run macro, RPT and Windows Forms tests
+        shell: cmd
+        run: call KIEM_TRA_LOGIC.cmd < nul
+      - name: Test the packaged EXE when FPT gives no save confirmation
+        shell: powershell
+        run: |
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /codepage:65001 /target:exe /out:test-output\MissingNoticeTest.exe /r:PharmaAutoPhieu_Macro.exe,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll tests\MissingNoticeTest.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\test-output\MissingNoticeTest.exe
+          exit $LASTEXITCODE
