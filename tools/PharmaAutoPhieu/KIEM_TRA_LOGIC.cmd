@@ -7,7 +7,7 @@ set "PHARMA_CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 if not exist "%PHARMA_CSC%" exit /b 1
 :check
 if not exist test-output mkdir test-output
-"%PHARMA_CSC%" /nologo /codepage:65001 /target:exe /out:test-output\MacroEngineTests.exe /reference:System.dll /reference:System.Core.dll src\MacroEngine.cs src\ReportPreviewWait.cs src\RptCompletionRules.cs tests\MacroEngineTests.cs
+"%PHARMA_CSC%" /nologo /codepage:65001 /target:exe /out:test-output\MacroEngineTests.exe /reference:System.dll /reference:System.Core.dll src\MacroEngine.cs src\ReportPreviewWait.cs src\RptCompletionRules.cs src\RecoveryRules.cs tests\MacroEngineTests.cs
 if errorlevel 1 exit /b 1
 test-output\MacroEngineTests.exe
 if errorlevel 1 exit /b 1

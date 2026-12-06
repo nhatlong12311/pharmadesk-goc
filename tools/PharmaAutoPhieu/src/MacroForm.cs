@@ -71,6 +71,7 @@ namespace PharmaAutoPhieu
                 else ShowReadiness();
                 ReportHotkeyProblems();
                 Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
+                Log("Khi phiên chạy liên tục bị gián đoạn, tự thử lại sau 4 phút. Dừng/F12 hủy cả thời gian chờ.");
             };
         }
 
@@ -218,6 +219,8 @@ namespace PharmaAutoPhieu
             runButton.Click += delegate { StartRun(false, false); };
             previewButton.Click += delegate { StartRun(true, false); };
             stopButton.Click += delegate { RequestStop(); };
+            tips.SetToolTip(runButton, "Chạy liên tục; khi bị gián đoạn, chờ 4 phút rồi tự thử lại. Dừng/F12 để kết thúc.");
+            tips.SetToolTip(stopButton, "Dừng phiên chạy, kể cả lúc đang chờ thử lại.");
             actions.Controls.Add(runButton, 0, 0);
             actions.Controls.Add(previewButton, 1, 0);
             actions.Controls.Add(stopButton, 2, 0);

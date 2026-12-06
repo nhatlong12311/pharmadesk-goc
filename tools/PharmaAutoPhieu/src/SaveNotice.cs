@@ -1,18 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 
 namespace PharmaAutoPhieu
 {
     internal static class SaveNotice
     {
-        private static readonly Regex Success = new Regex(
-            @"^(?:(?:đã )?lưu(?: (?:dữ liệu|phiếu(?: xuất(?: dược)?| lĩnh)?))? thành công|(?:voucher|record) saved successfully)[.!]?$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
         internal static bool Matches(string text)
         {
-            return text != null && Success.IsMatch(Regex.Replace(text.Trim(), @"\s+", " "));
+            return SaveNoticeRules.Matches(text);
         }
 
         internal static HashSet<IntPtr> ReadStatus(IntPtr main, Action check)

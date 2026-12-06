@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using PharmaAutoPhieu;
 
@@ -21,18 +22,35 @@ internal static class MacroEngineTests
             Test("A lookup that stays open goes to the next cycle without saving", RetryLookup);
             Test("Department filter runs before selection in each cycle", FilterByDepartment);
             Test("RPT uses the typed department and never sorts", ExportFiltered);
-            Test("Failed sort sends neither F5 nor Ctrl+S", SortFailure);
+            Test("Preview sort failure sends neither F5 nor Ctrl+S", SortFailure);
             Test("Blank department is rejected before sending input", BlankDepartment);
-            Test("Department filter failure prevents selecting or saving", DepartmentFailure);
+            Test("Preview department failure prevents selecting or saving", DepartmentFailure);
             Test("Cancellation before the first cycle sends no input", CancelBeforeRun);
             Test("Cancellation during the opening sequence prevents Ctrl+N", CancelDuringStart);
             Test("Cancellation after selection prevents Ctrl+S", CancelAfterSelection);
-            Test("An unexpected selection failure prevents saving or restarting", SelectionFailure);
-            Test("An interrupted save leaves its result uncertain and is not retried", SaveFailure);
+            Test("Preview selection failure prevents saving or restarting", SelectionFailure);
+            Test("Cancellation in cooldown preserves uncertain partial Save dispatch", SaveFailure);
+            Test("A pre-save failure waits four minutes then restarts the cycle", RecoverBeforeSave);
+            Test("Recovery retries continue beyond 205 failures", UnlimitedRecovery);
+            Test("An unresolved recovery waits again without sending workflow input", RecoveryStillWaiting);
+            Test("Recovery probe exceptions also wait and retry", RecoveryProbeFailure);
+            Test("A confirmed before-save failure can restart without resuming Save", BeforeSaveFailure);
+            Test("A partial Save dispatch is observed without another Ctrl+S", ResumePartialSave);
+            Test("A sent Save is resumed without another Ctrl+S", ResumeSentSave);
+            Test("Stop after a sent but unresolved Save reports an uncertain result", StopAfterSentSave);
+            Test("A resumed Save continues directly to its current RPT export", ResumeSaveThenExport);
+            Test("A resumed Save failure stays in the same pending phase", ResumeFailure);
+            Test("Recovery can skip a voucher while retaining the same driver", SkipVoucher);
+            Test("Skipping a voucher resets its recovery attempt counter", SkipResetsRecoveryCounter);
+            Test("Cancellation from a driver is never retried", DriverCancellation);
+            Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
+            Test("The real retry wait wakes immediately when Stop cancels its token", RealWaitCancellation);
+            Test("Countdown reports four minutes through the final second", RetryCountdown);
             Test("Status and log exceptions do not interrupt input", FailedCallbacks);
             Test("RPT export closes preview before the next voucher cycle", ExportRptEachCycle);
             Test("Preview-only still stops before save and RPT export", ExportRptPreviewOnly);
-            Test("Failed RPT export stops without re-saving the voucher", ExportRptFailure);
+            Test("Failed RPT export resumes the same attempt without re-saving", ExportRptFailure);
+            Test("Cancellation during an export cooldown closes its pending attempt", CancelExportRetry);
             Test("Cancellation after saving skips RPT export", CancelBeforeExportRpt);
             Test("Ctrl+M waits through transient focus before the BCDP_021 viewer", WaitThroughReportTransition);
             Test("Preview detection rejects lookalike codes and unrelated windows", RejectUnexpectedReportWindow);
@@ -42,6 +60,13 @@ internal static class MacroEngineTests
             Test("Enter skips the Save dialog and export errors", RejectUnrelatedExportPrompts);
             Test("The calibrated point is confined to the first Crystal toolbar button", ExportPointBounds);
             Test("A closed export cannot hand a queued Save to Crystal", ClosedExport);
+            Test("Recovery buttons require exact non-confirming labels", RecoveryButtonLabels);
+            Test("Only recognized single-OK notices are acknowledged", RecoveryNoticeRules);
+            Test("Discard confirmations reject unrelated or destructive prompts", RecoveryDiscardRules);
+            Test("A timed-out operation stays quarantined and cannot send late input", PendingTimeout);
+            Test("Stop cancels a blocked operation before its next input", PendingCancellation);
+            Test("An operation result is reused without starting its work twice", PendingSuccess);
+            Test("The shared quarantine retains canceled work until its provider returns", PendingAcrossRuns);
             Console.WriteLine("PASS " + passed + " macro workflow tests.");
             return 0;
         }
@@ -138,9 +163,10 @@ internal static class MacroEngineTests
     private static void SortFailure()
     {
         var driver = new FakeDriver { FailAt = "Sort" };
-        MacroRunException error = RunUntilStop(driver, CancellationToken.None);
+        MacroRunException error = RunUntilStop(driver, CancellationToken.None, new MacroOptions());
         Equal(Filtered + ",Sort", driver.Sequence);
         Equal(0, error.SaveCommands);
+        Equal(0, driver.WaitCalls);
     }
 
     private static void BlankDepartment()
@@ -158,10 +184,11 @@ internal static class MacroEngineTests
     private static void DepartmentFailure()
     {
         FakeDriver driver = new FakeDriver { FailAt = "Department:Khoa thử" };
-        var options = new MacroOptions { PreviewOnly = false, DepartmentName = "Khoa thử" };
+        var options = new MacroOptions { DepartmentName = "Khoa thử" };
         MacroRunException error = RunUntilStop(driver, CancellationToken.None, options);
         Equal(Filtered + ",Department:Khoa thử", driver.Sequence);
         Equal(0, error.SaveCommands);
+        Equal(0, driver.WaitCalls);
     }
 
     private static void CancelBeforeRun()
@@ -198,21 +225,258 @@ internal static class MacroEngineTests
     private static void SelectionFailure()
     {
         FakeDriver driver = new FakeDriver { FailAt = "F5Enter" };
-        MacroRunException error = RunUntilStop(driver, CancellationToken.None);
+        MacroRunException error = RunUntilStop(driver, CancellationToken.None, new MacroOptions());
         Equal(Cycle, driver.Sequence);
         Equal(0, error.SaveCommands);
         Equal(false, error.Canceled);
         Equal(false, error.SaveUncertain);
+        Equal(0, driver.WaitCalls);
     }
 
     private static void SaveFailure()
     {
-        FakeDriver driver = new FakeDriver { FailAt = "CtrlS" };
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "CtrlS", Stop = stop, CancelOnWaitCall = 1 };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Cycle + ",CtrlS", driver.Sequence);
+            Equal(1, error.Prepared);
+            Equal(0, error.SaveCommands);
+            Equal(true, error.SaveUncertain);
+            Equal(true, error.Canceled);
+            Equal(1, driver.WaitCalls);
+            Equal(0, driver.RecoveryPhases.Count);
+        }
+    }
+
+    private static void RecoverBeforeSave()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Sort", FailuresRemaining = 1, CancelAt = "CtrlS", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Filtered + ",Sort,Recover:BeforeSave," + Cycle + ",CtrlS", driver.Sequence);
+            Equal(1, error.SaveCommands);
+            Equal(MacroEngine.RetryDelayMilliseconds, driver.WaitMilliseconds);
+            Equal(RecoveryPhase.BeforeSave, driver.RecoveryPhases[0]);
+        }
+    }
+
+    private static void UnlimitedRecovery()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Open", FailuresRemaining = 206, CancelAt = "CtrlS", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(206, driver.RecoveryPhases.Count);
+            Equal(206 * MacroEngine.RetryDelayMilliseconds, driver.WaitMilliseconds);
+            Equal(207, Count(driver, "Open"));
+            Equal(1, Count(driver, "CtrlS"));
+            Equal(1, error.SaveCommands);
+            Equal(true, error.Canceled);
+        }
+    }
+
+    private static void RecoveryStillWaiting()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "F5Enter", FailuresRemaining = 1, CancelAt = "CtrlS", Stop = stop };
+            driver.Outcomes.Enqueue(RecoveryOutcome.Wait);
+            driver.Outcomes.Enqueue(RecoveryOutcome.Wait);
+            driver.Outcomes.Enqueue(RecoveryOutcome.Ready);
+            RunUntilStop(driver, stop.Token);
+            Equal(3, driver.RecoveryPhases.Count);
+            Equal(3 * MacroEngine.RetryDelayMilliseconds, driver.WaitMilliseconds);
+            Equal(2, Count(driver, "F5Enter"));
+            Equal(1, Count(driver, "CtrlS"));
+        }
+    }
+
+    private static void RecoveryProbeFailure()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Sort", FailuresRemaining = 1,
+                RecoveryFailuresRemaining = 1, CancelAt = "CtrlS", Stop = stop };
+            RunUntilStop(driver, stop.Token);
+            Equal(2, driver.RecoveryPhases.Count);
+            Equal(2 * MacroEngine.RetryDelayMilliseconds, driver.WaitMilliseconds);
+            Equal(1, Count(driver, "CtrlS"));
+        }
+    }
+
+    private static void BeforeSaveFailure()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "CtrlS", FailuresRemaining = 1,
+                Failure = new BeforeSaveException("Nothing was dispatched."), CancelAt = "CtrlS", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(RecoveryPhase.BeforeSave, driver.RecoveryPhases[0]);
+            Equal(2, Count(driver, "New"));
+            Equal(0, Count(driver, "ResumeSave"));
+            Equal(1, error.SaveCommands);
+            Equal(false, error.SaveUncertain);
+        }
+    }
+
+    private static void ResumePartialSave()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "CtrlS", FailuresRemaining = 1,
+                CancelAt = "ResumeSave", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Cycle + ",CtrlS,Recover:SavePending,ResumeSave", driver.Sequence);
+            Equal(0, error.SaveCommands);
+            Equal(1, Count(driver, "CtrlS"));
+            Equal(RecoveryPhase.SavePending, driver.RecoveryPhases[0]);
+            Equal(true, error.Canceled);
+        }
+    }
+
+    private static void ResumeSentSave()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1, CancelAt = "ResumeSave", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Cycle + ",CtrlS,Recover:SavePending,ResumeSave", driver.Sequence);
+            Equal(1, error.SaveCommands);
+            Equal(1, Count(driver, "CtrlS"));
+        }
+    }
+
+    private static void StopAfterSentSave()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1, CancelOnWaitCall = 1, Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(1, error.SaveCommands);
+            Equal(true, error.SaveUncertain);
+            Equal(true, error.Message.Contains("chưa xác nhận kết quả"));
+            Equal(true, error.Canceled);
+            Equal(0, Count(driver, "ResumeSave"));
+        }
+    }
+
+    private static void ResumeSaveThenExport()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1,
+                CancelAt = "CtrlM-ExportRpt-Enter-AltF4", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token,
+                new MacroOptions { PreviewOnly = false, ExportRpt = true });
+            Equal(RptCycle + ",CtrlS,Recover:SavePending,ResumeSave,CtrlM-ExportRpt-Enter-AltF4", driver.Sequence);
+            Equal(1, error.SaveCommands);
+            Equal(1, driver.Exports.Count);
+            AssertClosed(driver.Exports[0]);
+        }
+    }
+
+    private static void ResumeFailure()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1, FailAt = "ResumeSave",
+                FailuresRemaining = 1, CancelAt = "ResumeSave", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(2, driver.RecoveryPhases.Count);
+            Equal(RecoveryPhase.SavePending, driver.RecoveryPhases[0]);
+            Equal(RecoveryPhase.SavePending, driver.RecoveryPhases[1]);
+            Equal(2, Count(driver, "ResumeSave"));
+            Equal(1, Count(driver, "CtrlS"));
+            Equal(1, error.SaveCommands);
+        }
+    }
+
+    private static void SkipVoucher()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 1,
+                CancelAt = "CtrlS", CancelOccurrence = 2, Stop = stop };
+            driver.Outcomes.Enqueue(RecoveryOutcome.SkipVoucher);
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Cycle + ",CtrlS,Recover:SavePending," + Cycle + ",CtrlS", driver.Sequence);
+            Equal(2, error.SaveCommands);
+            Equal(0, Count(driver, "ResumeSave"));
+        }
+    }
+
+    private static void SkipResetsRecoveryCounter()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { SaveFailuresAfterSent = 2,
+                CancelAt = "CtrlS", CancelOccurrence = 3, Stop = stop };
+            driver.Outcomes.Enqueue(RecoveryOutcome.SkipVoucher);
+            var statuses = new List<string>();
+            RunUntilStop(driver, stop.Token, null, statuses.Add);
+            Equal(2, driver.RecoveryPhases.Count);
+            Equal(480, statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 ")).Count);
+            Equal(false, statuses.Exists(s => s.StartsWith("Chờ thử lại lần 2 ")));
+        }
+    }
+
+    private static void DriverCancellation()
+    {
+        var driver = new FakeDriver { FailAt = "Sort", Failure = new OperationCanceledException("F12") };
         MacroRunException error = RunUntilStop(driver, CancellationToken.None);
-        Equal(Cycle + ",CtrlS", driver.Sequence);
-        Equal(1, error.Prepared);
+        Equal(true, error.Canceled);
+        Equal(0, driver.WaitCalls);
+        Equal(0, driver.RecoveryPhases.Count);
         Equal(0, error.SaveCommands);
-        Equal(true, error.SaveUncertain);
+    }
+
+    private static void CancelDuringRecovery()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Sort", FailuresRemaining = 1,
+                CancelAt = "Recover:BeforeSave", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token);
+            Equal(Filtered + ",Sort,Recover:BeforeSave", driver.Sequence);
+            Equal(0, error.SaveCommands);
+            Equal(true, error.Canceled);
+        }
+    }
+
+    private static void RealWaitCancellation()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Sort" };
+            stop.CancelAfter(50);
+            Stopwatch elapsed = Stopwatch.StartNew();
+            try { new MacroEngine(driver, null).Run(new MacroOptions { PreviewOnly = false }, stop.Token); }
+            catch (MacroRunException error)
+            {
+                Equal(true, error.Canceled);
+                Equal(true, elapsed.ElapsedMilliseconds < 2000);
+                Equal(0, driver.RecoveryPhases.Count);
+                return;
+            }
+            throw new Exception("Stop must cancel a retry wait.");
+        }
+    }
+
+    private static void RetryCountdown()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "Sort", FailuresRemaining = 1, CancelAt = "CtrlS", Stop = stop };
+            var statuses = new List<string>();
+            RunUntilStop(driver, stop.Token, null, statuses.Add);
+            Equal(true, statuses.Exists(s => s.Contains("04:00")));
+            Equal(true, statuses.Exists(s => s.Contains("03:59")));
+            Equal(true, statuses.Exists(s => s.Contains("00:01")));
+            Equal(true, statuses.Exists(s => s.Contains("Đang thử phục hồi")));
+            Equal(240000, driver.WaitMilliseconds);
+        }
     }
 
     private static void FailedCallbacks()
@@ -250,13 +514,36 @@ internal static class MacroEngineTests
 
     private static void ExportRptFailure()
     {
-        var driver = new FakeDriver { FailAt = "CtrlM-ExportRpt-Enter-AltF4" };
-        MacroRunException error = RunUntilStop(driver, CancellationToken.None,
-            new MacroOptions { PreviewOnly = false, ExportRpt = true });
-        Equal(RptCycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4", driver.Sequence);
-        Equal(1, error.SaveCommands);
-        Equal(false, error.SaveUncertain);
-        Equal(false, error.Canceled);
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "CtrlM-ExportRpt-Enter-AltF4", FailuresRemaining = 1,
+                SubmitExport = true, CancelAt = "CtrlM-ExportRpt-Enter-AltF4", Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token,
+                new MacroOptions { PreviewOnly = false, ExportRpt = true });
+            Equal(RptCycle + ",CtrlS,CtrlM-ExportRpt-Enter-AltF4,Recover:ExportPending,CtrlM-ExportRpt-Enter-AltF4", driver.Sequence);
+            Equal(1, error.SaveCommands);
+            Equal(1, Count(driver, "New"));
+            Equal(2, driver.Exports.Count);
+            Equal(true, Object.ReferenceEquals(driver.Exports[0], driver.Exports[1]));
+            Equal(true, Object.ReferenceEquals(driver.Exports[0], driver.RecoveryAttempts[0]));
+            AssertClosed(driver.Exports[0]);
+        }
+    }
+
+    private static void CancelExportRetry()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = "CtrlM-ExportRpt-Enter-AltF4",
+                SubmitExport = true, CancelOnWaitCall = 1, Stop = stop };
+            MacroRunException error = RunUntilStop(driver, stop.Token,
+                new MacroOptions { PreviewOnly = false, ExportRpt = true });
+            Equal(1, driver.Exports.Count);
+            Equal(1, error.SaveCommands);
+            Equal(true, error.Canceled);
+            Equal(0, driver.RecoveryPhases.Count);
+            AssertClosed(driver.Exports[0]);
+        }
     }
 
     private static void CancelBeforeExportRpt()
@@ -357,9 +644,176 @@ internal static class MacroEngineTests
         Equal(false, ReportPreviewWait.IsExportToolbarPoint(14, 14, 1366, 700, 0));
     }
 
-    private static MacroRunException RunUntilStop(FakeDriver driver, CancellationToken token, MacroOptions options = null)
+    private static void RecoveryButtonLabels()
     {
-        try { new MacroEngine(driver, null).Run(options ?? new MacroOptions { PreviewOnly = false }, token); }
+        Equal(true, RecoveryRules.IsCancel(" &Cancel "));
+        Equal(true, RecoveryRules.IsCancel("Huỷ"));
+        Equal(true, RecoveryRules.IsClose("Đóng"));
+        Equal(true, RecoveryRules.IsNo("&No"));
+        Equal(false, RecoveryRules.IsCancel("Cancel and save"));
+        Equal(false, RecoveryRules.IsClose("Close and delete"));
+        Equal(false, RecoveryRules.IsOk("Continue"));
+        Equal(false, RecoveryRules.IsNo("No, delete all"));
+    }
+
+    private static void RecoveryNoticeRules()
+    {
+        Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "Mất kết nối máy chủ." }, new[] { "OK" }));
+        Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "A network error occurred." }, new[] { "&OK" }));
+        Equal(true, RecoveryRules.CanAcknowledge("FPT", new[] { "Đã lưu phiếu xuất thành công." }, new[] { "OK" }));
+        Equal(true, RecoveryRules.CanAcknowledge("Export Report", new[] { "Export completed." }, new[] { "OK" }));
+        Equal(false, RecoveryRules.CanAcknowledge("FPT", new[] { "Confirm deleting the voucher?" }, new[] { "OK" }));
+        Equal(false, RecoveryRules.CanAcknowledge("FPT", new[] { "Connection timed out." }, new[] { "Yes", "No" }));
+        Equal(false, RecoveryRules.CanAcknowledge("FPT", new[] { "Network failure." }, new[] { "OK", "Cancel" }));
+        Equal(false, RecoveryRules.CanAcknowledge("Export Report", new[] { "Export failed." }, new[] { "OK" }));
+    }
+
+    private static void RecoveryDiscardRules()
+    {
+        Equal(true, RecoveryRules.CanDiscardChanges(new[] { "Do you want to save changes?" }, new[] { "Yes", "No", "Cancel" }));
+        Equal(true, RecoveryRules.CanDiscardChanges(new[] { "Bạn có muốn lưu dữ liệu không?" }, new[] { "Có", "Không" }));
+        Equal(false, RecoveryRules.CanDiscardChanges(new[] { "Delete all records?" }, new[] { "Yes", "No" }));
+        Equal(false, RecoveryRules.CanDiscardChanges(new[] { "Save changes?" }, new[] { "Yes", "No", "Delete" }));
+        Equal(true, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn bỏ qua hay không?" }, new[] { "Có", "Không" }));
+        Equal(false, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn xóa phiếu hay không?" }, new[] { "Có", "Không" }));
+        Equal(false, RecoveryRules.CanConfirmDiscard(new[] { "Bạn có muốn bỏ qua hay không?", "Xóa toàn bộ dữ liệu." }, new[] { "Có", "Không" }));
+    }
+
+    private static void PendingTimeout()
+    {
+        using (var started = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
+        {
+            int inputs = 0;
+            var operation = new PendingOperation<int>(check =>
+            {
+                started.Set(); release.Wait(); check();
+                return Interlocked.Increment(ref inputs);
+            }, () => { });
+            try
+            {
+                Equal(true, started.Wait(2000));
+                try { operation.Wait(() => { }, 0, "blocked"); }
+                catch (TimeoutException)
+                {
+                    Equal(true, operation.IsRunning);
+                    release.Set();
+                    Equal(true, SpinWait.SpinUntil(() => !operation.IsRunning, 2000));
+                    Equal(0, inputs);
+                    Equal(false, operation.IsSuccessful);
+                    try { operation.Wait(() => { }, 0, "still blocked"); }
+                    catch (TimeoutException) { return; }
+                    throw new Exception("An internally canceled task must remain a recoverable timeout.");
+                }
+                throw new Exception("The blocked operation did not time out.");
+            }
+            finally
+            {
+                release.Set();
+                SpinWait.SpinUntil(() => !operation.IsRunning, 2000);
+            }
+        }
+    }
+
+    private static void PendingCancellation()
+    {
+        using (var stop = new CancellationTokenSource())
+        using (var started = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
+        {
+            int inputs = 0;
+            Action checkStop = stop.Token.ThrowIfCancellationRequested;
+            var operation = new PendingOperation<int>(check =>
+            {
+                started.Set(); release.Wait(); check();
+                return Interlocked.Increment(ref inputs);
+            }, checkStop);
+            try
+            {
+                Equal(true, started.Wait(2000));
+                stop.Cancel();
+                try { operation.Wait(checkStop, 1000, "blocked"); }
+                catch (OperationCanceledException)
+                {
+                    Equal(true, operation.IsRunning);
+                    release.Set();
+                    Equal(true, SpinWait.SpinUntil(() => !operation.IsRunning, 2000));
+                    Equal(0, inputs);
+                    return;
+                }
+                throw new Exception("Stop did not cancel the operation wait.");
+            }
+            finally
+            {
+                release.Set();
+                SpinWait.SpinUntil(() => !operation.IsRunning, 2000);
+            }
+        }
+    }
+
+    private static void PendingSuccess()
+    {
+        int calls = 0;
+        var operation = new PendingOperation<int>(check =>
+        {
+            check(); Interlocked.Increment(ref calls); return 42;
+        }, () => { });
+        Equal(42, operation.Wait(() => { }, 2000, "unexpected timeout"));
+        Equal(42, operation.Wait(() => { }, 2000, "unexpected timeout"));
+        Equal(1, calls);
+        Equal(true, operation.IsSuccessful);
+    }
+
+    private static void PendingAcrossRuns()
+    {
+        Equal(false, PendingWork.HasRunning);
+        using (var started = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
+        {
+            int inputs = 0;
+            var operation = new PendingOperation<int>(check =>
+            {
+                started.Set(); release.Wait(); check();
+                return Interlocked.Increment(ref inputs);
+            }, () => { });
+            try
+            {
+                Equal(true, started.Wait(2000));
+                Equal(true, PendingWork.HasRunning);
+                PendingWork.CancelAll();
+                // A new driver sees the same quarantine after the old run has stopped.
+                Equal(true, PendingWork.HasRunning);
+                Equal(true, operation.IsRunning);
+                release.Set();
+                Equal(true, SpinWait.SpinUntil(() => !operation.IsRunning, 2000));
+                Equal(0, inputs);
+                Equal(false, PendingWork.HasRunning);
+            }
+            finally
+            {
+                PendingWork.CancelAll();
+                release.Set();
+                SpinWait.SpinUntil(() => !operation.IsRunning, 2000);
+            }
+        }
+    }
+
+    private static int Count(FakeDriver driver, string name)
+    {
+        return driver.Events.FindAll(e => e == name).Count;
+    }
+
+    private static void AssertClosed(RptAttempt attempt)
+    {
+        try { attempt.StartSave(() => { }); }
+        catch (OperationCanceledException) { return; }
+        throw new Exception("Export attempt remained open after completion or cancellation.");
+    }
+
+    private static MacroRunException RunUntilStop(FakeDriver driver, CancellationToken token,
+        MacroOptions options = null, Action<string> status = null)
+    {
+        try { new MacroEngine(driver, null, status, driver.WaitForRetry).Run(options ?? new MacroOptions { PreviewOnly = false }, token); }
         catch (MacroRunException error) { return error; }
         throw new Exception("Expected a stop or failure.");
     }
@@ -377,19 +831,32 @@ internal static class MacroEngineTests
             throw new Exception("Expected " + expected + ", actual " + actual);
     }
 
-    private sealed class FakeDriver : IMacroDriver
+    private sealed class FakeDriver : IMacroDriver, IRecoverableMacroDriver
     {
         internal readonly List<string> Events = new List<string>();
         internal readonly Queue<bool> Selected = new Queue<bool>();
+        internal readonly Queue<RecoveryOutcome> Outcomes = new Queue<RecoveryOutcome>();
+        internal readonly List<RecoveryPhase> RecoveryPhases = new List<RecoveryPhase>();
+        internal readonly List<RptAttempt> RecoveryAttempts = new List<RptAttempt>();
+        internal readonly List<RptAttempt> Exports = new List<RptAttempt>();
         internal CancellationTokenSource Stop;
         internal string CancelAt, FailAt;
+        internal Exception Failure;
         internal int CancelOccurrence = 1;
+        internal int FailuresRemaining = -1;
+        internal int SaveFailuresAfterSent, RecoveryFailuresRemaining;
+        internal int WaitCalls, WaitMilliseconds, CancelOnWaitCall;
+        internal bool SubmitExport;
         internal string Sequence { get { return String.Join(",", Events.ToArray()); } }
 
         private void Record(string name)
         {
             Events.Add(name);
-            if (name == FailAt) throw new InvalidOperationException("Simulated driver failure");
+            if (name == FailAt && FailuresRemaining != 0)
+            {
+                if (FailuresRemaining > 0) FailuresRemaining--;
+                throw Failure ?? new InvalidOperationException("Simulated driver failure");
+            }
             if (name == CancelAt && --CancelOccurrence == 0) Stop.Cancel();
         }
 
@@ -404,9 +871,46 @@ internal static class MacroEngineTests
             Record("F5Enter");
             return Selected.Count == 0 || Selected.Dequeue();
         }
-        public void SaveOnce(CancellationToken token, Action sent) { Record("CtrlS"); sent(); }
+        public void SaveOnce(CancellationToken token, Action sent)
+        {
+            Record("CtrlS"); sent();
+            if (SaveFailuresAfterSent > 0)
+            {
+                SaveFailuresAfterSent--;
+                throw new TimeoutException("Save result is not ready.");
+            }
+        }
+        public void ResumeSave(CancellationToken token) { Record("ResumeSave"); }
+        public RecoveryOutcome TryRecover(RecoveryPhase phase, RptAttempt attempt,
+            CancellationToken token, out string detail)
+        {
+            RecoveryPhases.Add(phase);
+            RecoveryAttempts.Add(attempt);
+            Record("Recover:" + phase);
+            if (RecoveryFailuresRemaining > 0)
+            {
+                RecoveryFailuresRemaining--;
+                throw new InvalidOperationException("Recovery is still unavailable.");
+            }
+            detail = "Fake recovery result.";
+            return Outcomes.Count == 0 ? RecoveryOutcome.Ready : Outcomes.Dequeue();
+        }
+        internal void WaitForRetry(int milliseconds, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            WaitCalls++;
+            WaitMilliseconds += milliseconds;
+            if (WaitCalls == CancelOnWaitCall) Stop.Cancel();
+            token.ThrowIfCancellationRequested();
+        }
         public string ExportRpt(CancellationToken token, RptAttempt attempt)
         {
+            Exports.Add(attempt);
+            if (SubmitExport)
+            {
+                attempt.Path = "BCDP_021.rpt";
+                attempt.StartSave(() => { });
+            }
             Record("CtrlM-ExportRpt-Enter-AltF4");
             return "BCDP_021.rpt";
         }
