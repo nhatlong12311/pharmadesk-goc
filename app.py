@@ -125,13 +125,15 @@ def sh(cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
 
-def merge(source_dir=None, source_labels=None, catalog_review=None):
+def merge(source_dir=None, source_labels=None, catalog_review=None, preview_metadata=None):
     from Gop_va_sort_AZ import DuplicateSlipError, write_merge_report
     buf = io.StringIO()
     try:
         job = {"root": ROOT, "source_labels": source_labels or {}, "catalog_review": catalog_review}
         if source_dir is not None:
             job["source_dir"] = source_dir
+        if preview_metadata is not None:
+            job.update(preview_reader=meta, preview_metadata=preview_metadata)
         mode, _ = write_merge_report(job, log=lambda message: print(message, file=buf))
         return mode, buf.getvalue()
     except DuplicateSlipError as exc:
@@ -156,14 +158,16 @@ def _isnum(v):
         return False
 
 
-def meta(path):
-    """Read only the report header for preview; stream one column only if row count is absent."""
+def meta(path, book=None):
+    """Read preview fields, optionally borrowing the workbook before pandas parses it."""
     is_xls = path.suffix.lower() == ".xls"
-    book = sheet = None
+    owns_book = book is None
+    sheet = None
     try:
         if is_xls:
-            import xlrd
-            book = xlrd.open_workbook(str(path), on_demand=True)
+            if book is None:
+                import xlrd
+                book = xlrd.open_workbook(str(path), on_demand=True)
             sheet = book.sheet_by_index(0)
             max_rows = sheet.nrows
             sample = [
@@ -171,8 +175,9 @@ def meta(path):
                 for r in range(min(max_rows, 60))
             ]
         else:
-            import openpyxl
-            book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+            if book is None:
+                import openpyxl
+                book = openpyxl.load_workbook(path, read_only=True, data_only=True)
             sheet = book.worksheets[0]
             max_rows = sheet.max_row or 0
             sample = (
@@ -291,7 +296,7 @@ def meta(path):
             "lines": line_count,
         }
     finally:
-        if book is not None:
+        if owns_book and book is not None:
             try:
                 if is_xls:
                     book.release_resources()
@@ -325,12 +330,15 @@ def meta_cached(p):
     return _META[key]
 
 
-def preview_rows(directory, labels=None):
+def preview_rows(directory, labels=None, metadata=None):
     out = []
     for i in listing(directory, {".xls", ".xlsx"}):
         try:
             path = directory / i["name"]
-            m = meta(path) if labels is not None else meta_cached(path)
+            if metadata is not None and i["name"] in metadata:
+                m = metadata[i["name"]]
+            else:
+                m = meta(path) if labels is not None else meta_cached(path)
         except Exception as e:
             m = {"error": str(e)[:120]}
         name = i["name"]
@@ -639,11 +647,12 @@ def run_slips(inspect_only=False):
                 return jsonify(ok=True, signature=signature, wards=preview["wards"],
                                missing=missing, count=len(preview["files"]))
             catalog = {}
-            mode, merge_log = merge(excel, mapping, catalog)
+            preview_metadata = {}
+            mode, merge_log = merge(excel, mapping, catalog, preview_metadata)
             if not mode:
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)
-            preview = preview_rows(excel, mapping)
+            preview = preview_rows(excel, mapping, preview_metadata)
             numbers = {str(row.get("px") or "").strip() for row in preview["files"]}
             summary = {"count": len(numbers - {""}) or len(preview["files"]), "wards": preview["wards"]}
             report["merge_summary"] = summary

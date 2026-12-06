@@ -86,7 +86,8 @@ def bold_characters(cell):
             bold = bool(part.font.b) if isinstance(part, TextBlock) else bool(cell.font.b)
             yield from ((char, bold) for char in str(part))
     else:
-        yield from ((char, bool(cell.font.b)) for char in str(value))
+        bold = bool(cell.font.b)
+        yield from ((char, bold) for char in str(value))
 
 
 def catalog_display_name(name_cell, strength_cell):
@@ -322,12 +323,25 @@ def write_merge_report(job, log=print):
     report_meta = []
     input_errors = []
     slip_groups = defaultdict(list)
+    preview_reader = job.get("preview_reader")
+    preview_metadata = job.get("preview_metadata")
     for file_index, path in enumerate(files, 1):
         file_t0 = time.perf_counter()
         profile_event("DANG_DOC_FILE", f"{file_index}/{len(files)} | {path.name}")
         try:
             read_t0 = time.perf_counter()
-            raw = pd.read_excel(path, header=None, dtype=object, engine="xlrd" if path.suffix.lower() == ".xls" else "openpyxl")
+            engine = "xlrd" if path.suffix.lower() == ".xls" else "openpyxl"
+            if callable(preview_reader) and preview_metadata is not None:
+                with pd.ExcelFile(path, engine=engine) as excel_file:
+                    # Read original cell values before pandas converts NA-like strings
+                    # and resets read-only worksheet dimensions during parse.
+                    try:
+                        preview_metadata[path.name] = preview_reader(path, excel_file.book)
+                    except Exception as exc:
+                        preview_metadata[path.name] = {"error": str(exc)[:120]}
+                    raw = excel_file.parse(header=None, dtype=object)
+            else:
+                raw = pd.read_excel(path, header=None, dtype=object, engine=engine)
             profile_event("DOC_XLS_XONG", f"{path.name} | {time.perf_counter()-read_t0:.2f}s | {raw.shape[0]} dong x {raw.shape[1]} cot")
             if raw.empty:
                 log(f"Bo qua {path.name}: file rong.")
@@ -601,7 +615,7 @@ def write_merge_report(job, log=print):
             group = "Khác"
         group = str(group).strip()
         name_cell = ws_lookup.cell(catalog_row, 3) if catalog_row else None
-        override = catalog_name_override(ws_lookup, catalog_row, name_column) if catalog_row else None
+        override = catalog_name_override(ws_lookup, catalog_row, name_column) if catalog_row and name_column else None
         if override is not None:
             # User display names are complete; do not append the original
             # strength or strip parenthesized text from this shared lookup.
