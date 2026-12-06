@@ -216,13 +216,13 @@ function reviewCatalog(review, revision) {
   $('catalogRows').replaceChildren(rows);
   save.disabled = skip.disabled = false;
   save.textContent = 'Lưu vào mẫu và mở Excel';
-  let saved = 0;
+  let savedResult = null;
   let saving = false;
   return new Promise(resolve => {
     dialog.onclose = () => {
       form.onsubmit = dialog.oncancel = skip.onclick = null;
       $('catalogRows').replaceChildren();
-      resolve(saved);
+      resolve(savedResult);
     };
     dialog.oncancel = event => { if (saving) event.preventDefault(); };
     skip.onclick = () => dialog.close();
@@ -233,20 +233,25 @@ function reviewCatalog(review, revision) {
         code: field.code, name: field.name.value.trim(), group: field.group.value || field.custom.value.trim()
       }));
       saving = true;
+      $('catalogNotice').textContent = '';
       save.disabled = skip.disabled = true;
       $('catalogRows').inert = true;
-      save.textContent = 'Đang lưu…';
+      save.textContent = 'Đang lưu và cập nhật phiếu…';
       try {
         const result = await post('/api/slips/catalog', {revision, entries});
         if (!result.ok) throw new Error(result.msg);
-        saved = result.count;
+        if (!result.report?.revision || !Array.isArray(result.report.items)) {
+          throw new Error('Chưa nhận được phiếu cập nhật. Hãy thử lưu lại.');
+        }
+        savedResult = result;
         dialog.close();
       } catch (error) {
         $('catalogNotice').textContent = error.message || 'Chưa lưu được mẫu tổng.';
       } finally {
         saving = false;
         $('catalogRows').inert = false;
-        save.disabled = skip.disabled = false;
+        save.disabled = !fields.some(field => field.checked.checked);
+        skip.disabled = false;
         save.textContent = 'Lưu vào mẫu và mở Excel';
       }
     };
@@ -280,15 +285,11 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   let saved = 0;
   if (result.catalog_review) {
     $('slipStatus').textContent = 'Đã tổng hợp. Đang chờ rà soát mã thuốc mới.';
-    saved = await reviewCatalog(result.catalog_review, result.report.revision);
-    if (saved) {
-      $('slipStatus').textContent = 'Đã lưu mẫu. Đang lập lại phiếu với danh mục mới…';
-      try {
-        result = await post('/api/slips/run', {...options, expectedSignature: result.signature});
-        if (!result.ok) throw new Error(result.msg || result.log);
-      } catch (error) {
-        throw new Error('Đã lưu ' + f(saved) + ' mã vào Sheet2. Chưa cập nhật được phiếu. Hãy đóng file kết quả trong Excel rồi bấm Tổng hợp lại.\n' + error.message);
-      }
+    const catalogUpdate = await reviewCatalog(result.catalog_review, result.report.revision);
+    if (catalogUpdate) {
+      saved = catalogUpdate.count;
+      result.report = catalogUpdate.report;
+      $('slipStatus').textContent = 'Đã cập nhật phiếu theo tên và phân nhóm vừa lưu.';
     }
   }
   setLog(result.log);

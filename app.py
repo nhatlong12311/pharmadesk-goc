@@ -1,6 +1,6 @@
 import time
 _T0 = time.perf_counter()
-import os, sys, io, re, tempfile, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets
+import os, sys, io, re, tempfile, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets, hashlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -600,6 +600,51 @@ def slips():
 _slip_review = None
 
 
+def _review_report_identity(mode):
+    from catalog_store import CatalogConflictError
+    path = OUTS[mode]
+    before = path.stat()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    revision = report_revision(mode, path.stat())
+    if revision != report_revision(mode, before):
+        raise CatalogConflictError("Phiếu vừa được sửa. Hãy kiểm tra và tổng hợp lại trước khi lưu.")
+    return {"revision": revision, "report_digest": digest}
+
+
+def _validate_catalog_review(review, expected=None):
+    from catalog_store import CatalogConflictError
+    expected = expected or {"revision": review["revision"], "report_digest": review["report_digest"],
+                            "template_digest": review["catalog"]["digest"]}
+    try:
+        folder = slip_folder()
+        if str(folder) != review["folder"]:
+            raise CatalogConflictError("Thư mục nguồn đã thay đổi. Hãy tổng hợp lại trước khi lưu.")
+        identity = _review_report_identity(review["mode"])
+        if (identity["revision"] != expected["revision"] or
+                identity["report_digest"] != expected["report_digest"]):
+            raise CatalogConflictError("Phiếu đã thay đổi. Hãy tổng hợp lại trước khi lưu danh mục.")
+        if slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())[1] != review["signature"]:
+            raise CatalogConflictError("Danh sách phiếu nguồn đã thay đổi. Hãy tổng hợp lại trước khi lưu.")
+        digest = hashlib.sha256((ROOT / "Mau tong.xlsx").read_bytes()).hexdigest()
+        if digest != expected["template_digest"]:
+            raise CatalogConflictError("Mẫu tổng đã thay đổi. Hãy tổng hợp lại trước khi lưu danh mục.")
+    except CatalogConflictError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise CatalogConflictError("Chưa kiểm tra được mẫu, phiếu hoặc thư mục nguồn. Hãy kiểm tra tệp rồi thử lưu lại.") from exc
+
+
+def _finish_catalog_receipt(review, receipt):
+    if not receipt["summary_saved"]:
+        try:
+            atomic_write_json(CONFIG_DIR / f"MergeSummary-{review['mode']}.json",
+                              {"revision": review["revision"], "summary": review["summary"]})
+        except OSError:
+            return jsonify(ok=False, msg="Đã lưu danh mục và cập nhật phiếu. Chưa lưu được thông tin phiên; hãy bấm Lưu lại để hoàn tất."), 409
+        receipt["summary_saved"] = True
+    return jsonify(receipt["response"])
+
+
 @app.post("/api/slips/clean")
 def clean_slips():
     global _slip_review
@@ -658,8 +703,12 @@ def run_slips(inspect_only=False):
             report["merge_summary"] = summary
             atomic_write_json(CONFIG_DIR / f"MergeSummary-{mode}.json",
                               {"revision": report["revision"], "summary": summary})
+            identity = _review_report_identity(mode)
+            if identity["revision"] != report["revision"]:
+                raise ValueError("Phiếu vừa được sửa. Hãy tổng hợp lại trước khi rà soát mã thuốc.")
             _slip_review = {"revision": report["revision"], "mode": mode, "preview": preview,
-                            "folder": str(folder), "signature": signature, "catalog": catalog}
+                            "folder": str(folder), "signature": signature, "catalog": catalog,
+                            "report_digest": identity["report_digest"], "summary": summary}
             choices = {key: catalog[key] for key in ("items", "groups")} if catalog.get("items") else None
             return jsonify(ok=True, mode=mode, signature=signature, log=log + "\n" + merge_log,
                            report=report, preview=preview, catalog_review=choices)
@@ -669,29 +718,74 @@ def run_slips(inspect_only=False):
 
 @app.post("/api/slips/catalog")
 def update_slip_catalog():
-    from catalog_store import reviewed_rows, save_catalog
+    from catalog_store import CatalogConflictError, CatalogPublishError, reviewed_rows, save_catalog_with_report
+    from Gop_va_sort_AZ import render_prepared_report
+    global _slip_review
     body = request.get_json() or {}
     review = _slip_review
-    if not review or review["revision"] != body.get("revision"):
+    if not review:
+        return jsonify(ok=False, msg="Phiên rà soát đã đổi. Hãy tổng hợp lại."), 409
+    requested_revision = body.get("revision")
+    receipt = review.get("catalog_receipt")
+    retry = receipt is not None and requested_revision == receipt["request_revision"]
+    if not retry and review["revision"] != requested_revision:
         return jsonify(ok=False, msg="Phiên rà soát đã đổi. Hãy tổng hợp lại."), 409
     catalog = review["catalog"]
-    rows = reviewed_rows(catalog.get("items", []), body.get("entries"))
-    if catalog.get("saved") == rows:
-        return jsonify(ok=True, count=len(rows))
-    folder = slip_folder()
-    path = OUTS[review["mode"]]
-    if (str(folder) != review["folder"] or not path.is_file() or
-            report_revision(review["mode"], path.stat()) != review["revision"] or
-            slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())[1] != review["signature"]):
-        return jsonify(ok=False, msg="Phiếu hoặc thư mục nguồn đã thay đổi. Hãy tổng hợp lại."), 409
+    allowed_items = receipt["allowed_items"] if retry else catalog.get("items", [])
+    rows = reviewed_rows(allowed_items, body.get("entries"))
+    canonical_rows = tuple(sorted(rows))
     try:
-        save_catalog(ROOT / "Mau tong.xlsx", catalog["digest"], rows)
+        if retry:
+            if canonical_rows != receipt["rows"]:
+                raise CatalogConflictError("Lựa chọn đã thay đổi sau lần lưu. Hãy mở lại kết quả mới nhất.")
+            _validate_catalog_review(review, receipt)
+            return _finish_catalog_receipt(review, receipt)
+        prepared = catalog.get("prepared")
+        if prepared is None:
+            raise CatalogConflictError("Phiên rà soát không còn dữ liệu tổng hợp. Hãy tổng hợp lại trước khi lưu.")
+        mode = review["mode"]
+        path = OUTS[mode]
+        new_catalog, staged = {}, {}
+
+        def render_report(new_template, new_report):
+            rendered_mode, _ = render_prepared_report(
+                {"root": ROOT, "template": new_template, "output": new_report,
+                 "catalog_review": new_catalog}, prepared, log=lambda _: None)
+            if rendered_mode != mode:
+                raise ValueError("Loại phiếu đã thay đổi trong lúc cập nhật danh mục.")
+            stat = new_report.stat()
+            staged["report"] = {"mode": mode, "filename": path.name,
+                                "revision": report_revision(mode, stat), "mtime": stat.st_mtime,
+                                **_read_report_data(new_report), "merge_summary": review["summary"]}
+
+        identities = save_catalog_with_report(
+            ROOT / "Mau tong.xlsx", catalog["digest"], rows, path,
+            render_report, lambda: _validate_catalog_review(review))
+        report = staged["report"]
+        choices = {key: new_catalog[key] for key in ("items", "groups")} if new_catalog.get("items") else None
+        response = {"ok": True, "count": len(rows), "report": report, "mode": mode,
+                    "signature": review["signature"], "preview": review["preview"],
+                    "catalog_review": choices}
+        receipt = {"request_revision": requested_revision, "rows": canonical_rows,
+                   "allowed_items": [dict(item) for item in allowed_items],
+                   "revision": report["revision"], **identities,
+                   "response": response, "summary_saved": False}
+        # Commit the in-memory receipt before the summary write. A retry can then
+        # finish that write without appending codes or rendering the report again.
+        _slip_review = {**review, "revision": report["revision"], "catalog": new_catalog,
+                        "report_digest": identities["report_digest"], "catalog_receipt": receipt}
+        _RES.clear()
+        return _finish_catalog_receipt(_slip_review, receipt)
+    except CatalogConflictError as exc:
+        return jsonify(ok=False, msg=str(exc)), 409
+    except CatalogPublishError as exc:
+        _slip_review = None
+        _RES.clear()
+        return jsonify(ok=False, msg=str(exc)), 409
     except (PermissionError, BlockingIOError):
-        return jsonify(ok=False, msg="Chưa ghi được mẫu. Hãy đóng Mau tong.xlsx trong Excel và kiểm tra quyền ghi thư mục PharmaDesk rồi thử lại."), 409
+        return jsonify(ok=False, msg="Chưa ghi được mẫu hoặc phiếu kết quả. Hãy đóng các tệp này trong Excel, kiểm tra quyền ghi thư mục PharmaDesk rồi bấm Lưu lại."), 409
     except OSError:
-        return jsonify(ok=False, msg="Không lưu được mẫu tổng. Hãy kiểm tra dung lượng và quyền ghi thư mục rồi thử lại."), 409
-    catalog["saved"] = rows
-    return jsonify(ok=True, count=len(rows))
+        return jsonify(ok=False, msg="Chưa lưu được mẫu và phiếu đã cập nhật. Hãy kiểm tra dung lượng, quyền ghi thư mục rồi bấm Lưu lại."), 409
 
 
 @app.get("/api/catalog/drugs")
@@ -896,6 +990,18 @@ def report_revision(mode, stat):
     return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}"
 
 
+def _read_report_data(fp):
+    import openpyxl
+    wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
+    try:
+        rows = [(list(r) + [None] * 6)[:6] for r in wb["In"].iter_rows(max_col=6, values_only=True)]
+    finally:
+        wb.close()
+    items = [{"group": r[0], "code": r[1], "name": (r[2] or "").strip(),
+              "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
+    return {"title": rows[0][0], "sub": rows[1][0], "items": items}
+
+
 def read_result(mode):
     fp = OUTS[mode]
     if not fp.exists():
@@ -903,14 +1009,8 @@ def read_result(mode):
     st = fp.stat()
     key = (str(fp), st.st_mtime_ns, st.st_size)
     if key not in _RES:
-        import openpyxl
-        wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
-        rows = [(list(r) + [None] * 6)[:6] for r in wb["In"].iter_rows(max_col=6, values_only=True)]
-        wb.close()
-        items = [{"group": r[0], "code": r[1], "name": (r[2] or "").strip(),
-                  "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
         _RES.clear()
-        _RES[key] = {"title": rows[0][0], "sub": rows[1][0], "items": items, "mtime": st.st_mtime}
+        _RES[key] = {**_read_report_data(fp), "mtime": st.st_mtime}
     return {"mode": mode, "filename": fp.name, "revision": report_revision(mode, st), **_RES[key]}
 
 

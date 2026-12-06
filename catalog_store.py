@@ -24,6 +24,10 @@ class CatalogConflictError(ValueError):
     """The workbook changed after the caller selected a catalog entry."""
 
 
+class CatalogPublishError(RuntimeError):
+    """Publishing failed and the original template could not be restored."""
+
+
 def catalog_name_column(ws):
     """Find the optional display-name override without assuming a column position."""
     for cell in ws[1]:
@@ -312,4 +316,57 @@ def save_catalog(path, expected_digest, rows):
                 raise ValueError("Mẫu tổng vừa được sửa. Hãy tổng hợp lại.")
             os.replace(backup, path.with_suffix(".xlsx.bak"))
             os.replace(new, path)
+
+
+def save_catalog_with_report(path, expected_digest, rows, report_path,
+                             render_report, validate_current):
+    """Prepare both workbooks; restore the template if publishing the report fails.
+
+    render_report(new_template, new_report) writes only the staged report.
+    validate_current() checks the caller's source/report/template identities and
+    is called under the catalog lock, before preparation and before publication.
+    """
+    path, report_path = Path(path), Path(report_path)
+    with _catalog_lock(path):
+        validate_current()
+        original = path.read_bytes()
+        if hashlib.sha256(original).hexdigest() != expected_digest:
+            raise CatalogConflictError("Mẫu tổng đã thay đổi. Hãy tổng hợp lại trước khi lưu danh mục.")
+        original_report = report_path.read_bytes()
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".catalog-") as temp:
+            work = Path(temp)
+            new_template, new_report = work / path.name, work / report_path.name
+            _append_to_workbook(original, new_template, rows)
+            render_report(new_template, new_report)
+            updated_template, updated_report = new_template.read_bytes(), new_report.read_bytes()
+            if not updated_report:
+                raise ValueError("Chưa tạo được phiếu đã cập nhật. Hãy thử lưu lại.")
+            identities = {"template_digest": hashlib.sha256(updated_template).hexdigest(),
+                          "report_digest": hashlib.sha256(updated_report).hexdigest()}
+            backup, rollback = work / "backup", work / "rollback"
+            backup.write_bytes(original)
+            rollback.write_bytes(original)
+            validate_current()
+            if path.read_bytes() != original or report_path.read_bytes() != original_report:
+                raise CatalogConflictError("Mẫu hoặc phiếu vừa được sửa. Hãy kiểm tra và tổng hợp lại trước khi lưu.")
+            os.replace(backup, path.with_suffix(".xlsx.bak"))
+            template_published = False
+            try:
+                os.replace(new_template, path)
+                template_published = True
+                os.replace(new_report, report_path)
+            except OSError:
+                if template_published:
+                    try:
+                        # Never overwrite an independent edit while recovering.
+                        if path.read_bytes() != updated_template:
+                            raise CatalogConflictError("Mẫu tổng đã được sửa trong lúc khôi phục.")
+                        os.replace(rollback, path)
+                    except Exception as restore_error:
+                        raise CatalogPublishError(
+                            "Chưa cập nhật được phiếu và chưa khôi phục được mẫu tổng. "
+                            "Không lưu tiếp phiên này. Bản mẫu trước lần lưu nằm ở Mau tong.xlsx.bak."
+                        ) from restore_error
+                raise
+        return identities
 

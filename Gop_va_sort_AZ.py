@@ -283,10 +283,8 @@ def _windows_lock_error(path):
         return None
 
 
-def write_merge_report(job, log=print):
-    """Publish a workbook and return its detected mode and print rows."""
+def _merge_profile(job, log):
     root = Path(job.get("root", Path(__file__).parent))
-    is_test = bool(job.get("test"))
     profile_dir = Path(job.get("log_dir", root / "Logs"))
     profile_dir.mkdir(exist_ok=True)
     profile_log = profile_dir / "Tong_hop_toc_do.log"
@@ -310,7 +308,23 @@ def write_merge_report(job, log=print):
     except OSError:
         pass
 
-    template = root / "Mau tong.xlsx"
+    return profile_event
+
+
+def _check_output_path(output_path):
+    lock_error = _windows_lock_error(output_path)
+    if lock_error in (32, 33):
+        raise PermissionError(f"RESULT_FILE_OPEN|{output_path}")
+    if lock_error == 5:
+        raise PermissionError(f"RESULT_FILE_ACCESS_DENIED|{output_path}")
+
+
+def write_merge_report(job, log=print):
+    """Publish a workbook and return its detected mode and print rows."""
+    root = Path(job.get("root", Path(__file__).parent))
+    is_test = bool(job.get("test"))
+    profile_event = _merge_profile(job, log)
+
     source_dir = Path(job.get("source_dir", root / "Excel_xuat"))
 
     # Tim file Excel vua duoc xuat tu cac phieu RPT
@@ -499,19 +513,56 @@ def write_merge_report(job, log=print):
     mode = "boi" if not is_test and len(khos) > 1 else "khoa"
     profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if mode == "boi" else "GOP_PHIEU_NGAY_THUONG")
     output_path = Path(job.get("output", root / OUTPUT_NAMES[mode]))
-    lock_error = _windows_lock_error(output_path)
-    if lock_error in (32, 33):
-        raise PermissionError(f"RESULT_FILE_OPEN|{output_path}")
-    if lock_error == 5:
-        raise PermissionError(f"RESULT_FILE_ACCESS_DENIED|{output_path}")
+    _check_output_path(output_path)
     stage_t0 = time.perf_counter()
     merged = pd.concat(group_data, ignore_index=True)
     profile_event("CONCAT_XONG", f"{len(merged)} dong | {time.perf_counter()-stage_t0:.2f}s")
     profile_event("KICH_THUOC_DU_LIEU", f"{len(files)} file Excel | {len(merged)} dong chi tiet")
     merged["Mã"] = merged["Mã"].astype(str).str.strip()
 
+    # Giữ đúng logic file mẫu đã thống nhất: tổng cột "Đơn giá" nguồn thành "Thực xuất";
+    # cột "Thành tiền" nguồn đưa sang cột "Đơn giá" của sheet In.
+    group_t0 = time.perf_counter()
+    by_code = merged.groupby("Mã", dropna=False, sort=False)
+    grouped = by_code.agg(
+        qty=("Thực xuất" if is_test else "Đơn giá", "sum"),
+        amount=("Đơn giá" if is_test else "Thành tiền", "first" if is_test else "sum"),
+        source_name=("Tên dược, vật tư, hàm lượng", "first"),
+        source_unit=("ĐVT", "first"),
+    ).reset_index()
+    profile_event("GROUP_BY_XONG", f"{len(grouped)} ma thuoc | {time.perf_counter()-group_t0:.2f}s")
+
+    prepared = {
+        "merged": merged,
+        "grouped": grouped,
+        "group_indices": by_code.indices,
+        "group_meta": group_meta,
+        "khos": khos,
+        "mode": mode,
+        "is_test": is_test,
+        "file_count": len(group_data),
+        "khoa": job.get("khoa"),
+    }
+    return _render_prepared_report(job, prepared, log, profile_event)
+
+
+def _render_prepared_report(job, prepared, log, profile_event):
+    """Render an already validated and aggregated batch; never reread its sources."""
+    root = Path(job.get("root", Path(__file__).parent))
+    template = Path(job.get("template", root / "Mau tong.xlsx"))
+    merged, grouped = prepared["merged"], prepared["grouped"]
+    group_indices = prepared["group_indices"]
+    group_meta, khos = prepared["group_meta"], prepared["khos"]
+    mode, is_test = prepared["mode"], prepared["is_test"]
+    file_count = prepared["file_count"]
+    output_path = Path(job.get("output", root / OUTPUT_NAMES[mode]))
+    _check_output_path(output_path)
+
     template_t0 = time.perf_counter()
     review = job.get("catalog_review")
+    if review is not None:
+        for key in ("items", "groups", "prepared"):
+            review.pop(key, None)
     if review is None:
         wb = openpyxl.load_workbook(template, rich_text=True)
     else:
@@ -555,18 +606,6 @@ def write_merge_report(job, log=print):
     if item_style_row not in style_rows:
         style_rows[item_style_row] = [copy(ws_in.cell(item_style_row, c)._style) for c in range(1, 7)]
 
-    # Giữ đúng logic file mẫu đã thống nhất: tổng cột "Đơn giá" nguồn thành "Thực xuất";
-    # cột "Thành tiền" nguồn đưa sang cột "Đơn giá" của sheet In.
-    group_t0 = time.perf_counter()
-    by_code = merged.groupby("Mã", dropna=False, sort=False)
-    grouped = by_code.agg(
-        qty=("Thực xuất" if is_test else "Đơn giá", "sum"),
-        amount=("Đơn giá" if is_test else "Thành tiền", "first" if is_test else "sum"),
-        source_name=("Tên dược, vật tư, hàm lượng", "first"),
-        source_unit=("ĐVT", "first"),
-    ).reset_index()
-    profile_event("GROUP_BY_XONG", f"{len(grouped)} ma thuoc | {time.perf_counter()-group_t0:.2f}s")
-
     new_drugs = {}
     if not set(grouped["Mã"]).issubset(row_by_code):
         groups_by_name = defaultdict(set)
@@ -587,8 +626,10 @@ def write_merge_report(job, log=print):
             review["items"] = []
             review["groups"] = sorted({str(ws_lookup.cell(r, 15).value).strip() for _, r in catalog_rows
                                        if not is_blank(ws_lookup.cell(r, 15).value)} | {"Khác"}, key=str.casefold)
-        unknown = merged.loc[~merged["Mã"].isin(row_by_code)]
-        for unknown_code, rows in unknown.groupby("Mã", sort=False):
+        for unknown_code in grouped["Mã"]:
+            if unknown_code in row_by_code:
+                continue
+            rows = merged.iloc[group_indices[unknown_code]]
             names = rows["Tên dược, vật tư, hàm lượng"].dropna().unique()
             ingredients = [value for values in rows["_ingredients"] for value in values]
             new_drugs[unknown_code] = infer_group(names, ingredients, groups_by_name, groups_by_ingredient)
@@ -629,7 +670,7 @@ def write_merge_report(job, log=print):
             if "(" in name:
                 name = name.split("(", 1)[0].strip()
         if not is_test and show_quantity_parts.search(str(name)):
-            parts = by_code.get_group(code_value)["Đơn giá"]
+            parts = merged.iloc[group_indices[code_value]]["Đơn giá"]
             if len(parts) > 1 and all(math.isfinite(value) for value in parts):
                 detail = " + ".join(format(value, ".15g").replace(".", ",") for value in parts)
                 suffix = f" ({detail})"
@@ -745,7 +786,7 @@ def write_merge_report(job, log=print):
     else:
         parts = ["Số phiếu xuất kho: " + (", ".join(px_list) or "KHÔNG ĐỌC ĐƯỢC")]
     if is_test:
-        ward = str(job.get("khoa") or (", ".join(khos) if khos else "")).strip()
+        ward = str(prepared.get("khoa") or (", ".join(khos) if khos else "")).strip()
         ward = re.sub(r"^(?:Kho\s+)?(?:Trại\s+|Khoa\s+)?", "", ward, flags=re.I).strip()
         title_text = "TỔNG HỢP PHIẾU LĨNH KHOA" + (" " + ward.upper() if ward else "")
         parts = []
@@ -804,14 +845,31 @@ def write_merge_report(job, log=print):
         if os.path.exists(temporary_output):
             os.unlink(temporary_output)
     profile_event("LUU_FILE_KET_QUA_XONG", f"{output_path.name} | {time.perf_counter()-save_t0:.2f}s")
-    profile_event("TONG_THOI_GIAN_GOP", f"{time.perf_counter()-started:.2f}s")
+    profile_event("TONG_THOI_GIAN_GOP")
     log("\\nHOAN TAT")
-    log(f"So file Excel da gop: {len(group_data)}")
+    log(f"So file Excel da gop: {file_count}")
     log(f"So dong chi tiet sau khi gop: {len(merged)}")
     log(f"So ma thuoc sau khi tong hop: {len(records)}")
     log("Sheet In da sap xep phan nhom A-Z, sau do ma thuoc A-Z.")
     log(f"File ket qua: {output_path}")
+    if review is not None and review.get("items"):
+        # Keep only the current review batch. The renderer reads these objects
+        # without mutating them, so a staged update can be retried safely.
+        review["prepared"] = prepared
     return mode, records
+
+
+def render_prepared_report(job, prepared, log=print):
+    """Apply a fresh template to cached totals, using optional template/output paths.
+
+    No RPT conversion, source-workbook reads, concatenation, or aggregation occur
+    here. The caller can render into a staged output before publishing its files.
+    """
+    profile_event = _merge_profile(job, log)
+    profile_event("DUNG_DU_LIEU_DA_TONG_HOP",
+                  f"{prepared['file_count']} file | {len(prepared['merged'])} dong | "
+                  f"{len(prepared['grouped'])} ma thuoc")
+    return _render_prepared_report(job, prepared, log, profile_event)
 
 
 def merge_reports(job, log=print):

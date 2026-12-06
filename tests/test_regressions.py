@@ -403,6 +403,7 @@ class Regressions(unittest.TestCase):
 
     def test_review_new_drugs_updates_only_selected_codes_and_reuses_names(self):
         from zipfile import ZipFile
+        import Gop_va_sort_AZ as merger
         app = self.appmod
         with tempfile.TemporaryDirectory(dir=self.scratch) as temp:
             root = Path(temp)
@@ -434,6 +435,13 @@ class Regressions(unittest.TestCase):
                 self.assertEqual(pending['items'][0]['names'], ['Tên 1 (500 mg)', 'Tên 2 (500 mg)'])
                 self.assertIn('Khác', pending['groups'])
                 self.assertEqual(template.read_bytes(), original)
+                output = outs[report['mode']]
+                before = load_workbook(output, rich_text=True)
+                try:
+                    source_rows = list(before['Dulieu'].values)
+                    title = [before['In']['A1'].value, before['In']['A2'].value]
+                finally:
+                    before.close()
                 choice = {'code': 'ZZ-001', 'name': '=Tên đã chọn (500 mg)', 'group': 'Nhóm riêng'}
                 def save(entries, revision=report['report']['revision']):
                     return self.post('/api/slips/catalog', json={'revision': revision, 'entries': entries})
@@ -444,8 +452,50 @@ class Regressions(unittest.TestCase):
                 with patch('catalog_store.os.replace', side_effect=PermissionError):
                     self.assertEqual(save([choice]).status_code, 409)
                 self.assertEqual(template.read_bytes(), original)
-                self.assertTrue(save([choice]).json['ok'])
-                self.assertTrue(save([choice]).json['ok'])
+                # Saving a review uses the completed batch, even though its
+                # staged Excel directory has already been removed. None of the
+                # expensive input, export or numeric aggregation steps may run.
+                with contextlib.ExitStack() as blocked:
+                    for owner, name in ((app, 'merge'), (app, 'export_reports'),
+                                        (app.slip_source, 'stage'), (merger.pd, 'read_excel'),
+                                        (merger.pd, 'ExcelFile'), (merger.pd, 'concat'),
+                                        (merger.pd.DataFrame, 'groupby')):
+                        blocked.enter_context(patch.object(owner, name,
+                            side_effect=AssertionError('Review must not repeat ' + name)))
+                    saved = save([choice]).json
+                    self.assertTrue(saved['ok'], saved)
+                    retry = save([choice]).json
+                    self.assertEqual(retry, saved)
+                immediate = saved['report']
+                self.assertNotEqual(immediate['revision'], report['report']['revision'])
+                self.assertEqual(immediate['merge_summary'], report['report']['merge_summary'])
+                self.assertEqual([row['code'] for row in immediate['items']], ['ZZ-002', 'ZZ-001'])
+                item = next(row for row in immediate['items'] if row['code'] == choice['code'])
+                self.assertEqual((item['name'], item['group'], item['qty'], item['amount']),
+                                 (choice['name'], choice['group'], 2, 20))
+                latest = self.client.get('/api/result?mode=boi&preview=1').json
+                self.assertEqual(latest['revision'], immediate['revision'])
+                self.assertEqual(latest['items'], immediate['items'])
+                self.assertEqual(latest['preview'], report['preview'])
+                self.assertEqual(latest['merge_summary'], immediate['merge_summary'])
+                summary = json.loads((settings / 'MergeSummary-boi.json').read_text())
+                self.assertEqual(summary, {'revision': immediate['revision'],
+                                          'summary': immediate['merge_summary']})
+                self.assertEqual(self.post('/api/open?mode=boi',
+                    json={'revision': report['report']['revision']}).status_code, 409)
+                updated_output = load_workbook(output, rich_text=True)
+                try:
+                    self.assertEqual(list(updated_output['Dulieu'].values), source_rows)
+                    self.assertEqual([updated_output['In']['A1'].value,
+                                      updated_output['In']['A2'].value], title)
+                    for sheet_name, code_col, name_col in (('In', 2, 3), ('Pivot', 1, 2)):
+                        sheet = updated_output[sheet_name]
+                        row = next(c.row for (c,) in sheet.iter_rows(min_col=code_col, max_col=code_col)
+                                   if c.value == choice['code'])
+                        self.assertEqual(sheet.cell(row, name_col).value, choice['name'])
+                        self.assertEqual(sheet.cell(row, name_col).data_type, 's')
+                finally:
+                    updated_output.close()
                 self.assertEqual(template.with_suffix('.xlsx.bak').read_bytes(), original)
                 with ZipFile(io.BytesIO(original)) as old, ZipFile(template) as new:
                     self.assertEqual(old.namelist(), new.namelist())
@@ -462,6 +512,9 @@ class Regressions(unittest.TestCase):
                 finally:
                     book.close()
                 updated = run()
+                self.assertEqual(updated['report']['items'], immediate['items'])
+                self.assertEqual(updated['report']['title'], immediate['title'])
+                self.assertEqual(updated['report']['sub'], immediate['sub'])
                 self.assertEqual([i['code'] for i in updated['catalog_review']['items']], ['ZZ-002'])
                 item = next(i for i in updated['report']['items'] if i['code'] == choice['code'])
                 self.assertEqual((item['name'], item['group'], item['qty']), (choice['name'], choice['group'], 2))
@@ -511,6 +564,109 @@ class Regressions(unittest.TestCase):
                     self.assertEqual(app.meta(path), expected)
                     opening.assert_called_once_with(path, read_only=True, data_only=True)
                     closing.assert_called_once()
+
+    @contextlib.contextmanager
+    def pending_catalog_review(self):
+        """A small completed quick-merge batch awaiting a new-code decision."""
+        app = self.appmod
+        with self.editable_catalog() as root:
+            source = root / 'RPT'
+            source.mkdir()
+            settings = root / 'settings'
+            settings.mkdir()
+            template = root / 'Mau tong.xlsx'
+            outs = {mode: root / path.name for mode, path in app.OUTS.items()}
+            workbook(source / 'review.xlsx', [
+                ['Kho nhận: Nội', 'Số PX: PX260007', 'Số PL: K17PL260007'],
+                ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
+                [1, 'NEW-REVIEW', 'Thuốc mới', 'Viên', 3.5, 35],
+                [2, '000123', 'Tên nguồn khác', 'Chai', 2, 20],
+            ])
+            with patch.object(app, 'OUTS', outs), patch.object(app, 'CONFIG_DIR', settings), \
+                 patch.object(app, 'slip_folder', return_value=source), patch.object(app, '_slip_review', None):
+                initial = self.post('/api/slips/run', json={'excelOnly': True}).json
+                self.assertTrue(initial['ok'], initial)
+                choice = {'code': 'NEW-REVIEW', 'name': '=Tên đã chọn (50 mg)', 'group': '0.1'}
+                body = {'revision': initial['report']['revision'], 'entries': [choice]}
+                yield {'template': template, 'source': source / 'review.xlsx',
+                       'output': outs[initial['mode']], 'initial': initial,
+                       'body': body, 'settings': settings}
+
+    def test_catalog_review_failed_render_or_publish_preserves_both_files_and_retries(self):
+        import Gop_va_sort_AZ as merger
+        with self.pending_catalog_review() as batch:
+            template, output = batch['template'], batch['output']
+            original_template, original_output = template.read_bytes(), output.read_bytes()
+            with patch.object(merger, 'render_prepared_report', side_effect=OSError('Cannot prepare report')):
+                failed = self.post('/api/slips/catalog', json=batch['body'])
+            self.assertEqual(failed.status_code, 409, failed.json)
+            self.assertEqual(template.read_bytes(), original_template)
+            self.assertEqual(output.read_bytes(), original_output)
+
+            replace = os.replace
+            publish_attempts = []
+            def fail_report_publish(src, dst):
+                if Path(dst) == output:
+                    publish_attempts.append(str(dst))
+                    raise PermissionError('Report is open in Excel')
+                return replace(src, dst)
+            with patch('catalog_store.os.replace', side_effect=fail_report_publish):
+                failed = self.post('/api/slips/catalog', json=batch['body'])
+            self.assertEqual(failed.status_code, 409, failed.json)
+            self.assertEqual(len(publish_attempts), 1)
+            self.assertEqual(template.read_bytes(), original_template)
+            self.assertEqual(output.read_bytes(), original_output)
+            retry = self.post('/api/slips/catalog', json=batch['body'])
+            self.assertTrue(retry.json['ok'], retry.json)
+            self.assertEqual(retry.json['report']['items'][0]['code'], 'NEW-REVIEW')
+            self.assertEqual((retry.json['report']['items'][0]['qty'], retry.json['report']['items'][0]['amount']),
+                             (3.5, 35))
+
+    def test_catalog_review_revalidates_external_changes_before_publish_and_on_retry(self):
+        import Gop_va_sort_AZ as merger
+        render = merger.render_prepared_report
+        for target in ('source', 'template', 'output'):
+            with self.subTest(changed=target), self.pending_catalog_review() as batch:
+                originals = {key: batch[key].read_bytes() for key in ('source', 'template', 'output')}
+                def external_edit(*args, **kwargs):
+                    result = render(*args, **kwargs)
+                    batch[target].write_bytes(originals[target] + b'external edit')
+                    return result
+                with patch.object(merger, 'render_prepared_report', side_effect=external_edit):
+                    rejected = self.post('/api/slips/catalog', json=batch['body'])
+                self.assertEqual(rejected.status_code, 409, rejected.json)
+                for key, original in originals.items():
+                    self.assertEqual(batch[key].read_bytes(), original + (b'external edit' if key == target else b''))
+
+            with self.subTest(retry_changed=target), self.pending_catalog_review() as batch:
+                saved = self.post('/api/slips/catalog', json=batch['body'])
+                self.assertTrue(saved.json['ok'], saved.json)
+                before = {key: batch[key].read_bytes() for key in ('source', 'template', 'output')}
+                batch[target].write_bytes(before[target] + b'external edit')
+                with patch.object(merger, 'render_prepared_report', side_effect=AssertionError('Retry must not render')):
+                    rejected = self.post('/api/slips/catalog', json=batch['body'])
+                self.assertEqual(rejected.status_code, 409, rejected.json)
+                for key, original in before.items():
+                    self.assertEqual(batch[key].read_bytes(), original + (b'external edit' if key == target else b''))
+
+    def test_catalog_review_summary_failure_retries_without_adding_or_rendering_again(self):
+        import Gop_va_sort_AZ as merger
+        app = self.appmod
+        with self.pending_catalog_review() as batch:
+            with patch.object(app, 'atomic_write_json', side_effect=OSError('Summary temporarily unavailable')):
+                failed = self.post('/api/slips/catalog', json=batch['body'])
+            self.assertEqual(failed.status_code, 409, failed.json)
+            saved_template = batch['template'].read_bytes()
+            saved_output = batch['output'].read_bytes()
+            with patch.object(merger, 'render_prepared_report', side_effect=AssertionError('Retry must not render')):
+                retry = self.post('/api/slips/catalog', json=batch['body'])
+            self.assertTrue(retry.json['ok'], retry.json)
+            self.assertEqual(batch['template'].read_bytes(), saved_template)
+            self.assertEqual(batch['output'].read_bytes(), saved_output)
+            latest = self.client.get('/api/result?mode=khoa&preview=1').json
+            self.assertEqual(latest['revision'], retry.json['report']['revision'])
+            self.assertEqual(latest['merge_summary'], batch['initial']['report']['merge_summary'])
+            self.assertEqual(latest['preview'], batch['initial']['preview'])
 
     def test_quick_merge_reuses_input_workbooks_and_isolates_preview_errors(self):
         from collections import Counter
