@@ -1,4 +1,15 @@
-﻿NGỦ XUẤT PHIẾU 2.6.15 · KẾT QUẢ KIỂM TRA
+﻿NGỦ XUẤT PHIẾU 2.6.16 · KẾT QUẢ KIỂM TRA
+
+Macro chạy trên Windows với cửa sổ FPT giả lập. Sau khi danh sách hết phiếu,
+trình tự ghi nhận là Esc → Ctrl+W → Yes → Ctrl+N. Hộp thoại dùng câu hỏi
+khác câu mặc định và đặt No làm lựa chọn mặc định. Khi danh sách tự đóng,
+ô mã phiếu trống và FPT không hỏi, trình tự là Esc → Ctrl+W → Ctrl+N.
+Cả hai lượt đều tiếp tục ngay, không gửi Ctrl+S cho phiếu trống.
+Khi yêu cầu xác nhận lưu mà FPT không báo, macro vẫn chờ 3 phút và F12
+vẫn dừng được. Chưa thử trên hệ thống FPT.eHospital của bệnh viện.
+Lần chạy Windows: https://github.com/nhatlong12311/pharmadesk-goc/actions/runs/47729965473
+
+NGỦ XUẤT PHIẾU 2.6.15 · KẾT QUẢ KIỂM TRA
 
 BẢN PHÂN PHỐI
 PharmaAutoPhieu_Macro.exe 2.6.15.0, Windows GUI, AnyCPU (ILOnly).
