@@ -1,0 +1,38 @@
+name: Compare installed 4.2.4 with source
+on:
+  push:
+    branches: [verify/windows-4.2.4-performance]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Prepare matching source runtime
+        run: python -m pip install --disable-pip-version-check -r requirements.txt requests
+      - name: Install the published asset after SHA-256 verification
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download windows-4.2.4 -R $env:GITHUB_REPOSITORY -p PharmaDesk-Setup.exe -D $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = "$env:RUNNER_TEMP/PharmaDesk-Setup.exe"
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne '4dcdeacc542003524f08a5f3542451caf15c66637cf80c6150cf130e7b93beae') { throw 'Unexpected installer hash' }
+          $dest = "$env:RUNNER_TEMP/PharmaDesk audit"
+          $p = Start-Process $exe -ArgumentList @('/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES',("/DIR=`"$dest`"")) -Wait -PassThru
+          if ($p.ExitCode) { throw $p.ExitCode }
+          "PD_INSTALLED=$dest" >> $env:GITHUB_ENV
+          "PD_SOURCE=$env:GITHUB_WORKSPACE" >> $env:GITHUB_ENV
+      - name: Compare six alternating pairs on synthetic fixtures
+        env:
+          PYTHONUTF8: '1'
+        run: python -u verify/compare_windows.py
