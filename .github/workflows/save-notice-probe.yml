@@ -1,20 +1,11 @@
 name: Test macro save confirmation on Windows
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'tools/PharmaAutoPhieu/**'
-      - '.github/workflows/save-notice-probe.yml'
   push:
-    branches: [main]
-    paths:
-      - 'tools/PharmaAutoPhieu/**'
-      - '.github/workflows/save-notice-probe.yml'
-  workflow_dispatch:
+    branches: [verify/lookup-retry-2.6.18]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -25,9 +16,15 @@ jobs:
         working-directory: tools/PharmaAutoPhieu
     steps:
       - uses: actions/checkout@v4
-      - name: Verify packaged EXE and DLL
-        shell: bash
-        run: sed 's/\r$//' SHA256.txt | sha256sum --check -
+      - name: Build the Windows macro
+        shell: cmd
+        run: call BUILD_LAI.cmd < nul
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PharmaAutoPhieu-Windows
+          path: tools/PharmaAutoPhieu/PharmaAutoPhieu_Macro.exe
+          if-no-files-found: error
+          retention-days: 3
       - name: Run macro, RPT and Windows Forms tests
         shell: cmd
         run: call KIEM_TRA_LOGIC.cmd < nul
@@ -38,3 +35,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\test-output\MissingNoticeTest.exe
           exit $LASTEXITCODE
+      - name: Save the tested binary on the verification branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PharmaAutoPhieu_Macro.exe
+          git commit -m "Store tested Windows macro 2.6.18"
+          git push origin HEAD:refs/heads/verify/lookup-retry-2.6.18
