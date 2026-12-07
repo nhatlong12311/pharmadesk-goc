@@ -5,7 +5,7 @@ on:
     branches: [verify/empty-voucher-2.6.16]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -35,3 +35,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\test-output\MissingNoticeTest.exe
           exit $LASTEXITCODE
+      - name: Save the tested binary on the verification branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PharmaAutoPhieu_Macro.exe
+          git commit -m "Store tested Windows macro 2.6.16"
+          git push origin HEAD:refs/heads/verify/empty-voucher-2.6.16
