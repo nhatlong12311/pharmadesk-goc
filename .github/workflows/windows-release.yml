@@ -1,0 +1,105 @@
+name: PharmaDesk Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Build PharmaDesk
+        shell: cmd
+        run: call Build_exe.bat --ci
+      - name: Run regression tests
+        shell: pwsh
+        run: '& .\.pharmadesk-build-3.12\Scripts\python.exe -m unittest discover -s tests'
+      - name: Build the per-user installer
+        shell: pwsh
+        run: |
+          $version = "4.2.$env:GITHUB_RUN_NUMBER"
+          Set-Content dist/PharmaDesk/windows-version.txt $version -Encoding ascii
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress --version=6.4.3
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $compiler "/DBuildVersion=$version" packaging/PharmaDesk.iss
+          exit $LASTEXITCODE
+      - name: Test an upgrade over an existing portable copy
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'PharmaDesk test'
+          New-Item -ItemType Directory -Path "$dest/RPT" -Force | Out-Null
+          Set-Content "$dest/Mau tong.xlsx" 'local catalog' -NoNewline
+          Set-Content "$dest/RPT/test.rpt" 'local slip' -NoNewline
+          $result = Start-Process dist/installer/PharmaDesk-Setup.exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR=`"$dest`"")) -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Setup failed: $($result.ExitCode)" }
+          if ((Get-Content "$dest/Mau tong.xlsx" -Raw) -ne 'local catalog' -or
+              (Get-Content "$dest/RPT/test.rpt" -Raw) -ne 'local slip') { throw 'Local data changed' }
+          foreach ($file in @('PharmaDesk.exe','ui/index.html','tools/PharmaAutoPhieu/PharmaAutoPhieu_Macro.exe')) {
+            if (!(Test-Path "$dest/$file" -PathType Leaf)) { throw "Missing $file" }
+          }
+          if ((Get-Content "$dest/windows-version.txt") -ne "4.2.$env:GITHUB_RUN_NUMBER") { throw 'Wrong installed version' }
+          $app = Start-Process "$dest/PharmaDesk.exe" -PassThru
+          try {
+            $info = $null
+            for ($i = 0; $i -lt 45; $i++) {
+              if ($app.HasExited) { throw 'PharmaDesk exited during startup' }
+              try { $info = Invoke-RestMethod 'http://127.0.0.1:5173/api/version' -TimeoutSec 2; break }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if ($info.v -ne "V4.2.$env:GITHUB_RUN_NUMBER" -or !$info.windows_updates) { throw 'Installed app did not report the expected version' }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharmadesk-windows
+          path: dist/installer/PharmaDesk-Setup.exe
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: pharmadesk-windows-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pharmadesk-windows
+      - name: Publish the current main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag="windows-4.2.$GITHUB_RUN_NUMBER"
+          if [[ "$(gh api "repos/$repo/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo 'A newer change is already on main.'
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$repo" --json isDraft --jq '.isDraft == false' | grep -qx true; then
+            exit 0
+          fi
+          if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft --title "PharmaDesk 4.2.$GITHUB_RUN_NUMBER" --notes "Windows x64 · $GITHUB_SHA"
+          fi
+          gh release upload "$tag" PharmaDesk-Setup.exe --repo "$repo" --clobber
+          gh release edit "$tag" --repo "$repo" --draft=false --latest

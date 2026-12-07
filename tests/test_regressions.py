@@ -1,5 +1,6 @@
 """Run: python -m unittest discover -s tests -v (uses disposable copies only)."""
 import contextlib
+import gc
 import io
 import json
 import math
@@ -30,7 +31,7 @@ class Regressions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='pharmadesk_regression_')
-        cls.scratch = Path(cls.temp.name)
+        cls.scratch = Path(cls.temp.name).resolve()
         cls.root = cls.scratch/'application'
         ignore = shutil.ignore_patterns('.git', '.venv', '.pharmadesk-build-*',
                                         '__pycache__', 'build', 'dist', 'Logs',
@@ -49,6 +50,10 @@ class Regressions(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        # Pillow holds fixture font files open on Windows, including fonts used via runpy.
+        import Gop_va_sort_AZ
+        Gop_va_sort_AZ.print_font.cache_clear()
+        gc.collect()
         cls.temp.cleanup()
 
     def post(self, path, **kwargs):
@@ -63,6 +68,21 @@ class Regressions(unittest.TestCase):
         response = self.post('/api/reset-session', headers={'Origin':'https://review.invalid'})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get('/api/state', headers={'Host':'review.invalid'}).status_code, 403)
+
+    def test_windows_update_notice_only_for_newer_published_build(self):
+        module = self.appmod
+        updates = module.windows_updates
+        asset = {"name": updates.ASSET, "id": 42, "state": "uploaded",
+                 "digest": "sha256:" + "a" * 64, "size": 10}
+        release = {"tag_name": "windows-4.2.3", "assets": [asset]}
+        endpoint = "/api/updates/check"
+        with (patch.object(module, "PACKAGED_WINDOWS", True),
+              patch.object(updates, "github_api", return_value=[release])):
+            self.assertEqual(self.client.post(endpoint).status_code, 403)
+            for installed, available in [("4.2.2", True), ("4.2.3", False), ("4.2.4", False)]:
+                with self.subTest(installed=installed), patch.object(module, "INSTALLED_VERSION", installed):
+                    self.assertEqual(self.post(endpoint).get_json(),
+                                     {"ok": True, "version": "4.2.3", "available": available})
 
     def test_phieu_macro_launch_uses_current_folder_and_reuses_one_process(self):
         module = self.appmod
@@ -182,7 +202,7 @@ class Regressions(unittest.TestCase):
         self.assertTrue(self.abc.abc_rule_warnings(self.abc.analyze(rows)))
 
     def test_09_classification_matches_reference_cases(self):
-        for index, case in enumerate(json.loads((ROOT/'tests/abc_reference_cases.json').read_text())):
+        for index, case in enumerate(json.loads((ROOT/'tests/abc_reference_cases.json').read_text(encoding='utf-8'))):
             with self.subTest(case=index):
                 rows=[{'tt':v,'hang':'','ven':'E'} for v in case['values']]
                 self.abc.classify(rows,False,case['a'],case['b'])
@@ -478,7 +498,7 @@ class Regressions(unittest.TestCase):
                 self.assertEqual(latest['items'], immediate['items'])
                 self.assertEqual(latest['preview'], report['preview'])
                 self.assertEqual(latest['merge_summary'], immediate['merge_summary'])
-                summary = json.loads((settings / 'MergeSummary-boi.json').read_text())
+                summary = json.loads((settings / 'MergeSummary-boi.json').read_text(encoding='utf-8'))
                 self.assertEqual(summary, {'revision': immediate['revision'],
                                           'summary': immediate['merge_summary']})
                 self.assertEqual(self.post('/api/open?mode=boi',

@@ -27,6 +27,7 @@ from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 from assistant_ai import blueprint as assistant_blueprint
 import slip_source
+import windows_updates
 from common import atomic_write_json
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
@@ -50,7 +51,9 @@ app.register_blueprint(assistant_blueprint)
 import logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng request
 LOCK = threading.Lock()
-VERSION = "V4.0"
+PACKAGED_WINDOWS = IS_WIN and getattr(sys, "frozen", False)
+INSTALLED_VERSION = windows_updates.installed_version(ROOT) if PACKAGED_WINDOWS else ""
+VERSION = "V" + INSTALLED_VERSION if INSTALLED_VERSION else "V4.0"
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
@@ -104,7 +107,25 @@ def no_cache(r):
 
 @app.get("/api/version")
 def version():
-    return jsonify(v=VERSION)
+    return jsonify(v=VERSION, windows_updates=PACKAGED_WINDOWS)
+
+
+@app.post("/api/updates/check")
+def check_update():
+    if not PACKAGED_WINDOWS:
+        return jsonify(ok=False, msg="Cập nhật dùng cho bản EXE trên Windows."), 400
+    version, _ = windows_updates.latest_release()
+    available = windows_updates.version_parts(version) > windows_updates.version_parts(INSTALLED_VERSION)
+    return jsonify(ok=True, available=available, version=version)
+
+
+@app.post("/api/updates/install")
+def install_update():
+    if not PACKAGED_WINDOWS:
+        return jsonify(ok=False, msg="Cập nhật dùng cho bản EXE trên Windows."), 400
+    expected = (request.get_json(silent=True) or {}).get("version")
+    windows_updates.download_and_open(ROOT, CONFIG_DIR.parent / "Updates", expected)
+    return jsonify(ok=True)
 
 
 def listing(folder, exts):
@@ -1092,6 +1113,9 @@ def open_excel():
 
 if __name__ == "__main__":
     import socket, json
+
+    if PACKAGED_WINDOWS:
+        windows_updates.mark_running()
 
     # Khi đóng gói --noconsole, lưu nhật ký vào Logs thay vì hiện cửa sổ đen.
     LOG_DIR = ROOT / "Logs"

@@ -6,8 +6,15 @@ cd /d "%~dp0" || exit /b 1
 set "APPNAME=PharmaDesk"
 set "OUT=dist\%APPNAME%"
 set "PYVER="
+set "PY_CMD="
 set "STEP=Tim Python tuong thich"
 echo [1/4] Kiem tra Python 64-bit...
+if /i "%~1"=="--ci" (
+    python -c "import struct, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and struct.calcsize('P') == 8 else 1)"
+    if errorlevel 1 goto :failed
+    set "PYVER=3.12"
+    set "PY_CMD=python"
+)
 for %%V in (3.12 3.13 3.11) do if not defined PYVER (
     py -%%V-64 -c "import sys" >nul 2>&1 && set "PYVER=%%V"
 )
@@ -17,12 +24,13 @@ if not defined PYVER (
     goto :failed
 )
 
+if not defined PY_CMD set "PY_CMD=py -%PYVER%-64"
 set "BUILD_ENV=.pharmadesk-build-%PYVER%"
 set "BUILD_PY=%BUILD_ENV%\Scripts\python.exe"
 set "STEP=Tao moi truong build"
 echo [2/4] Chuan bi moi truong build rieng voi Python %PYVER%...
 if not exist "%BUILD_PY%" (
-    py -%PYVER%-64 -m venv "%BUILD_ENV%"
+    %PY_CMD% -m venv "%BUILD_ENV%"
     if errorlevel 1 goto :failed
 )
 set "STEP=Cai thu vien"
@@ -71,7 +79,7 @@ echo.
 echo XONG. Chay "%OUT%\%APPNAME%.exe".
 echo Khi chuyen may, hay copy ca thu muc "%OUT%".
 echo Nhan phim bat ky de dong cua so.
-pause >nul
+if /i not "%~1"=="--ci" pause >nul
 exit /b 0
 
 :failed
@@ -79,5 +87,5 @@ echo.
 echo Build dung tai buoc: %STEP%.
 echo Kiem tra thong bao loi ngay phia tren.
 echo Nhan phim bat ky de dong cua so.
-pause >nul
+if /i not "%~1"=="--ci" pause >nul
 exit /b 1
