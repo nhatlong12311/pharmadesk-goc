@@ -521,3 +521,18 @@ input[type=file] { min-width: 0; }
   #catalogForm footer button { flex: 1; }
 }
 @media print { #catalogDialog, #catalogDialog::backdrop { display: none !important; } }
+
+#updateButton[hidden], #installUpdate[hidden] { display: none; }
+#updateDialog {
+  width: min(28rem, calc(100% - 2rem));
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--bg);
+}
+#updateDialog::backdrop { background: rgb(0 0 0 / 35%); }
+#updateDialog h2 { margin-top: 0; }
+#updateDialog p { margin: 12px 0; }
+#updateDialog .bar { flex-wrap: wrap; margin: 16px 0; }
+#updateDialog a { color: var(--pri); }

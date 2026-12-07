@@ -18,7 +18,16 @@ Xem [hướng dẫn hiệu chỉnh và kiểm tra kết quả](tools/PharmaAutoP
 
 ## Chạy trên Windows
 
-Với bản Windows x64 đã đóng gói, giải nén toàn bộ tệp ZIP rồi mở `PharmaDesk.exe` trong thư mục `PharmaDesk`.
+### Cài đặt và cập nhật bản Windows x64
+
+1. Đăng nhập GitHub bằng tài khoản có quyền đọc repo. Trong bản phát hành **PharmaDesk** mới nhất, tải `PharmaDesk-Setup.exe`. [Các bản phát hành](https://github.com/nhatlong12311/pharmadesk-goc/releases)
+2. Nếu đang dùng bản ZIP cũ, lưu công việc, đóng cửa sổ macro và bấm **Thoát** trong PharmaDesk. Chạy bộ cài và **chọn đúng thư mục đang chứa PharmaDesk.exe** để tiếp tục dùng danh mục thuốc, phiếu RPT và báo cáo tại đó. Với máy mới, dùng thư mục mặc định. Mở lại bằng mục **PharmaDesk** trong Start.
+3. Để nhận thông báo và tải cập nhật ngay trong phần mềm, cài GitHub CLI trên mỗi máy rồi chạy `gh auth login --hostname github.com --web` một lần với tài khoản có quyền đọc repo. [GitHub CLI cho Windows](https://cli.github.com/)
+4. Khi mở PharmaDesk, nút **Có bản mới** hiện khi GitHub có bản mới hơn. Chọn **Tải và mở bộ cài**. Sau khi tải và kiểm tra xong, lưu công việc, đóng macro và bấm **Thoát** để bộ cài tiếp tục. Nút **Cập nhật → Kiểm tra lại** cho phép kiểm tra bất cứ lúc nào. Nếu chỉ dùng trình duyệt, chọn **Mở trang phát hành trên GitHub** và chạy bộ cài từ đó.
+
+Sau mỗi thay đổi trên `main`, GitHub Actions build bộ Windows x64, chạy kiểm thử và thử cài đè lên thư mục có danh mục và phiếu mẫu. Khi thành công, workflow phát hành bộ cài kèm số phiên bản `4.2.<số lượt chạy>`. Pull request chỉ tạo bản để kiểm tra. Mã nguồn và bộ cài được phân phối trong repo riêng tư hiện tại.
+
+### Chạy từ mã nguồn
 
 Các bước sau dùng cho bản mã nguồn.
 
