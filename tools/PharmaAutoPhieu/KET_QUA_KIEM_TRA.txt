@@ -1,4 +1,14 @@
-﻿NGỦ XUẤT PHIẾU 2.6.17 · KẾT QUẢ KIỂM TRA
+﻿NGỦ XUẤT PHIẾU 2.6.18 · KẾT QUẢ KIỂM TRA
+
+Trên Windows với FPT giả lập, lần bấm nút ... đầu tiên hết thời gian chờ.
+Danh sách mở muộn trong lúc đếm ngược. Macro bắt đầu phục hồi sau 30,164
+giây, đóng danh sách cũ bằng Esc và bấm nút ... trong vòng mới. Phiếu cũ
+không nhận lệnh lưu. Khi FPT chưa xác nhận Ctrl+S, macro bắt đầu phục hồi
+sau 30,271 giây, giữ mã đã gửi và tiếp tục mà không gửi trùng lệnh lưu.
+Kiểm thử xuất RPT mô phỏng xác nhận sau 30 giây macro tiếp tục lượt xuất cũ.
+Lần chạy Windows: https://github.com/nhatlong12311/pharmadesk-goc/actions/runs/47742359107
+
+NGỦ XUẤT PHIẾU 2.6.17 · KẾT QUẢ KIỂM TRA
 
 Trên Windows, hộp FPT giả lập nhận phím Enter nhưng không công bố nút Yes
 cho Windows. Sau khi hết phiếu, thứ tự ghi nhận là Esc → Ctrl+W → Enter
