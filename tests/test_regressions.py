@@ -1,5 +1,6 @@
 """Run: python -m unittest discover -s tests -v (uses disposable copies only)."""
 import contextlib
+import gc
 import io
 import json
 import math
@@ -30,7 +31,7 @@ class Regressions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='pharmadesk_regression_')
-        cls.scratch = Path(cls.temp.name)
+        cls.scratch = Path(cls.temp.name).resolve()
         cls.root = cls.scratch/'application'
         ignore = shutil.ignore_patterns('.git', '.venv', '.pharmadesk-build-*',
                                         '__pycache__', 'build', 'dist', 'Logs',
@@ -49,6 +50,10 @@ class Regressions(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        # Pillow holds fixture font files open on Windows, including fonts used via runpy.
+        import Gop_va_sort_AZ
+        Gop_va_sort_AZ.print_font.cache_clear()
+        gc.collect()
         cls.temp.cleanup()
 
     def post(self, path, **kwargs):
@@ -182,7 +187,7 @@ class Regressions(unittest.TestCase):
         self.assertTrue(self.abc.abc_rule_warnings(self.abc.analyze(rows)))
 
     def test_09_classification_matches_reference_cases(self):
-        for index, case in enumerate(json.loads((ROOT/'tests/abc_reference_cases.json').read_text())):
+        for index, case in enumerate(json.loads((ROOT/'tests/abc_reference_cases.json').read_text(encoding='utf-8'))):
             with self.subTest(case=index):
                 rows=[{'tt':v,'hang':'','ven':'E'} for v in case['values']]
                 self.abc.classify(rows,False,case['a'],case['b'])
@@ -478,7 +483,7 @@ class Regressions(unittest.TestCase):
                 self.assertEqual(latest['items'], immediate['items'])
                 self.assertEqual(latest['preview'], report['preview'])
                 self.assertEqual(latest['merge_summary'], immediate['merge_summary'])
-                summary = json.loads((settings / 'MergeSummary-boi.json').read_text())
+                summary = json.loads((settings / 'MergeSummary-boi.json').read_text(encoding='utf-8'))
                 self.assertEqual(summary, {'revision': immediate['revision'],
                                           'summary': immediate['merge_summary']})
                 self.assertEqual(self.post('/api/open?mode=boi',
