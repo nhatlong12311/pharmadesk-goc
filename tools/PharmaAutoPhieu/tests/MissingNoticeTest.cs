@@ -42,6 +42,26 @@ internal static class MissingNoticeTest
         }
     }
 
+    // This dialog accepts Enter on the default Yes and exposes no native button handles.
+    private sealed class FptClosePrompt : Form
+    {
+        internal int Enters;
+
+        internal FptClosePrompt()
+        {
+            Text = "FPT eHospital Management System";
+            Controls.Add(new Label { Text = "Bạn có muốn bỏ qua hay không?", AutoSize = true });
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
+            Enters++;
+            DialogResult = DialogResult.Yes;
+            return true;
+        }
+    }
+
     private sealed class Hospital : Form
     {
         internal readonly TextBox Field = new TextBox { Location = new Point(20, 40), Width = 150 };
@@ -69,8 +89,8 @@ internal static class MissingNoticeTest
             };
             List.Choose = delegate {
                 lookups++;
-                empty = lookups <= 2;
-                if (lookups == 1) return; // No rows; F5/Enter leaves the lookup open.
+                empty = lookups <= 3;
+                if (lookups == 1 || lookups == 3) return; // No rows; F5/Enter leaves the lookup open.
                 if (!empty) Field.Text = "SIM-" + (++next); // The second empty lookup closes itself.
                 List.Hide();
                 Activate();
@@ -92,6 +112,15 @@ internal static class MissingNoticeTest
                         var choice = MessageBox.Show(this, "Kết thúc lượt tìm hiện tại?", "FPT",
                             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
                         EmptySteps.Add(choice.ToString());
+                    }
+                    else if (lookups == 3)
+                    {
+                        using (var prompt = new FptClosePrompt())
+                        {
+                            var choice = prompt.ShowDialog(this);
+                            EmptySteps.Add("Enter x" + prompt.Enters);
+                            EmptySteps.Add(choice.ToString());
+                        }
                     }
                     return true;
                 }
@@ -204,9 +233,9 @@ internal static class MissingNoticeTest
             try
             {
                 await start(false);
-                await WaitFor(() => hospital.Saves.Count == 2, 55000, "Silent save did not advance", running);
+                await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
-                    "Esc", "Ctrl+W", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
+                    "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
                 Require(waits == 0, "Unexpected countdown with confirmation disabled");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();

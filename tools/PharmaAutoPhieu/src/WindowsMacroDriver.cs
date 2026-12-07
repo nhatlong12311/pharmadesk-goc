@@ -88,6 +88,9 @@ namespace PharmaAutoPhieu
         private int confirmedSaves;
         private bool inspectLookup, closingVoucher, emptyVoucher;
 
+        private IntPtr emptyClosePrompt;
+        private bool emptyCloseConfirmed;
+
         private DialogContext CloseContext
         {
             get { return emptyVoucher ? DialogContext.CloseEmptyVoucher : DialogContext.CloseVoucher; }
@@ -226,6 +229,8 @@ namespace PharmaAutoPhieu
 
             Press(main, 87, true);
             closingVoucher = true;
+            emptyCloseConfirmed = false;
+            emptyClosePrompt = IntPtr.Zero;
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
@@ -234,15 +239,48 @@ namespace PharmaAutoPhieu
             }
             else
             {
-                bool operationFailed;
-                bool canceled;
+                if (emptyVoucher) emptyClosePrompt = target;
                 string detail;
-                if (!Native.TryDismissDialog(target, pid, main, CheckCancel, CloseContext, out operationFailed, out canceled, out detail))
+                if (!TryConfirmClose(target, CheckCancel, out detail))
                     throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
             closingVoucher = emptyVoucher = false;
+        }
+
+        private bool TryConfirmClose(IntPtr window, Action check, out string detail)
+        {
+            if (emptyVoucher && emptyCloseConfirmed)
+            {
+                detail = "Đã xác nhận đóng phiếu trống. Đang chờ FPT trở về màn hình xuất.";
+                return false;
+            }
+
+            bool failed, canceled;
+            if (Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
+            {
+                emptyCloseConfirmed = emptyVoucher;
+                return true;
+            }
+
+            // FPT can draw its own Yes/No controls. Enter activates the focused Yes.
+            if (!emptyVoucher || window != emptyClosePrompt || !OwnedByMain(window) ||
+                !String.Equals(Native.Title(window).Trim(), "FPT eHospital Management System", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            IntPtr focus = Native.Focus();
+            string caption;
+            if (focus != IntPtr.Zero && focus != window && Native.Root(focus) == window &&
+                Native.TryText(focus, 80, out caption) && (RecoveryRules.IsNo(caption) || RecoveryRules.IsCancel(caption)))
+                return false;
+
+            check();
+            Guard(window);
+            emptyCloseConfirmed = true;
+            Native.Press(13, false);
+            detail = "Đã gửi Enter để chọn Yes và bỏ qua phiếu trống.";
+            return true;
         }
 
         private IntPtr WaitAfterCloseVoucher()
@@ -721,11 +759,14 @@ namespace PharmaAutoPhieu
                             {
                                 ConfirmSave();
                             }
+                            else if (closingVoucher && phase == RecoveryPhase.BeforeSave)
+                            {
+                                if (!TryConfirmClose(active, check, out detail)) return RecoveryOutcome.Wait;
+                            }
                             else
                             {
                                 bool operationFailed, canceled;
-                                if (!Native.TryDismissDialog(active, pid, main, check,
-                                    closingVoucher && phase == RecoveryPhase.BeforeSave ? CloseContext : DialogContext.Recovery,
+                                if (!Native.TryDismissDialog(active, pid, main, check, DialogContext.Recovery,
                                     out operationFailed, out canceled, out detail))
                                 {
                                     detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";

@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.16
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.17
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -112,7 +112,9 @@ Nếu FPT chưa cung cấp giá trị của ô cho Windows, macro chưa gửi Ct
 phiên chạy liên tục chờ 3 phút rồi thử lại. Nếu cần chọn lại điểm, Dừng/F12 trước.
 Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu trong một phiên.
 Khi hết phiếu, macro nhấn Esc → Ctrl+W. Nếu FPT hỏi, macro chọn Yes/Có,
-không đối chiếu nội dung cảnh báo. Khi về màn hình xuất, macro nhấn Ctrl+N
+không đối chiếu nội dung cảnh báo. Với hộp “FPT eHospital Management System”
+có Yes mặc định mà Windows không đọc được nút, macro gửi Enter đúng một lần.
+Khi hộp đã đóng và màn hình xuất trở lại, macro nhấn Ctrl+N
 để tìm phiếu mới ngay. Nếu FPT không hỏi, macro chuyển thẳng sang Ctrl+N.
 Với các lượt khác, sau Ctrl+W, nếu FPT không có hộp thoại, macro gửi Enter một lần.
 Nếu xuất hiện đúng câu hỏi “Bạn có muốn bỏ qua hay không?”, macro chọn Có/Yes
@@ -124,7 +126,7 @@ Ngoài bước xác nhận Ctrl+W → Enter, macro chỉ xử lý các hộp tho
 phiên chạy liên tục giữ bước hiện tại, chờ 3 phút rồi kiểm tra lại.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.16 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.17 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 
