@@ -86,7 +86,12 @@ namespace PharmaAutoPhieu
         private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
         private HashSet<IntPtr> priorSaveNotices;
         private int confirmedSaves;
-        private bool inspectLookup, closingVoucher;
+        private bool inspectLookup, closingVoucher, emptyVoucher;
+
+        private DialogContext CloseContext
+        {
+            get { return emptyVoucher ? DialogContext.CloseEmptyVoucher : DialogContext.CloseVoucher; }
+        }
         private PendingOperation<string> pendingRead;
         private RptExporter.Session exportSession;
 
@@ -224,7 +229,7 @@ namespace PharmaAutoPhieu
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
-                Press(main, 13, false);
+                if (!emptyVoucher) Press(main, 13, false);
                 WaitResponsive(Math.Max(100, settings.DelayMs), main);
             }
             else
@@ -232,12 +237,12 @@ namespace PharmaAutoPhieu
                 bool operationFailed;
                 bool canceled;
                 string detail;
-                if (!Native.TryDismissDialog(target, pid, main, CheckCancel, true, out operationFailed, out canceled, out detail))
+                if (!Native.TryDismissDialog(target, pid, main, CheckCancel, CloseContext, out operationFailed, out canceled, out detail))
                     throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
-            closingVoucher = false;
+            closingVoucher = emptyVoucher = false;
         }
 
         private IntPtr WaitAfterCloseVoucher()
@@ -259,7 +264,7 @@ namespace PharmaAutoPhieu
                             return main;
                     }
                 }
-                else if (active != main)
+                else if (active != IntPtr.Zero && active != main)
                 {
                     if (!OwnedByMain(active) || !Native.IsWindowEnabled(active))
                         throw new WorkflowException("Có cửa sổ khác sau Ctrl+W. Chưa gửi Enter.");
@@ -388,10 +393,11 @@ namespace PharmaAutoPhieu
                     WaitResponsive(Math.Max(350, settings.DelayMs * 3), main);
                     dialog = IntPtr.Zero;
                     var loading = Stopwatch.StartNew();
+                    string value;
                     do
                     {
                         Guard(main);
-                        string value = ReadVoucher();
+                        value = ReadVoucher();
                         if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
                         {
                             if (expected != null && !String.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
@@ -402,12 +408,18 @@ namespace PharmaAutoPhieu
                         }
                         Thread.Sleep(50);
                     } while (loading.ElapsedMilliseconds < 3000);
+                    if (expected == null && String.IsNullOrWhiteSpace(draftValue) && String.IsNullOrWhiteSpace(value))
+                    {
+                        emptyVoucher = true;
+                        return false;
+                    }
                     throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Chưa gửi Ctrl+S.");
                 }
                 if (active != dialog) throw new WorkflowException("Có thông báo khác khi chọn phiếu. Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 10000)
                 {
                     Guard(dialog);
+                    emptyVoucher = true;
                     return false;
                 }
                 Thread.Sleep(30);
@@ -642,7 +654,7 @@ namespace PharmaAutoPhieu
                     pid = Native.Pid(candidate);
                     dialog = openedReport = IntPtr.Zero;
                     reportsBeforeSave = null;
-                    closingVoucher = false;
+                    closingVoucher = emptyVoucher = false;
                     Note("Đã nhận lại cửa sổ FPT; giữ lịch sử mã phiếu trong phiên.");
                 }
                 if (!IsMainCandidate(main)) return RecoveryOutcome.Wait;
@@ -712,7 +724,8 @@ namespace PharmaAutoPhieu
                             else
                             {
                                 bool operationFailed, canceled;
-                                if (!Native.TryDismissDialog(active, pid, main, check, closingVoucher && phase == RecoveryPhase.BeforeSave,
+                                if (!Native.TryDismissDialog(active, pid, main, check,
+                                    closingVoucher && phase == RecoveryPhase.BeforeSave ? CloseContext : DialogContext.Recovery,
                                     out operationFailed, out canceled, out detail))
                                 {
                                     detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";
@@ -747,6 +760,7 @@ namespace PharmaAutoPhieu
                             return RecoveryOutcome.Wait;
                         }
                         Guard(main);
+                        if (closingVoucher) emptyVoucher = false;
                         closingVoucher = false;
                         dialog = IntPtr.Zero;
                         if (phase == RecoveryPhase.ExportPending) return RecoverExport(attempt, check, out detail);
@@ -915,7 +929,7 @@ namespace PharmaAutoPhieu
                 CheckCancel(); IntPtr active = Native.Root(Native.GetForegroundWindow());
                 if (active == main && Native.IsWindowEnabled(main))
                 { Guard(main); WaitResponsive(Math.Max(100, settings.DelayMs), main); return; }
-                if (!waitThroughTransition && active != leaving && active != main)
+                if (!waitThroughTransition && active != IntPtr.Zero && active != leaving && active != main)
                     throw new WorkflowException("Có cửa sổ khác khi " + action + ". Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 8000)
                     throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi " + action + ". Chưa tiếp tục thao tác.");

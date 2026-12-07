@@ -20,6 +20,7 @@ internal static class MissingNoticeTest
         private readonly TextBox filter = new TextBox { Location = new Point(20, 20) };
         internal readonly Label Header = new Label { Text = "Nơi lĩnh", Location = new Point(20, 80), Size = new Size(120, 25) };
         internal Action Choose;
+        internal Action Escape;
         private bool selecting;
 
         internal Lookup()
@@ -32,6 +33,7 @@ internal static class MissingNoticeTest
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if (keys == Keys.Escape && Escape != null) { Escape(); return true; }
             if (keys == Keys.F6 || keys == Keys.F8) { filter.Focus(); return true; }
             if (keys == Keys.F5) { selecting = true; return true; }
             if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
@@ -46,7 +48,9 @@ internal static class MissingNoticeTest
         internal readonly Button Open = new Button { Text = "...", Location = new Point(185, 40) };
         internal readonly Lookup List = new Lookup();
         internal readonly List<string> Saves = new List<string>();
-        private int next;
+        internal readonly List<string> EmptySteps = new List<string>();
+        private int lookups, next;
+        private bool empty;
 
         internal Hospital()
         {
@@ -57,8 +61,17 @@ internal static class MissingNoticeTest
             Controls.Add(Field);
             Controls.Add(Open);
             Open.Click += delegate { List.Show(this); List.Activate(); };
+            List.Escape = delegate {
+                if (empty) EmptySteps.Add("Esc");
+                List.Hide();
+                Activate();
+                Field.Focus();
+            };
             List.Choose = delegate {
-                Field.Text = "SIM-" + (++next);
+                lookups++;
+                empty = lookups <= 2;
+                if (lookups == 1) return; // No rows; F5/Enter leaves the lookup open.
+                if (!empty) Field.Text = "SIM-" + (++next); // The second empty lookup closes itself.
                 List.Hide();
                 Activate();
                 Field.Focus();
@@ -67,6 +80,27 @@ internal static class MissingNoticeTest
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if (empty)
+            {
+                if (keys == Keys.Escape) EmptySteps.Add("Esc");
+                if (keys == Keys.Enter) EmptySteps.Add("Unexpected Enter");
+                if (keys == (Keys.Control | Keys.W))
+                {
+                    EmptySteps.Add("Ctrl+W");
+                    if (lookups == 1)
+                    {
+                        var choice = MessageBox.Show(this, "Kết thúc lượt tìm hiện tại?", "FPT",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                        EmptySteps.Add(choice.ToString());
+                    }
+                    return true;
+                }
+                if (keys == (Keys.Control | Keys.N))
+                {
+                    EmptySteps.Add("Ctrl+N");
+                    empty = false;
+                }
+            }
             if (keys == (Keys.Control | Keys.S))
             {
                 Saves.Add(Field.Text);
@@ -170,7 +204,9 @@ internal static class MissingNoticeTest
             try
             {
                 await start(false);
-                await WaitFor(() => hospital.Saves.Count == 2, 24000, "Silent save did not advance", running);
+                await WaitFor(() => hospital.Saves.Count == 2, 55000, "Silent save did not advance", running);
+                Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
+                    "Esc", "Ctrl+W", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
                 Require(waits == 0, "Unexpected countdown with confirmation disabled");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();

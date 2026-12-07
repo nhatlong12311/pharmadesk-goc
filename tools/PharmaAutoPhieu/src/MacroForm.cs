@@ -193,7 +193,7 @@ namespace PharmaAutoPhieu
             flow.Padding = new Padding(10, 0, 8, 0);
             root.Controls.Add(flow, 0, 2);
             Action updateFlow = delegate {
-                flow.Text = "Esc → Ctrl+W → Enter → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
+                flow.Text = "Esc → Ctrl+W → xác nhận → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
                     (filterByDepartment.Checked ? "\nF6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3" : "") +
                     (exportRpt.Checked ? "\n" : "\nBấm Nơi lĩnh 1 lần → ") + "F5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
             };

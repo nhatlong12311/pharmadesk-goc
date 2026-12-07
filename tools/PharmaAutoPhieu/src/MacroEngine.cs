@@ -186,7 +186,7 @@ namespace PharmaAutoPhieu
                             Note("Vòng " + iteration + ".");
                             Report("Đang chạy vòng " + iteration + " · đã gửi Ctrl+S " + result.SaveCommands + " lượt. F12 để dừng.");
 
-                            step = "Esc → Ctrl+W → Enter";
+                            step = "Esc → Ctrl+W → đóng phiếu";
                             driver.BeginCycle(token);
                             token.ThrowIfCancellationRequested();
 
@@ -225,12 +225,12 @@ namespace PharmaAutoPhieu
                             {
                                 result.Message = selected
                                     ? "Đã chạy thử 1 vòng. Phiếu đang mở trong FPT và chưa gửi Ctrl+S."
-                                    : "Đã chạy thử 1 vòng. Hộp chọn phiếu vẫn mở sau F5 → Enter.";
+                                    : "Đã chạy thử 1 vòng. Chưa chọn được phiếu sau F5 → Enter.";
                                 return result;
                             }
                             if (!selected)
                             {
-                                Note("Hộp chọn phiếu vẫn mở sau F5 → Enter. Chuyển sang vòng tiếp theo.");
+                                Note("Chưa chọn được phiếu. Bắt đầu vòng mới bằng Esc → Ctrl+W → Yes/Có nếu được hỏi → Ctrl+N.");
                                 continue;
                             }
 

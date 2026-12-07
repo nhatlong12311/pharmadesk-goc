@@ -8,6 +8,8 @@ using System.Text;
 
 namespace PharmaAutoPhieu
 {
+    internal enum DialogContext { Recovery, CloseVoucher, CloseEmptyVoucher, SaveSuccess }
+
     internal static class Native
     {
         internal delegate bool EnumProc(IntPtr hwnd, IntPtr data);
@@ -91,7 +93,7 @@ namespace PharmaAutoPhieu
         }
 
         internal static bool TryDismissDialog(IntPtr window, uint pid, IntPtr main, Action check,
-            bool allowDiscard, out bool operationFailure, out bool operationCanceled, out string detail, bool saveSuccessOnly = false)
+            DialogContext context, out bool operationFailure, out bool operationCanceled, out string detail)
         {
             operationFailure = false;
             operationCanceled = false;
@@ -99,6 +101,7 @@ namespace PharmaAutoPhieu
             check();
             if (!OwnedBy(window, main, pid) || !IsWindowVisible(window) ||
                 !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
+            bool emptyVoucher = context == DialogContext.CloseEmptyVoucher;
             var labels = new List<string>();
             var buttons = new List<KeyValuePair<IntPtr, string>>();
             var children = Children(window, 129);
@@ -112,7 +115,7 @@ namespace PharmaAutoPhieu
                 if (!IsWindowVisible(child) || Pid(child) != pid || Root(child) != window) continue;
                 string kind = Class(child);
                 bool button = kind.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool label = SaveNotice.IsLabel(kind);
+                bool label = !emptyVoucher && SaveNotice.IsLabel(kind);
                 hasInput |= kind.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     kind.IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0;
                 if ((!button || !IsWindowEnabled(child)) && !label) continue;
@@ -124,15 +127,20 @@ namespace PharmaAutoPhieu
             string[] choices = buttons.Select(button => button.Value).ToArray();
             operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
-            if (saveSuccessOnly)
+            if (emptyVoucher)
+            {
+                // The operator chooses Yes for an empty draft regardless of FPT's wording.
+                select = RecoveryRules.IsYes;
+            }
+            else if (context == DialogContext.SaveSuccess)
             {
                 if (hasInput || labels.Count == 0 || !labels.All(SaveNoticeRules.Matches) ||
                     !RecoveryRules.CanAcknowledge(Title(window), labels, choices)) return false;
                 select = RecoveryRules.IsOk;
             }
-            else if (allowDiscard && !hasInput && RecoveryRules.CanConfirmDiscard(labels, choices, Title(window)))
+            else if (context == DialogContext.CloseVoucher && !hasInput && RecoveryRules.CanConfirmDiscard(labels, choices, Title(window)))
                 select = RecoveryRules.IsYes;
-            else if (allowDiscard && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices, Title(window)))
+            else if (context == DialogContext.CloseVoucher && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices, Title(window)))
                 select = RecoveryRules.IsNo;
             else if (!choices.Any(RecoveryRules.IsCancel))
             {
@@ -153,7 +161,7 @@ namespace PharmaAutoPhieu
                 RecoveryRules.IsYes(targets[0].Value) || RecoveryRules.IsNo(targets[0].Value);
             detail = "Đã chọn " + RecoveryRules.Normalize(targets[0].Value) + " trên hộp thoại FPT.";
             if (!accepted) detail = "Đã yêu cầu đóng hộp thoại; FPT chưa phản hồi.";
-            if (saveSuccessOnly)
+            if (context == DialogContext.SaveSuccess)
             {
                 var closing = Stopwatch.StartNew();
                 while (OwnedBy(window, main, pid) && IsWindowVisible(window))
@@ -196,7 +204,7 @@ namespace PharmaAutoPhieu
         {
             bool network;
             bool canceled;
-            return TryDismissDialog(window, pid, main, check, false, out network, out canceled, out detail, true);
+            return TryDismissDialog(window, pid, main, check, DialogContext.SaveSuccess, out network, out canceled, out detail);
         }
         internal static IntPtr Focus()
         {
