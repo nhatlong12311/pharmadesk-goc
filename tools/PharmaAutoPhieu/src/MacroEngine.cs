@@ -88,7 +88,7 @@ namespace PharmaAutoPhieu
 
     public sealed class MacroEngine
     {
-        public const int RetryDelayMilliseconds = 3 * 60 * 1000;
+        public const int RetryDelayMilliseconds = 30 * 1000;
         private readonly IMacroDriver driver;
         private readonly Action<string> log;
         private readonly Action<string> status;
@@ -304,7 +304,7 @@ namespace PharmaAutoPhieu
 
         private void WaitForRetry(int attempt, string reason, CancellationToken token)
         {
-            Note("Thử phục hồi lần " + attempt + " sau 3 phút. " + reason);
+            Note("Thử phục hồi lần " + attempt + " sau " + (RetryDelayMilliseconds / 1000) + " giây. " + reason);
             for (int remaining = RetryDelayMilliseconds; remaining > 0; remaining -= 1000)
             {
                 token.ThrowIfCancellationRequested();

@@ -87,6 +87,7 @@ namespace PharmaAutoPhieu
         private HashSet<IntPtr> priorSaveNotices;
         private int confirmedSaves;
         private bool inspectLookup, closingVoucher, emptyVoucher;
+        private bool awaitingLookup;
 
         private IntPtr emptyClosePrompt;
         private bool emptyCloseConfirmed;
@@ -331,19 +332,34 @@ namespace PharmaAutoPhieu
         }
         public void OpenLookup(CancellationToken cancellation)
         {
-            token = cancellation; Click(main, settings.Lookup, "nút ..."); Stopwatch watch = Stopwatch.StartNew();
+            token = cancellation;
+            Click(main, settings.Lookup, "nút ...");
+            awaitingLookup = true;
+            Stopwatch watch = Stopwatch.StartNew();
             while (true)
             {
-                CheckCancel(); IntPtr active = Native.Root(Native.GetForegroundWindow());
-                if (active != main)
+                CheckCancel();
+                IntPtr active = Native.Root(Native.GetForegroundWindow());
+                if (IsLookupWindow(active))
                 {
-                    if (!OwnedByMain(active) || Native.Title(active).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) < 0)
-                        throw new WorkflowException("Có cửa sổ khác khi mở danh sách phiếu. Chưa tiếp tục thao tác.");
-                    dialog = active; Guard(dialog); WaitResponsive(Math.Max(100, settings.DelayMs), dialog); return;
+                    dialog = active;
+                    awaitingLookup = false;
+                    Guard(dialog);
+                    WaitResponsive(Math.Max(100, settings.DelayMs), dialog);
+                    return;
                 }
-                if (watch.ElapsedMilliseconds > 15000) throw new WorkflowException("Chưa mở được hộp Số phiếu lĩnh. Kiểm tra lại điểm bấm nút ...");
+                // Foreground focus or the lookup title can be momentarily absent while FPT opens it.
+                if (watch.ElapsedMilliseconds >= 15000)
+                    throw new WorkflowException("Chưa mở được hộp Số phiếu lĩnh sau khi bấm nút cạnh ô số phiếu. Cửa sổ trước mặt: " + DescribePreviewWait(active) + ".");
                 Thread.Sleep(30);
             }
+        }
+
+        private bool IsLookupWindow(IntPtr window)
+        {
+            return OwnedByMain(window) && Native.IsWindowVisible(window) && Native.IsWindowEnabled(window) &&
+                !String.IsNullOrWhiteSpace(settings.LookupTitle) &&
+                Native.Title(window).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) >= 0;
         }
         private bool ChooseStandardCombo(string caption)
         {
@@ -426,7 +442,7 @@ namespace PharmaAutoPhieu
             {
                 CheckCancel();
                 IntPtr active = Native.Root(Native.GetForegroundWindow());
-                if (active == main)
+                if (active == main && Native.IsWindowEnabled(main))
                 {
                     WaitResponsive(Math.Max(350, settings.DelayMs * 3), main);
                     dialog = IntPtr.Zero;
@@ -453,9 +469,10 @@ namespace PharmaAutoPhieu
                     }
                     throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Chưa gửi Ctrl+S.");
                 }
-                if (active != dialog) throw new WorkflowException("Có thông báo khác khi chọn phiếu. Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 10000)
                 {
+                    if (active != dialog)
+                        throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi chọn phiếu. Cửa sổ trước mặt: " + DescribePreviewWait(active) + ".");
                     Guard(dialog);
                     emptyVoucher = true;
                     return false;
@@ -691,6 +708,7 @@ namespace PharmaAutoPhieu
                     main = candidate;
                     pid = Native.Pid(candidate);
                     dialog = openedReport = IntPtr.Zero;
+                    awaitingLookup = false;
                     reportsBeforeSave = null;
                     closingVoucher = emptyVoucher = false;
                     Note("Đã nhận lại cửa sổ FPT; giữ lịch sử mã phiếu trong phiên.");
@@ -747,9 +765,11 @@ namespace PharmaAutoPhieu
                             detail = "Đã yêu cầu đóng hộp thoại nhưng FPT chưa phản hồi; sẽ kiểm tra lại sau.";
                             return RecoveryOutcome.Wait;
                         }
-                        if (active == dialog && Native.Title(active).IndexOf(settings.LookupTitle, StringComparison.OrdinalIgnoreCase) >= 0)
+                        if ((active == dialog || (awaitingLookup && phase == RecoveryPhase.BeforeSave)) && IsLookupWindow(active))
                         {
-                            Press(active, 27, false);
+                            dialog = active;
+                            awaitingLookup = false;
+                            Press(dialog, 27, false);
                             Note("Đã gửi Esc cho hộp chọn phiếu của lượt trước.");
                         }
                         else
@@ -803,6 +823,7 @@ namespace PharmaAutoPhieu
                         Guard(main);
                         if (closingVoucher) emptyVoucher = false;
                         closingVoucher = false;
+                        awaitingLookup = false;
                         dialog = IntPtr.Zero;
                         if (phase == RecoveryPhase.ExportPending) return RecoverExport(attempt, check, out detail);
                         if (phase == RecoveryPhase.SavePending && SaveRecovery.OnStableMain(settings.ExportRpt,

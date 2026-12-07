@@ -68,6 +68,7 @@ internal static class MissingNoticeTest
         internal readonly Button Open = new Button { Text = "...", Location = new Point(185, 40) };
         internal readonly Lookup List = new Lookup();
         internal readonly List<string> Saves = new List<string>();
+        internal int OpenRequests, LateLookupEscapes;
         internal readonly List<string> EmptySteps = new List<string>();
         private int lookups, next;
         private bool empty;
@@ -80,8 +81,13 @@ internal static class MissingNoticeTest
             Location = new Point(50, 50);
             Controls.Add(Field);
             Controls.Add(Open);
-            Open.Click += delegate { List.Show(this); List.Activate(); };
+            Open.Click += delegate {
+                if (++OpenRequests == 1) return; // The first click times out; FPT shows that lookup during the countdown.
+                List.Show(this);
+                List.Activate();
+            };
             List.Escape = delegate {
+                if (OpenRequests == 1) LateLookupEscapes++;
                 if (empty) EmptySteps.Add("Esc");
                 List.Hide();
                 Activate();
@@ -233,10 +239,21 @@ internal static class MissingNoticeTest
             try
             {
                 await start(false);
+                await WaitFor(() => waiting, 28000, "Lookup did not enter retry countdown", running);
+                Require(status.Text.Contains("Số phiếu lĩnh") && status.Text.Contains("00:30") &&
+                    hospital.OpenRequests == 1 && hospital.Saves.Count == 0, "Unexpected lookup retry: " + status.Text);
+                long lookupWaitStarted = waitStarted;
+                hospital.List.Show(hospital);
+                hospital.List.Activate();
+                await WaitFor(() => hospital.OpenRequests == 2, 45000, "Late lookup blocked the next cycle", running);
+                long lookupWaitMs = recoveryStarted - lookupWaitStarted;
+                Require(lookupWaitMs >= 29000 && lookupWaitMs < 40000 && hospital.LateLookupEscapes == 1 &&
+                    hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
+                Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);
                 await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
                     "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
-                Require(waits == 0, "Unexpected countdown with confirmation disabled");
+                Require(waits == 1, "Unexpected additional countdown with confirmation disabled");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();
 
@@ -253,16 +270,16 @@ internal static class MissingNoticeTest
                 await awaitCountdown();
                 int ticksBeforeRecovery = ticks;
                 long startTime = waitStarted;
-                await WaitFor(() => hospital.Saves.Count == 5, 215000, "Recovery did not advance to the next voucher", running);
+                await WaitFor(() => hospital.Saves.Count == 5, 65000, "Recovery did not advance to the next voucher", running);
                 long waitMs = recoveryStarted - startTime;
-                Require(waitMs >= 179000 && waitMs < 210000 && ticks - ticksBeforeRecovery > 400,
+                Require(waitMs >= 29000 && waitMs < 45000 && ticks - ticksBeforeRecovery > 65,
                     "Unexpected recovery timing or blocked UI: " + waitMs + " ms");
                 Require(log.Text.Contains("SIM-4: kết quả lưu chưa xác minh"), "Missing unverified voucher in the log");
                 Console.WriteLine("Resumed after {0} ms with {1} UI timer ticks", waitMs, ticks - ticksBeforeRecovery);
                 await awaitCountdown();
                 PressKey(hospital, Keys.F12);
                 await awaitStop();
-                Require(waits == 3 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5" }),
+                Require(waits == 4 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5" }),
                     "Unexpected retry or save sequence: " + String.Join(", ", hospital.Saves));
                 Console.WriteLine("PASS no-RPT GUI recovery and cancellation after a missing save notice.");
             }

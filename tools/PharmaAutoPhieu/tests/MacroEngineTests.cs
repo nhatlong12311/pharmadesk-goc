@@ -30,7 +30,7 @@ internal static class MacroEngineTests
             Test("Cancellation after selection prevents Ctrl+S", CancelAfterSelection);
             Test("Preview selection failure prevents saving or restarting", SelectionFailure);
             Test("Cancellation in cooldown preserves uncertain partial Save dispatch", SaveFailure);
-            Test("A pre-save failure waits three minutes then restarts the cycle", RecoverBeforeSave);
+            Test("A pre-save failure waits 30 seconds then restarts the cycle", RecoverBeforeSave);
             Test("Recovery retries continue beyond 205 failures", UnlimitedRecovery);
             Test("An unresolved recovery waits again without sending workflow input", RecoveryStillWaiting);
             Test("Recovery probe exceptions also wait and retry", RecoveryProbeFailure);
@@ -48,7 +48,7 @@ internal static class MacroEngineTests
             Test("Cancellation from a driver is never retried", DriverCancellation);
             Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
             Test("The real retry wait wakes immediately when Stop cancels its token", RealWaitCancellation);
-            Test("Countdown reports three minutes through the final second", RetryCountdown);
+            Test("Countdown reports 30 seconds through the final second", RetryCountdown);
             Test("Status and log exceptions do not interrupt input", FailedCallbacks);
             Test("RPT export closes preview before the next voucher cycle", ExportRptEachCycle);
             Test("Preview-only still stops before save and RPT export", ExportRptPreviewOnly);
@@ -420,7 +420,7 @@ internal static class MacroEngineTests
             var statuses = new List<string>();
             RunUntilStop(driver, stop.Token, null, statuses.Add);
             Equal(2, driver.RecoveryPhases.Count);
-            Equal(360, statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 ")).Count);
+            Equal(60, statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 ")).Count);
             Equal(false, statuses.Exists(s => s.StartsWith("Chờ thử lại lần 2 ")));
         }
     }
@@ -475,14 +475,14 @@ internal static class MacroEngineTests
             var statuses = new List<string>();
             RunUntilStop(driver, stop.Token, null, statuses.Add);
             var countdown = statuses.FindAll(s => s.StartsWith("Chờ thử lại lần 1 "));
-            Equal(180, countdown.Count);
+            Equal(30, countdown.Count);
             for (int i = 0; i < countdown.Count; i++)
             {
-                string remaining = TimeSpan.FromSeconds(180 - i).ToString(@"mm\:ss");
+                string remaining = TimeSpan.FromSeconds(30 - i).ToString(@"mm\:ss");
                 Equal(true, countdown[i].Contains("sau " + remaining + " ·"));
             }
             Equal(true, statuses.Exists(s => s.Contains("Đang thử phục hồi")));
-            Equal(180000, driver.WaitMilliseconds);
+            Equal(30000, driver.WaitMilliseconds);
         }
     }
 
@@ -532,6 +532,7 @@ internal static class MacroEngineTests
             Equal(1, Count(driver, "New"));
             Equal(2, driver.Exports.Count);
             Equal(true, Object.ReferenceEquals(driver.Exports[0], driver.Exports[1]));
+            Equal(30000, driver.WaitMilliseconds);
             Equal(true, Object.ReferenceEquals(driver.Exports[0], driver.RecoveryAttempts[0]));
             AssertClosed(driver.Exports[0]);
         }
@@ -674,7 +675,7 @@ internal static class MacroEngineTests
             var result = RunUntilStop(driver, stop.Token);
             Equal(Cycle + ",CtrlS,Recover:SavePending,Recover:SavePending,Recover:SavePending," + Cycle + ",CtrlS", driver.Sequence);
             Equal(2, result.SaveCommands);
-            Equal(3 * 180000, driver.WaitMilliseconds);
+            Equal(3 * 30000, driver.WaitMilliseconds);
             Equal(0, driver.Exports.Count);
         }
     }
