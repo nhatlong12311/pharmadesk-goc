@@ -730,7 +730,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <button type="button" class="ghost" id="checkUpdate">Kiểm tra lại</button>
     <button type="button" class="ghost" id="closeUpdate">Đóng</button>
   </div>
-  <a href="https://github.com/nhatlong12311/pharmadesk-goc/releases" target="_blank" rel="noopener noreferrer">Mở trang phát hành trên GitHub</a>
+  <a href="https://github.com/nhatlong12311/pharmadesk-updates/releases/latest" target="_blank" rel="noopener noreferrer">Mở trang phát hành trên GitHub</a>
 </dialog>
 
 <footer class="feedback-note">Mọi người có lỗi gì hay muốn góp ý gì nhắn cho Long nha!</footer>
@@ -1447,7 +1447,7 @@ async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang t
  let h=`<div class="msg ok">Đã tạo báo cáo: <b>${ei(r.pdf)}</b> và bản Word. Lần sau thông tin đơn vị/người báo cáo được điền sẵn.</div>`+(r.warnings||[]).map(w=>`<div class="tdm-warn">${ei(w)}</div>`).join('');
  h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe title="Bản xem trước báo cáo ADR" class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
  $('adrOut').innerHTML=h;$('adrOut').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
-let offeredVersion = '', updateBusy = false;
+let offeredVersion = '', notifiedVersion = '', updateBusy = false;
 async function checkWindowsUpdate() {
   if (updateBusy) return;
   updateBusy = true;
@@ -1460,6 +1460,10 @@ async function checkWindowsUpdate() {
     offeredVersion = result.available ? result.version : '';
     $('updateButton').textContent = offeredVersion ? 'Có bản mới' : 'Cập nhật';
     $('installUpdate').hidden = !offeredVersion;
+    if (offeredVersion && offeredVersion !== notifiedVersion) {
+      notifiedVersion = offeredVersion;
+      toast('Đã có PharmaDesk ' + offeredVersion + '. Bấm “Có bản mới” để cập nhật.', 'ok');
+    }
     $('updateStatus').textContent = offeredVersion
       ? 'Đã có PharmaDesk ' + offeredVersion + '. Bạn có thể tiếp tục làm việc trong khi tải.'
       : 'Bạn đang dùng phiên bản mới nhất.';

@@ -72,12 +72,12 @@ class Regressions(unittest.TestCase):
     def test_windows_update_notice_only_for_newer_published_build(self):
         module = self.appmod
         updates = module.windows_updates
-        asset = {"name": updates.ASSET, "id": 42, "state": "uploaded",
-                 "digest": "sha256:" + "a" * 64, "size": 10}
-        release = {"tag_name": "windows-4.2.3", "assets": [asset]}
         endpoint = "/api/updates/check"
+        def public_manifest(url, timeout):
+            self.assertTrue(url.endswith("/latest/download/windows-update.json"))
+            return io.BytesIO(json.dumps({"version": "4.2.3", "size": 10, "sha256": "a"*64}).encode())
         with (patch.object(module, "PACKAGED_WINDOWS", True),
-              patch.object(updates, "github_api", return_value=[release])):
+              patch.object(updates, "open_release_url", side_effect=public_manifest)):
             self.assertEqual(self.client.post(endpoint).status_code, 403)
             for installed, available in [("4.2.2", True), ("4.2.3", False), ("4.2.4", False)]:
                 with self.subTest(installed=installed), patch.object(module, "INSTALLED_VERSION", installed):

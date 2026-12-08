@@ -5,12 +5,14 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
+from http.client import HTTPException
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-REPO = "nhatlong12311/pharmadesk-goc"
+RELEASES = "https://github.com/nhatlong12311/pharmadesk-updates/releases"
 ASSET = "PharmaDesk-Setup.exe"
 VERSION_FILE = "windows-version.txt"
 _install_lock = threading.Lock()
@@ -32,56 +34,53 @@ def installed_version(root):
     return ""  # Portable builds made before the release channel have no marker.
 
 
-def github_api(endpoint, *, output=None):
-    cli = shutil.which("gh.exe")
-    if not cli:
-        raise ValueError("Để cập nhật trong ứng dụng, cài GitHub CLI rồi chạy gh auth login. Bạn cũng có thể tải bộ cài bằng trình duyệt.")
-    args = [cli, "api", "--hostname", "github.com", f"repos/{REPO}/{endpoint}"]
-    if output is not None:
-        args.extend(["-H", "Accept: application/octet-stream"])
-    try:
-        result = subprocess.run(
-            args, stdin=subprocess.DEVNULL, stdout=output or subprocess.PIPE,
-            stderr=subprocess.DEVNULL, check=True, timeout=600 if output else 15,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            env={**os.environ, "GH_PROMPT_DISABLED": "1"},
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("Chưa tải được bản phát hành. Kiểm tra Internet và tài khoản gh auth login có quyền đọc pharmadesk-goc, hoặc mở trang phát hành.") from exc
-    if output is None:
-        return json.loads(result.stdout)
+class HTTPSRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).scheme.lower() != "https":
+            raise ValueError("Kênh cập nhật yêu cầu kết nối HTTPS.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def installer_release(release):
-    if release.get("draft") or release.get("prerelease"):
-        return None
-    tag = release.get("tag_name", "")
-    version = tag.removeprefix("windows-")
-    if tag == version or not version_parts(version):
-        return None
-    for asset in release.get("assets", []):
-        if asset.get("name") == ASSET and asset.get("state") == "uploaded":
-            digest = asset.get("digest") or ""
-            if (not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
-                    or type(asset.get("id")) is not int or asset["id"] <= 0
-                    or type(asset.get("size")) is not int or asset["size"] <= 0):
-                raise ValueError("GitHub chưa cung cấp đủ thông tin để kiểm tra bộ cài. Hãy thử lại sau.")
-            return version, asset
-    return None
+def open_release_url(url, timeout):
+    request = Request(url, headers={"User-Agent": "PharmaDesk-Updater"})
+    return build_opener(HTTPSRedirect()).open(request, timeout=timeout)
 
 
 def latest_release():
-    # Legacy release tags coexist with the Windows builds. Skip tags without an installer.
-    page = 1
-    while True:
-        releases = github_api(f"releases?per_page=30&page={page}")
-        for release in releases:
-            match = installer_release(release)
-            if match:
-                return match
-        if len(releases) < 30:
-            raise ValueError("Chưa có bản Windows đã đóng gói trên GitHub.")
-        page += 1
+    try:
+        with open_release_url(RELEASES + "/latest/download/windows-update.json", 8) as response:
+            raw = response.read(4097)
+        if len(raw) > 4096:
+            raise ValueError
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError
+        version, size, digest = data.get("version"), data.get("size"), data.get("sha256")
+        if (not version_parts(version) or type(size) is not int or size <= 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise ValueError
+        return version, data
+    except (OSError, HTTPException) as exc:
+        raise ValueError("Chưa kết nối được kênh cập nhật. Bạn vẫn có thể làm việc và kiểm tra lại sau.") from exc
+    except ValueError as exc:
+        raise ValueError("Thông tin bộ cài trên kênh phát hành chưa hợp lệ. Hãy thử lại sau.") from exc
+
+
+def download_installer(version, asset, output):
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with open_release_url(f"{RELEASES}/download/windows-{version}/{ASSET}", 30) as response:
+            while chunk := response.read(256 * 1024):
+                size += len(chunk)
+                if size > asset["size"]:
+                    raise ValueError("Bộ cài vượt quá kích thước đã công bố. Hãy tải lại.")
+                output.write(chunk)
+                digest.update(chunk)
+    except (OSError, HTTPException) as exc:
+        raise ValueError("Chưa tải xong bộ cài. Kiểm tra kết nối Internet và dung lượng trống rồi thử lại.") from exc
+    if size != asset["size"] or digest.hexdigest() != asset["sha256"]:
+        raise ValueError("Bộ cài tải về không khớp SHA-256 hoặc kích thước đã công bố. Hãy tải lại.")
 
 
 def download_and_open(root, cache, expected):
@@ -97,11 +96,7 @@ def download_and_open(root, cache, expected):
         temp = Path(name)
         try:
             with os.fdopen(fd, "wb") as stream:
-                github_api(f"releases/assets/{asset['id']}", output=stream)
-            with temp.open("rb") as stream:
-                if (temp.stat().st_size != asset["size"] or
-                        "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != asset["digest"]):
-                    raise ValueError("Bộ cài tải về không khớp SHA-256 hoặc kích thước trên GitHub. Hãy tải lại.")
+                download_installer(version, asset, stream)
             os.replace(temp, installer)
             subprocess.Popen([str(installer), "/NORESTART", f"/DIR={root}"], cwd=cache,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

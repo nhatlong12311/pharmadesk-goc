@@ -1,4 +1,6 @@
 import hashlib
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,51 +11,54 @@ import windows_updates as updates
 
 class WindowsUpdatesTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
         self.cache = self.root / "cache"
         self.version = "4.2.10"
         self.data = b"installer fixture"
-        self.asset = {"name": updates.ASSET, "id": 123, "state": "uploaded",
-                      "digest": "sha256:" + hashlib.sha256(self.data).hexdigest(), "size": len(self.data)}
-        self.release = {"tag_name": "windows-" + self.version, "assets": [self.asset]}
+        self.asset = {"version": self.version, "sha256": hashlib.sha256(self.data).hexdigest(),
+                      "size": len(self.data)}
 
-    def test_find_published_windows_asset_after_legacy_and_preview_tags(self):
-        pages = [[{"tag_name": "4.0.5"}] * 30,
-                 [dict(self.release, prerelease=True), dict(self.release, draft=True), self.release]]
-        with patch.object(updates, "github_api", side_effect=pages):
+    def public_response(self, url, timeout):
+        if url == updates.RELEASES + "/latest/download/windows-update.json":
+            return io.BytesIO(json.dumps(self.asset).encode())
+        self.assertEqual(url, f"{updates.RELEASES}/download/windows-{self.version}/{updates.ASSET}")
+        return io.BytesIO(self.data)
+
+    def test_check_needs_only_public_https(self):
+        with patch.object(updates, "open_release_url", side_effect=self.public_response):
             self.assertEqual(updates.latest_release(), (self.version, self.asset))
         self.assertGreater(updates.version_parts(self.version), updates.version_parts("4.2.9"))
         self.assertEqual(updates.installed_version(self.root), "")
 
-    def test_install_requires_current_offer_and_verified_download(self):
-        candidate = (self.version, self.asset)
-        with (patch.object(updates, "latest_release", return_value=candidate),
-              patch.object(updates, "github_api", side_effect=lambda _, output: output.write(self.data)) as download,
+    def test_open_only_matching_verified_newer_installer(self):
+        with (patch.object(updates, "open_release_url", side_effect=self.public_response) as fetch,
               patch.object(updates.subprocess, "Popen") as launch):
             with self.assertRaises(ValueError):
                 updates.download_and_open(self.root, self.cache, "4.2.9")
-            download.assert_not_called()
+            self.assertEqual(fetch.call_count, 1)
             updates.download_and_open(self.root, self.cache, self.version)
             self.assertEqual(Path(launch.call_args.args[0][0]).read_bytes(), self.data)
             self.assertIn("/DIR=" + str(self.root), launch.call_args.args[0])
             launch.reset_mock()
-            self.asset["digest"] = "sha256:" + "0" * 64
-            with self.assertRaises(ValueError):
-                updates.download_and_open(self.root, self.cache, self.version)
+            for field, value in (("sha256", "0" * 64), ("size", len(self.data) - 1)):
+                with self.subTest(field=field), patch.dict(self.asset, {field: value}), self.assertRaises(ValueError):
+                    updates.download_and_open(self.root, self.cache, self.version)
             launch.assert_not_called()
             self.assertFalse(list(self.cache.glob("*.part")))
             (self.root / updates.VERSION_FILE).write_text("4.2.11")
-            download.reset_mock()
+            fetch.reset_mock()
             with self.assertRaises(ValueError):
                 updates.download_and_open(self.root, self.cache, self.version)
-            download.assert_not_called()
+            self.assertEqual(fetch.call_count, 1)
 
-    def test_digest_required_and_offline_check_leaves_files_alone(self):
-        self.asset.pop("digest")
-        with self.assertRaises(ValueError):
-            updates.installer_release(self.release)
-        with patch.object(updates.shutil, "which", return_value=None), self.assertRaises(ValueError):
+    def test_invalid_manifest_and_no_network(self):
+        for field, value in (("version", "../setup"), ("size", False), ("sha256", "")):
+            with (self.subTest(field=field), patch.dict(self.asset, {field:value}),
+                  patch.object(updates, "open_release_url", side_effect=self.public_response),
+                  self.assertRaises(ValueError)):
+                updates.latest_release()
+        with patch.object(updates, "open_release_url", side_effect=TimeoutError), self.assertRaises(ValueError):
             updates.latest_release()
         self.assertEqual(list(self.root.iterdir()), [])
