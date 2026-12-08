@@ -327,7 +327,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 </style>
 <link rel="stylesheet" href="/ui/assets/workspace.css">
-<link rel="stylesheet" href="/ui/assets/assistant.css">
 <link rel="stylesheet" href="/ui/assets/catalog-editor.css">
 <link rel="stylesheet" href="/ui/assets/seasonal.css" media="screen">
 <script src="/ui/assets/seasonal.js" defer></script>
@@ -362,7 +361,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </div>
     <div class="app-actions">
       <span class="status" id="status" role="status">SẴN SÀNG</span>
-      <button type="button" id="askAi" class="ask-ai" aria-haspopup="dialog" aria-controls="aiDialog" aria-label="Hỏi PharmaDesk AI"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m10 3 2.1 5.9L18 11l-5.9 2.1L10 19l-2.1-5.9L2 11l5.9-2.1L10 3Z"/><path d="m19 13 1.1 3L23 17l-2.9 1.1L19 21l-1.1-2.9L15 17l2.9-1L19 13Z"/></svg><span>Hỏi <span class="ai-brand-name">PharmaDesk </span>AI</span></button>
       <button type="button" class="app-exit" id="updateButton" aria-haspopup="dialog" aria-controls="updateDialog" hidden>Cập nhật</button>
       <button class="app-exit" type="button" onclick="quitApp()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4"/></svg>Thoát</button>
     </div>
@@ -683,52 +681,6 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <div id="adrForm" style="display:contents"></div>
 <section class="card wide"><h2>Kết quả</h2><div id="adrOut"><div class="tdm-hint" style="margin:0">Điền các mục cần thiết rồi bấm “Tạo báo cáo ADR”. Chỉ cần điền phần bạn có thông tin; phần mềm in thẳng vào mẫu PDF chính thức, đồng thời xuất bản Word để chỉnh sửa.</div></div></section>
 </main>
-
-<dialog class="ai-panel" id="aiDialog" aria-labelledby="aiTitle">
-  <div class="ai-heading">
-    <span class="ai-mark" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m10 3 2.1 5.9L18 11l-5.9 2.1L10 19l-2.1-5.9L2 11l5.9-2.1L10 3Z"/><path d="m19 13 1.1 3L23 17l-2.9 1.1L19 21l-1.1-2.9L15 17l2.9-1L19 13Z"/></svg></span>
-    <h2 id="aiTitle">PharmaDesk AI</h2>
-    <button type="button" class="ai-icon-button" id="aiNew" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" disabled>＋</button>
-    <button type="button" class="ai-icon-button" id="aiClose" aria-label="Đóng trợ lý" title="Đóng">×</button>
-  </div>
-  <details class="ai-settings" id="aiSettings">
-    <summary><span>Nguồn trả lời</span><strong id="aiSource">Tra cứu tích hợp</strong></summary>
-    <label for="aiModel">Chọn nguồn trả lời</label>
-    <div class="ai-model-row">
-      <select id="aiModel"><option value="">Tra cứu tích hợp</option><option value="gemini">Gemini qua mạng</option></select>
-      <button type="button" id="aiRefresh">Làm mới</button>
-    </div>
-    <p id="aiSetup" role="status"></p>
-    <div id="aiCloudSettings" hidden>
-      <label for="aiCloudKey">Khóa API Gemini</label>
-      <input id="aiCloudKey" type="password" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="aiKeyHelp">
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Lấy khóa tại Google AI Studio ↗</a>
-      <p id="aiKeyHelp">Bạn có thể dùng khóa trong phiên này.</p>
-      <div class="ai-key-actions">
-        <button type="button" id="aiRemember" hidden>Ghi nhớ khóa trên máy này</button>
-        <button type="button" id="aiForget" hidden>Quên khóa đã lưu</button>
-      </div>
-      <p id="aiKeyStatus" role="status" hidden></p>
-      <label class="ai-choice"><input type="checkbox" id="aiShareContext">Gửi thông tin phiên (phân hệ, trạng thái và số đếm)</label>
-      <label class="ai-choice"><input type="checkbox" id="aiShareHistory">Gửi kèm tối đa 4 lượt hỏi đáp Gemini kể từ khi bật</label>
-    </div>
-  </details>
-  <div class="ai-scroll" id="aiScroll">
-    <div class="ai-welcome" id="aiWelcome">
-      <h3>Bạn cần hỗ trợ gì?</h3>
-      <button type="button" id="aiUseCloud">Dùng Gemini qua mạng</button>
-      <button type="button">Bước tiếp theo của tôi là gì?</button>
-      <button type="button">Số phiếu PL và PX hiển thị thế nào?</button>
-      <button type="button" id="aiModulePrompt">Hướng dẫn phân hệ này</button>
-    </div>
-    <div id="aiMessages" role="log" aria-label="Hội thoại" aria-live="polite"></div>
-    <p id="aiStatus" class="ai-status" role="status" hidden></p>
-  </div>
-  <form id="aiForm" class="ai-compose">
-    <textarea id="aiInput" aria-label="Câu hỏi cho PharmaDesk AI" maxlength="1600" rows="2" placeholder="Nhập câu hỏi về PharmaDesk…" autofocus></textarea>
-    <div><span id="aiComposeHint">Enter để gửi</span><button type="submit" id="aiSend" disabled>Gửi <span aria-hidden="true">↑</span></button></div>
-  </form>
-</dialog>
 
 <dialog id="themeDialog" class="theme-picker" aria-labelledby="themeTitle">
   <form method="dialog">
@@ -1609,7 +1561,6 @@ async function runTestCompare(){
 </script>
 <script src="/ui/assets/slip-workspace.js"></script>
 <script src="/ui/assets/catalog-editor.js"></script>
-<script src="/ui/assets/assistant.js"></script>
 </body>
 </html>
 

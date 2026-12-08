@@ -63,30 +63,6 @@ Cả hai phân hệ dùng chung tên hiển thị và phân nhóm theo mã dư�
 
 Lựa chọn được lưu trong `Mau tong.xlsx` để dùng lại khi mở phần mềm; tên gốc, hàm lượng và mã dược được giữ lại. Bản mẫu trước lần lưu gần nhất nằm ở `Mau tong.xlsx.bak`. Khi mẫu đang mở trong Excel hoặc đã bị sửa từ cửa sổ khác, phần mềm yêu cầu đóng mẫu hoặc tải lại thông tin thuốc trước khi lưu tiếp.
 
-## Hỏi PharmaDesk AI
-
-Bấm **Hỏi PharmaDesk AI** ở góc phải, nhập câu hỏi rồi nhấn Enter. Shift+Enter xuống dòng. Nút bên dưới câu trả lời mở phân hệ tương ứng. Bạn có thể đóng khung rồi mở lại để tiếp tục. Nút **Cuộc trò chuyện mới** hoặc tải lại trang sẽ xóa hội thoại của tab đó.
-
-**Tra cứu tích hợp** dùng ngay khi mở phần mềm, kể cả khi ngoại tuyến. Chế độ này tìm hướng dẫn có sẵn và đọc các số đếm của phiên. Bạn có thể hỏi “Bước tiếp theo của tôi là gì?” hoặc “Số PL và PX hiển thị thế nào?”.
-
-**Gemini qua mạng** phù hợp với máy cấu hình thấp. Google chạy mô hình Gemini 3.1 Flash-Lite, máy của bạn chỉ cần kết nối Internet.
-
-1. Trong **Hỏi PharmaDesk AI**, chọn **Dùng Gemini qua mạng**. Nếu đang có hội thoại, mở **Nguồn trả lời → Gemini qua mạng**.
-2. Bấm **Lấy khóa tại Google AI Studio**, đăng nhập Google, chọn **Create API key**, chọn dự án và sao chép khóa. [Google AI Studio](https://aistudio.google.com/apikey)
-3. Trở về PharmaDesk, dán khóa vào ô **Khóa API Gemini**. Trên máy cá nhân dùng Windows, bấm **Ghi nhớ khóa trên máy này** để những lần mở sau trợ lý tự chọn Gemini và dùng lại khóa. Nhập câu hỏi rồi bấm **Gửi**. Ví dụ “Số phiếu PL và PX hiển thị thế nào?”.
-
-Mặc định, ứng dụng gửi câu hỏi hiện tại cùng hướng dẫn sử dụng PharmaDesk đến Google. **Gửi thông tin phiên** thêm tên phân hệ, trạng thái và các số đếm. **Gửi kèm tối đa 4 lượt hỏi đáp Gemini** cho phép hỏi tiếp về những lượt kể từ khi bật. Hãy bỏ tên, mã bệnh nhân và các thông tin nhận dạng khỏi câu hỏi. Nếu chọn ghi nhớ, Windows lưu khóa trong Trình quản lý thông tin xác thực của tài khoản đang đăng nhập. Mở **Nguồn trả lời → Gemini qua mạng** để **Quên khóa đã lưu** hoặc dán khóa mới rồi bấm **Cập nhật khóa đã lưu**. Nếu chỉ nhập mà không bấm ghi nhớ, khóa vừa nhập chỉ dùng trong tab hiện tại. Hạn mức và phí áp dụng theo dự án Google. [Hạn mức Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits) · [Bảng giá](https://ai.google.dev/gemini-api/docs/pricing)
-
-**Hỏi đáp bằng mô hình trên máy** cần một mô hình hội thoại cục bộ. Trên Windows, cài và mở [Ollama](https://ollama.com/download/windows), sau đó tải một mô hình bằng PowerShell. Lần tải đầu cần Internet.
-
-```powershell
-ollama pull qwen2.5:3b
-```
-
-Trong khung trợ lý, mở **Nguồn trả lời → Làm mới** rồi chọn tên mô hình. PharmaDesk kết nối đến dịch vụ trên `127.0.0.1:11434`. Nếu dùng LM Studio hoặc llama.cpp, bật máy chủ tương thích OpenAI và đặt biến môi trường `PHARMADESK_AI_PORT` bằng số cổng trước khi mở PharmaDesk.
-
-Với mô hình trên máy, dữ liệu đầu vào gồm câu hỏi, tối đa bốn lượt hỏi đáp trước, tên phân hệ, bước hiện tại và ba số đếm của phiên. PharmaDesk giữ hội thoại trong bộ nhớ của tab. Mô hình được cài riêng với mã nguồn PharmaDesk.
-
 ## Chỉnh sửa và kiểm thử
 
 Từ thư mục dự án trong PowerShell, dùng các lệnh sau để làm việc trong một môi trường Python riêng.
@@ -101,7 +77,6 @@ py -3.12 -m venv .venv
 | Phần cần sửa | Tệp |
 | --- | --- |
 | Giao diện, bố cục và chuyển động | `ui/index.html`, `ui/assets/workspace.css` |
-| Trợ lý PharmaDesk AI | `assistant_ai.py`, `ui/assets/assistant.js`, `ui/assets/assistant.css` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
 | Tra cứu và sửa tên hiển thị, phân nhóm dùng chung | `catalog_store.py`, `ui/assets/catalog-editor.js`, `ui/assets/catalog-editor.css` |

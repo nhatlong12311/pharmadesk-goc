@@ -163,22 +163,21 @@ class Regressions(unittest.TestCase):
             self.assertEqual(Path(args[0][0]), module.ROOT / 'tools/PharmaAutoPhieu/PharmaAutoPhieu_Macro.exe')
             self.assertEqual(kwargs['env']['PHARMADESK_RPT_FOLDER'], str(source))
 
-    def test_chat_requires_session_and_limits_payload(self):
-        body = {"question": "Số phiếu PL hiển thị thế nào?"}
-        self.assertEqual(self.client.post('/api/assistant/chat', json=body).status_code, 403)
-        allowed = self.post('/api/assistant/chat', json=body)
-        self.assertEqual(allowed.status_code, 200)
-        self.assertIn("ba chữ số cuối", allowed.json["answer"])
-        oversized = self.post('/api/assistant/chat', json={"question": "x"*100_000})
-        self.assertEqual(oversized.status_code, 413)
-
-    def test_credential_changes_require_session_and_origin(self):
-        for method in ("PUT", "DELETE"):
-            with self.subTest(method=method):
-                path = "/api/assistant/credential"
-                self.assertEqual(self.client.open(path, method=method).status_code, 403)
-                headers = {"Origin": "https://review.invalid", "X-PharmaDesk-Token": self.appmod.SESSION_TOKEN}
-                self.assertEqual(self.client.open(path, method=method, headers=headers).status_code, 403)
+    def test_removed_assistant_is_not_served(self):
+        with self.client.get('/') as response:
+            self.assertEqual(response.status_code, 200)
+            for marker in (b'id="askAi"', b'id="aiDialog"', b'/assets/assistant.js',
+                           b'/assets/assistant.css'):
+                self.assertNotIn(marker, response.data)
+        for name in ('assistant.js', 'assistant.css'):
+            with self.subTest(asset=name):
+                self.assertEqual(self.client.get(f'/ui/assets/{name}').status_code, 404)
+        for method, path in (('POST', 'chat'), ('GET', 'models'), ('GET', 'credential'),
+                             ('PUT', 'credential'), ('DELETE', 'credential')):
+            with self.subTest(method=method, path=path):
+                response = self.client.open('/api/assistant/' + path, method=method,
+                                            headers={'X-PharmaDesk-Token': self.appmod.SESSION_TOKEN})
+                self.assertEqual(response.status_code, 404)
 
     def test_03_cleanup_preserves_originals(self):
         source = self.scratch/'source'

@@ -27,6 +27,10 @@ UninstallDisplayIcon={app}\PharmaDesk.exe
 Source: "..\dist\PharmaDesk\*"; Excludes: "\Mau tong.xlsx,\RPT\*,\Excel_xuat\*,\Logs\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "..\dist\PharmaDesk\Mau tong.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
+[InstallDelete]
+Type: files; Name: "{app}\ui\assets\assistant.js"
+Type: files; Name: "{app}\ui\assets\assistant.css"
+
 [Icons]
 Name: "{userprograms}\PharmaDesk"; Filename: "{app}\PharmaDesk.exe"; WorkingDir: "{app}"
 
