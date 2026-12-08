@@ -1,12 +1,12 @@
 (() => {
   const header = document.querySelector('.workspace-header');
   const scene = header.querySelector('.season-scene');
-  const greeting = header.querySelector('.christmas-greeting');
+  const greeting = header.querySelector('.season-greeting');
   const picker = document.querySelector('#themeDialog');
   const modeKey = 'pharmadesk.themeMode';
   const themes = [
-    { color: '#98501e', art: 'tangerine' },
-    { color: '#95536d', art: 'cherry-blossom' },
+    { color: '#283c68', art: 'new-year-fireworks', greeting: 'Happy New Year 2026' },
+    { color: '#87282d', art: 'lunar-new-year', greeting: 'Happy Lunar New Year' },
     { color: '#39674c', art: 'seedling' },
     { color: '#964655', art: 'tulip' },
     { color: '#886319', art: 'sunflower' },
@@ -16,7 +16,7 @@
     { color: '#4e587e', art: 'full-moon' },
     { color: '#934730', art: 'maple-leaf' },
     { color: '#745542', art: 'hot-beverage' },
-    { color: '#18594c', art: 'christmas-still-life' },
+    { color: '#18594c', art: 'christmas-still-life', greeting: 'Merry Christmas' },
   ];
 
   let midnightTimer;
@@ -36,6 +36,7 @@
       header.style.removeProperty('--season-color');
       scene.replaceChildren();
       greeting.hidden = true;
+      greeting.textContent = '';
       return;
     }
     const now = new Date();
@@ -48,7 +49,8 @@
       image.alt = '';
       image.src = '/ui/assets/seasons/' + theme.art + '.webp';
       scene.replaceChildren(image);
-      greeting.hidden = month !== 12;
+      greeting.textContent = theme.greeting || '';
+      greeting.hidden = !theme.greeting;
     }
 
     // Use local midnight and recheck after sleep or a system clock change.

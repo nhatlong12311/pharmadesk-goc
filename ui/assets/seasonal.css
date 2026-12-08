@@ -47,15 +47,23 @@
   inset: 5% 13%;
   object-fit: contain;
 }
-/* Photo and velvet tones stay inside the existing December banner. */
+/* Holiday photographs sit behind the controls in the existing heading. */
+.workspace-header[data-month="1"] .module-banner {
+  border-color: #384765;
+  background: linear-gradient(100deg, #142238, #20283e 65%, #080d21);
+}
+.workspace-header[data-month="2"] .module-banner {
+  border-color: #743532;
+  background: linear-gradient(100deg, #642026, #862a2b 65%, #540c14);
+}
 .workspace-header[data-month="12"] .module-banner {
   border-color: #5c4236;
   background:
     linear-gradient(95deg, #16271dbf, #23372ce8 43%, #41201b 100%),
     url("seasons/christmas-pine.webp") left 47% / cover no-repeat;
 }
-[data-month="12"] .season-scene { z-index: -2; }
-[data-month="12"] .season-scene img {
+.module-banner:has(.season-greeting:not([hidden])) .season-scene { z-index: -2; }
+.module-banner:has(.season-greeting:not([hidden])) .season-scene img {
   inset: 0 0 0 auto;
   width: 145%;
   height: 100%;
@@ -63,14 +71,14 @@
   object-position: right center;
   mask-image: linear-gradient(to right, transparent, black 30%);
 }
-[data-month="12"] .screen-heading h1 {
+.module-banner:has(.season-greeting:not([hidden])) h1 {
   color: #fff8ed;
   font-family: Georgia, Cambria, "Times New Roman", serif;
   font-weight: 700;
   letter-spacing: -.025em;
 }
-[data-month="12"] .banner-text p { color: #f1e8d8; }
-[data-month="12"] .session-tools :focus-visible { outline: 2px solid #ffda8b; outline-offset: 2px; }
+.module-banner:has(.season-greeting:not([hidden])) .banner-text p { color: #f1e8d8; }
+.module-banner:has(.season-greeting:not([hidden])) .session-tools :focus-visible { outline: 2px solid #ffda8b; outline-offset: 2px; }
 [data-month="12"] #mergeSteps li[aria-current] {
   background-color: color-mix(in srgb, #bb6c73 12%, var(--card));
   border-color: color-mix(in srgb, #af6972 50%, var(--line));
@@ -117,7 +125,7 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
     radial-gradient(ellipse 38% 15% at 38% 80%, #fffaf1 80%, #d4c7b8 97%, transparent);
   filter: drop-shadow(0 1px 1px #44281240);
 }
-.christmas-greeting {
+.season-greeting {
   display: block;
   margin: 0 0 2px;
   color: #f8dbab;
