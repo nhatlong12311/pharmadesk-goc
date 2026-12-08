@@ -799,9 +799,9 @@ class Regressions(unittest.TestCase):
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             workbook(path, [
-                [f'Số PX: PX26000{index}', f'Số PL: K17PL260001{index}'],
+                ['Số PX: PX260001' if index < 3 else '', f'Số PL: K17PL260001{index}'],
                 ['Kho nhận: ' + ward], ['Ngày 6 Tháng 12 Năm 2026'], ['Cộng khoản: 1'],
-                header, [1, 'REUSE01', 'Mẫu kiểm thử', 'Viên', quantity, quantity * 10],
+                header, [1, 'NA', 'Mẫu kiểm thử', 'Viên', quantity, quantity * 10],
             ])
 
         real_open, real_meta, real_parse = openpyxl.load_workbook, app.meta, merger.pd.ExcelFile.parse
@@ -843,15 +843,16 @@ class Regressions(unittest.TestCase):
         self.assertEqual(Counter(opened), Counter(staged))
         self.assertEqual(preview_reader.call_count, 3)
         self.assertEqual(events, [(stage, name) for name in staged for stage in ('preview', 'parse')])
+        self.assertEqual(result['report']['merge_summary'], {'count': 3, 'wards': wards, 'missing_ward': False})
         preview = result['preview']
         self.assertEqual([row['file'] for row in preview['files']], labels)
         self.assertEqual(preview['wards'], ['Nội', 'Ngoại'])
         for index, row in enumerate(preview['files'][:2], 1):
             self.assertEqual((row['px'], row['px3'], row['pl'], row['kho'], row['ngay'], row['lines']),
-                             (f'PX26000{index}', f'00{index}', f'K17PL260001{index}',
+                             ('PX260001', '001', f'K17PL260001{index}',
                               wards[index - 1], '06/12/2026', '1'))
         self.assertEqual(preview['files'][2], {'file': 'z.xlsx', 'error': preview_error[:120]})
-        item = next(row for row in result['report']['items'] if row['code'] == 'REUSE01')
+        item = next(row for row in result['report']['items'] if row['code'] == 'NA')
         self.assertEqual((item['qty'], item['amount']), (7, 70))
         report = load_workbook(app.OUTS['boi'], read_only=True, data_only=True)
         try:
@@ -1087,8 +1088,9 @@ class Regressions(unittest.TestCase):
         output = self.scratch / 'checked.xlsx'
         job = {'source_dir': folder, 'output': output, 'root': self.root}
         header = ['STT', 'Mã', 'Tên thuốc', 'ĐƠN GIÁ', 'Thành tiền']
-        workbook(src, [['Kho nhận: Nội'], header, [1, 'TEST', 'Thuốc mẫu', '7,5', 20]])
-        self.assertEqual(merge_reports(job, lambda _: None)[0]['qty'], 7.5)
+        workbook(src, [['Kho nhận: Nội'], header, [1, 'NA', 'Thuốc mẫu', '7,5', 20]])
+        record = merge_reports(job, lambda _: None)[0]
+        self.assertEqual((record['code'], record['qty']), ('NA', 7.5))
         expected = output.read_bytes()
         for columns, row, message in [
             (header, [1, None, 'Thuốc', 3, 4], 'Dòng 2: thiếu mã'),

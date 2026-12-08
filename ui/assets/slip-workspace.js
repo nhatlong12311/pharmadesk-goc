@@ -299,12 +299,13 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   $('legacyPreview').open = true;
   $('legacyPreview').hidden = false;
   displayReport(result.report);
-  const finished = 'Đã tổng hợp ' + f(result.preview.files.length) + ' phiếu.' + (saved ? ' Đã lưu ' + f(saved) + ' mã mới vào Sheet2.' : '');
+  const summary = result.report.merge_summary;
+  const finished = 'Đã tổng hợp ' + f(summary.count) + ' phiếu.' + (saved ? ' Đã lưu ' + f(saved) + ' mã mới vào Sheet2.' : '');
   $('slipStatus').textContent = finished;
   $('slipLast').hidden = false;
   if (resultMode) {
     setSlipStep(2);
-    showWardSummary(result.preview.files.length, result.preview.wards, result.preview.files.some(row => !row.kho));
+    showWardSummary(summary.count, summary.wards, summary.missing_ward);
   }
   await openXl();
   // The click may have detected files before the next background scan.

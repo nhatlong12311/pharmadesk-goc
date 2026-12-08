@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 from pathlib import Path
 
 from slip_metadata import OUTPUT_NAMES
@@ -32,10 +33,13 @@ def scan(folder, app_root, config_dir):
         for name in names:
             path = parent / name
             if (name.startswith("~$") or name.casefold() in IGNORED or
-                    path.suffix.lower() not in (".rpt", ".xls", ".xlsx") or path.is_symlink()):
+                    path.suffix.lower() not in (".rpt", ".xls", ".xlsx")):
                 continue
-            if path.is_file():
-                st = path.stat()
+            try:
+                st = path.lstat()
+            except FileNotFoundError:
+                continue  # The producer may have moved a file since the directory listing.
+            if stat.S_ISREG(st.st_mode):
                 files.append((path.relative_to(folder).as_posix(), st.st_size, st.st_mtime_ns))
     files.sort()
     signature = hashlib.sha256(json.dumps([str(folder), files], ensure_ascii=True).encode()).hexdigest()
