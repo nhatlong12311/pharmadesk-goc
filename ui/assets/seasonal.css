@@ -115,3 +115,66 @@
   }
   .season-scene { min-height: 70px; }
 }
+
+/* December details on the brand, heading and button interactions. */
+[data-month="12"] .logo { position: relative; }
+[data-month="12"] .logo::before,
+[data-month="12"] .logo::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 82%;
+  height: 62%;
+  left: 39%;
+  top: -21%;
+  transform: rotate(14deg);
+}
+[data-month="12"] .logo::before {
+  background: linear-gradient(125deg, #fc5e66 12%, #cd2639 54%, #8f1332 93%);
+  clip-path: polygon(6% 78%, 16% 47%, 37% 16%, 54% 6%, 70% 12%, 88% 29%, 96% 48%, 82% 53%, 65% 38%, 68% 75%, 72% 84%);
+}
+[data-month="12"] .logo::after {
+  background:
+    radial-gradient(ellipse 14% 18% at 90% 54%, #fffaf1 80%, #d4c7b8 97%, transparent),
+    radial-gradient(ellipse 38% 15% at 38% 80%, #fffaf1 80%, #d4c7b8 97%, transparent);
+  filter: drop-shadow(0 1px 1px #44281240);
+}
+.christmas-greeting {
+  display: block;
+  margin: 0 0 2px;
+  color: color-mix(in srgb, var(--ink) 70%, #bb413e);
+  font: italic 600 15px/1.25 Georgia, serif;
+}
+.snow-burst {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  z-index: 100000;
+}
+.snow-burst::backdrop { background: transparent; pointer-events: none; }
+.snow-burst span {
+  position: absolute;
+  left: var(--snow-x);
+  top: var(--snow-y);
+  color: #f2fcff;
+  text-shadow: 0 0 2px #327493, 0 1px 2px #275d78;
+  font: 17px/1 "Segoe UI Symbol", sans-serif;
+  animation: seasonal-snow-burst 620ms ease-out both;
+}
+.snow-burst span:nth-child(3n) { color: #b9e6f7; font-size: 13px; }
+@keyframes seasonal-snow-burst {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(.5); }
+  65% { opacity: 1; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow-burst { display: none; }
+}

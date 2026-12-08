@@ -2,6 +2,8 @@
   const header = document.querySelector('.workspace-header');
   const scene = header.querySelector('.season-scene');
   const toggle = header.querySelector('.snow-toggle');
+  const greeting = header.querySelector('.christmas-greeting');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const themes = [
     { color: '#98501e', art: ['tangerine'] },
     { color: '#95536d', art: ['cherry-blossom'] },
@@ -23,8 +25,55 @@
     paused = localStorage.getItem('pharmadesk.pauseSnow') === 'true';
   } catch { /* The control still works when storage is unavailable. */ }
 
+  function clearBursts() {
+    document.querySelectorAll('.snow-burst').forEach(burst => burst.remove());
+  }
+
+  function burstAt(x, y) {
+    if (header.dataset.month !== '12' || paused || reducedMotion.matches) return;
+    const active = document.querySelectorAll('.snow-burst');
+    if (active.length >= 4) active[0].remove();
+    const burst = document.createElement('div');
+    burst.className = 'snow-burst';
+    burst.setAttribute('aria-hidden', 'true');
+    burst.style.setProperty('--snow-x', x + 'px');
+    burst.style.setProperty('--snow-y', y + 'px');
+    for (let i = 0; i < 9; i++) {
+      const flake = document.createElement('span');
+      flake.textContent = i % 3 === 0 ? '•' : '❄︎';
+      const angle = 2 * Math.PI * (i + Math.random() * 0.4) / 9;
+      const distance = 32 + Math.random() * 34;
+      flake.style.setProperty('--dx', Math.cos(angle) * distance + 'px');
+      flake.style.setProperty('--dy', Math.sin(angle) * distance + 'px');
+      flake.style.setProperty('--spin', (Math.random() - 0.5) * 120 + 'deg');
+      burst.append(flake);
+    }
+    // A manual popover can paint over modal dialogs without taking their focus.
+    if (typeof burst.showPopover === 'function') {
+      burst.popover = 'manual';
+      document.body.append(burst);
+      burst.showPopover();
+    } else {
+      (document.activeElement?.closest('dialog[open]') || document.body).append(burst);
+    }
+    setTimeout(() => burst.remove(), 660);
+  }
+
+  document.addEventListener('click', event => {
+    if (header.dataset.month !== '12' || paused || reducedMotion.matches) return;
+    const button = event.target.closest?.('button');
+    if (!button || button === toggle || button.disabled) return;
+    const bounds = button.getBoundingClientRect();
+    const x = event.detail ? event.clientX : bounds.left + bounds.width / 2;
+    const y = event.detail ? event.clientY : bounds.top + bounds.height / 2;
+    // Wait for the button's action so a newly opened dialog stays interactive.
+    requestAnimationFrame(() => burstAt(x, y));
+  }, { capture: true, passive: true });
+  reducedMotion.addEventListener('change', clearBursts);
+
   function setSnowState() {
     header.classList.toggle('snow-paused', paused);
+    if (paused) clearBursts();
     const label = paused ? 'Cho tuyết rơi tiếp' : 'Tạm dừng tuyết rơi';
     toggle.title = label;
     toggle.setAttribute('aria-label', label);
@@ -45,6 +94,8 @@
         return image;
       }));
       toggle.hidden = month !== 12;
+      greeting.hidden = month !== 12;
+      if (month !== 12) clearBursts();
     }
 
     // Use local midnight and recheck after sleep or a system clock change.
