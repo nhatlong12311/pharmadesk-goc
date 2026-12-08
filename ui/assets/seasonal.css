@@ -167,53 +167,141 @@ button.logo { min-height: 0; padding: 0; }
 .theme-choice[aria-pressed="true"] { background: var(--chip); }
 .theme-choice[aria-pressed="true"]::after { content: "✓"; }
 
-/* Painted on the cards so the workflow and its hit targets keep their geometry. */
-body:has(.workspace-header[data-month="12"]) {
-  --winter-flake: url("seasons/winter-flake.webp");
-  --winter-reindeer: url("seasons/winter-reindeer.webp");
-  --winter-fir: url("seasons/winter-fir.webp");
-  --winter-presents: url("seasons/winter-presents.webp");
+/* The December scene uses the edges of a cream greeting card. */
+.workspace-header[data-month="12"] .module-banner {
+  --holiday-title: #42312b;
+  --holiday-description: #554836;
+  --holiday-focus: #943a29;
+  position:relative;
+  min-height: 158px;
+  padding-inline-start: clamp(118px, 11.6vw, 159px);
+  border: 1px solid #d8bd82;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 66% 43%, #fffbed, #fcf4d5);
+  box-shadow: inset 0 0 0 3px #fff9e8;
+}
+.workspace-header[data-month="12"] .module-banner::before,
+.workspace-header[data-month="12"] .module-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-repeat: no-repeat;
+}
+.workspace-header[data-month="12"] .module-banner::before {
+  background-image: url("seasons/card-tree.webp"), url("seasons/card-santa.webp");
+  background-size: auto 97%, auto 96%;
+  background-position: left 11px bottom -3px, right 6px bottom -4px;
+}
+.workspace-header[data-month="12"] .module-banner::after {
+  background-image: url("seasons/card-ornaments.webp"), url("seasons/card-star.webp"), url("seasons/card-star.webp");
+  background-size: min(26%, 325px) auto, 21px auto, 13px auto;
+  background-position: 76% -15px, 40% 31%, 38% 67%;
+}
+.workspace-header[data-month="12"] .banner-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-block: 9px;
+}
+.workspace-header[data-month="12"] .module-banner h1 {
+  font-family: inherit;
+  font-size: clamp(17px, 1.5vw, 23px);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.workspace-header[data-month="12"] .season-greeting {
+  order: -1;
+  display: block;
+  width: min(100%, 10ch);
+  margin: 0 0 7px;
+  color: #b83228;
+  font: 900 clamp(32px, 3.1vw, 45px)/.91 "Bookman Old Style", "URW Bookman", Georgia, serif;
+  letter-spacing: -.034em;
+  text-transform: uppercase;
+}
+.workspace-header[data-month="12"] .season-scene {
+  position: absolute;
+  grid-area: auto;
+  width: max-content;
+  white-space: nowrap;
+  right: clamp(168px, 15.8vw, 214px);
+  bottom: 13px;
+  display: flex;
+  align-items: baseline;
+  gap: .33em;
+  min-height: 0;
+  padding: 3px 12px 4px;
+  border: 1px solid #e6cda7;
+  border-radius: 16px;
+  background: #fbefcf;
+  color: #754432;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  z-index: 0;
+}
+.workspace-header[data-month="12"] .season-scene strong { color: #a12825; }
+.workspace-header[data-month="12"] .session-tools {
+  --card: #fffdf4;
+  --ink: #362e28;
+  --mute: #685a4c;
+  --chip: #f8f2dd;
+  --on-chip: #46382b;
+  --line: #d9c9a6;
+}
+.workspace-header[data-month="12"] .session-tools .ghost {
+  border: 1px solid #dbcaa8;
+  background: #fffaf0;
+  color: #473b31;
 }
 [data-month="12"] #mergeSteps li {
-  --step-ornament: var(--winter-reindeer);
-  background-image: var(--step-ornament), var(--winter-flake), var(--winter-flake);
-  background-position: right 12px center, 66% 18%, 82% 77%;
-  background-size: auto 89%, 10px 10px, 7px 7px;
+  background-image: var(--step-illustration);
+  background-position: right 13px center;
+  background-size: auto 85%;
   background-repeat: no-repeat;
 }
-[data-month="12"] #mergeSteps li:nth-child(2) { --step-ornament: var(--winter-fir); }
-[data-month="12"] #mergeSteps li:nth-child(3) { --step-ornament: var(--winter-presents); }
-
-body:has(.workspace-header[data-month="12"]) main .card:not(.res) {
-  --card-ornament: var(--winter-fir);
-  background-image: var(--card-ornament), var(--winter-flake), var(--winter-flake),
-    var(--winter-flake), var(--winter-flake), var(--winter-flake);
-  background-size: auto 32px, 13px 13px, 8px 8px, 10px 10px, 11px 11px, 7px 7px;
-  background-position: right 16px bottom 2px, 72% 6px, 36% 9px, left 4px top 58%,
-    84% calc(100% - 5px), 24% calc(100% - 4px);
-  background-repeat: no-repeat;
-}
-body:has(.workspace-header[data-month="12"]) main .card:nth-of-type(even) {
-  --card-ornament: var(--winter-reindeer);
-}
-body:has(.workspace-header[data-month="12"]) .slip-toolbar {
-  background-image: var(--winter-flake), var(--winter-flake), var(--winter-flake);
-  background-position: 36% 72%, 51% 20%, 62% 79%;
-  background-size: 13px 13px, 17px 17px, 8px 8px;
-  background-repeat: no-repeat;
-}
-@media (max-width: 650px) {
-  body:has(.workspace-header[data-month="12"]) .slip-toolbar {
-    background-position: 82% 9px, 94% 40%, 61% calc(100% - 3px);
-    background-size: 9px 9px, 11px 11px, 6px 6px;
+[data-month="12"] #mergeSteps li:first-child { --step-illustration: url("seasons/winter-reindeer.webp"); }
+[data-month="12"] #mergeSteps li:nth-child(2) { --step-illustration: url("seasons/card-tree.webp"); }
+[data-month="12"] #mergeSteps li:last-child { --step-illustration: url("seasons/winter-presents.webp"); }
+@media screen and (prefers-color-scheme: light) {
+  html:has(.workspace-header[data-month="12"]) { background: #e6dac0; }
+  body:has(.workspace-header[data-month="12"]) {
+    --bg: #f8f5ed;
+    --card: #fffefa;
+    --line: #ded6c6;
+    border-color: #d6cbb6;
   }
+  [data-month="12"] #mergeSteps li { background-color: #f1ecdd; color: #564a3e; }
+  [data-month="12"] #mergeSteps li[aria-current] { background-color: #f7e5dc; border-color: #cd8c7c; color: #7e2e26; }
+  [data-month="12"] #mergeSteps li[aria-current] span { background-color: #a53229; color: #fff9e8; }
+  body:has(.workspace-header[data-month="12"]) .slip-toolbar { background: #f4eee1; }
+  body:has(.workspace-header[data-month="12"]) #slipRun { background-color: #24533d; color: white; }
+  body:has(.workspace-header[data-month="12"]) .slip-file-type { color: #33543d; background-color: #e7eddf; }
 }
-@media (max-width: 500px) {
-  [data-month="12"] #mergeSteps li {
-    background-position: right 3px top 1px, right 5px bottom 2px, 42% 1px;
-    background-size: auto 15px, 6px 6px, 5px 5px;
+@media (max-width: 1100px) {
+  .workspace-header[data-month="12"] .module-banner { padding-inline-start: 88px; }
+  .workspace-header[data-month="12"] .module-banner::before { background-size: 75px auto, auto 83%; }
+}
+@media (max-width: 880px) {
+  .workspace-header[data-month="12"] .module-banner { padding-inline-start: 18px; }
+  .workspace-header[data-month="12"] .module-banner::before {
+    background-image: url("seasons/card-santa.webp");
+    background-size: auto min(81%, 130px);
+    background-position: right 6px bottom -3px;
   }
-  body:has(.workspace-header[data-month="12"]) #slipOptions {
-    background: var(--winter-reindeer) right 34px bottom / auto 27px no-repeat;
-  }
+  .workspace-header[data-month="12"] .module-banner::after { background-image: url("seasons/card-ornaments.webp"); background-size: 27% auto; background-position: 71% -3px; }
+  .workspace-header[data-month="12"] .season-greeting { width: auto; font-size: 29px; margin-bottom: 6px; }
+  .workspace-header[data-month="12"] .season-scene { position: static; grid-area: art; align-self: start; justify-self: end; margin: 5px 8px 0 0; font-size: 11px; }
+  .workspace-header[data-month="12"] .session-tools { padding-right: 105px; justify-content: flex-start; }
+}
+@media (max-width: 550px) {
+  .workspace-header[data-month="12"] .module-banner { min-height: 168px; padding-inline-start: 12px; }
+  .workspace-header[data-month="12"] .module-banner::before { background-size: 73px auto; background-position: right 7px top 26px; }
+  .workspace-header[data-month="12"] .module-banner::after { display: none; }
+  .workspace-header[data-month="12"] .season-greeting { font-size: 23px; line-height: 1; }
+  .workspace-header[data-month="12"] .session-tools { padding-right: 4px; }
+  .workspace-header[data-month="12"] .season-scene { padding: 2px 6px; }
+  [data-month="12"] #mergeSteps li { background-position: right 2px top 2px; background-size: auto 14px; }
 }
