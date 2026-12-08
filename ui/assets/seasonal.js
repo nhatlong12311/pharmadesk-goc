@@ -4,26 +4,34 @@
   const toggle = header.querySelector('.snow-toggle');
   const greeting = header.querySelector('.christmas-greeting');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const picker = document.querySelector('#themeDialog');
+  const modeKey = 'pharmadesk.themeMode';
+  const snowKey = 'pharmadesk.pauseSnow';
   const themes = [
-    { color: '#98501e', art: ['tangerine'] },
-    { color: '#95536d', art: ['cherry-blossom'] },
-    { color: '#39674c', art: ['seedling'] },
-    { color: '#964655', art: ['tulip'] },
-    { color: '#886319', art: ['sunflower'] },
-    { color: '#955523', art: ['sun'] },
-    { color: '#295e83', art: ['water-wave'] },
-    { color: '#835b81', art: ['lotus'] },
-    { color: '#4e587e', art: ['full-moon'] },
-    { color: '#934730', art: ['maple-leaf'] },
-    { color: '#745542', art: ['hot-beverage'] },
-    { color: '#18594c', art: ['evergreen-tree', 'santa-claus', 'wrapped-gift'] },
+    { color: '#98501e', art: 'tangerine' },
+    { color: '#95536d', art: 'cherry-blossom' },
+    { color: '#39674c', art: 'seedling' },
+    { color: '#964655', art: 'tulip' },
+    { color: '#886319', art: 'sunflower' },
+    { color: '#955523', art: 'sun' },
+    { color: '#295e83', art: 'water-wave' },
+    { color: '#835b81', art: 'lotus' },
+    { color: '#4e587e', art: 'full-moon' },
+    { color: '#934730', art: 'maple-leaf' },
+    { color: '#745542', art: 'hot-beverage' },
+    { color: '#18594c', art: 'christmas-still-life' },
   ];
 
   let midnightTimer;
-  let paused = false;
-  try {
-    paused = localStorage.getItem('pharmadesk.pauseSnow') === 'true';
-  } catch { /* The control still works when storage is unavailable. */ }
+  function readPreference(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function savePreference(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* Apply in this session. */ }
+  }
+
+  let paused = readPreference(snowKey) === 'true';
+  let mode = readPreference(modeKey) === 'default' ? 'default' : 'monthly';
 
   function clearBursts() {
     document.querySelectorAll('.snow-burst').forEach(burst => burst.remove());
@@ -80,26 +88,32 @@
   }
 
   function applyMonth() {
+    clearTimeout(midnightTimer);
+    if (mode === 'default') {
+      delete header.dataset.month;
+      header.style.removeProperty('--season-color');
+      scene.replaceChildren();
+      toggle.hidden = true;
+      greeting.hidden = true;
+      clearBursts();
+      return;
+    }
     const now = new Date();
     const month = now.getMonth() + 1;
     if (header.dataset.month !== String(month)) {
       const theme = themes[month - 1];
       header.dataset.month = String(month);
       header.style.setProperty('--season-color', theme.color);
-      scene.replaceChildren(...theme.art.map(name => {
-        const image = new Image();
-        image.alt = '';
-        image.src = '/ui/assets/seasons/' + name + '.webp';
-        image.className = 'art-' + name;
-        return image;
-      }));
+      const image = new Image();
+      image.alt = '';
+      image.src = '/ui/assets/seasons/' + theme.art + '.webp';
+      scene.replaceChildren(image);
       toggle.hidden = month !== 12;
       greeting.hidden = month !== 12;
       if (month !== 12) clearBursts();
     }
 
     // Use local midnight and recheck after sleep or a system clock change.
-    clearTimeout(midnightTimer);
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     midnightTimer = setTimeout(applyMonth, midnight.getTime() - now.getTime());
   }
@@ -107,14 +121,36 @@
   toggle.addEventListener('click', () => {
     paused = !paused;
     setSnowState();
-    try {
-      localStorage.setItem('pharmadesk.pauseSnow', String(paused));
-    } catch { /* Keep the current session preference. */ }
+    savePreference(snowKey, String(paused));
+  });
+
+  function selectMode(value) {
+    mode = value === 'default' ? 'default' : 'monthly';
+    for (const choice of picker.querySelectorAll('.theme-choice')) {
+      choice.setAttribute('aria-pressed', String(choice.value === mode));
+    }
+    applyMonth();
+  }
+
+  document.querySelector('#chooseTheme').addEventListener('click', () => picker.showModal());
+  picker.querySelector('form').addEventListener('submit', event => {
+    const value = event.submitter?.value;
+    if (value === 'default' || value === 'monthly') {
+      selectMode(value);
+      savePreference(modeKey, mode);
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === modeKey || event.key === null) selectMode(readPreference(modeKey));
+    if (event.key === snowKey || event.key === null) {
+      paused = readPreference(snowKey) === 'true';
+      setSnowState();
+    }
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) applyMonth();
   });
   window.addEventListener('pageshow', applyMonth);
   setSnowState();
-  applyMonth();
+  selectMode(mode);
 })();

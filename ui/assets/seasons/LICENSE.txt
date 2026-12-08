@@ -1,4 +1,4 @@
-Fluent Emoji artwork · https://github.com/microsoft/fluentui-emoji
+Monthly Fluent Emoji illustrations (January–November) · https://github.com/microsoft/fluentui-emoji
 
     MIT License
 

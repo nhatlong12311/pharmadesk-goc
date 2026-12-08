@@ -47,9 +47,38 @@
   inset: 5% 13%;
   object-fit: contain;
 }
-.season-scene .art-evergreen-tree { inset: 0 auto auto 2%; width: 45%; height: 87%; }
-.season-scene .art-santa-claus { inset: 8% auto auto 32%; width: 49%; height: 85%; }
-.season-scene .art-wrapped-gift { inset: auto 7% 1% auto; width: 30%; height: 48%; }
+/* Photo and velvet tones stay inside the existing December banner. */
+.workspace-header[data-month="12"] .module-banner {
+  border-color: #5c4236;
+  background:
+    linear-gradient(95deg, #16271dbf, #23372ce8 43%, #41201b 100%),
+    url("seasons/christmas-pine.webp") left 47% / cover no-repeat;
+}
+[data-month="12"] .season-scene { z-index: -2; }
+[data-month="12"] .season-scene img {
+  inset: 0 0 0 auto;
+  width: 145%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  mask-image: linear-gradient(to right, transparent, black 30%);
+}
+[data-month="12"] .screen-heading h1 {
+  color: #fff8ed;
+  font-family: Georgia, Cambria, "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+[data-month="12"] .banner-text p { color: #f1e8d8; }
+[data-month="12"] .session-tools :focus-visible { outline: 2px solid #ffda8b; outline-offset: 2px; }
+[data-month="12"] #mergeSteps li[aria-current] {
+  background-color: color-mix(in srgb, #bb6c73 12%, var(--card));
+  border-color: color-mix(in srgb, #af6972 50%, var(--line));
+}
+[data-month="12"] #mergeSteps li[aria-current] span { color: #fff; background: #79404c; }
+body:has(.workspace-header[data-month="12"]) .slip-toolbar {
+  background: color-mix(in srgb, #c4797d 9%, var(--surface-container-low));
+}
 
 [data-month="12"] .module-banner::before {
   content: "";
@@ -142,7 +171,7 @@
 .christmas-greeting {
   display: block;
   margin: 0 0 2px;
-  color: color-mix(in srgb, var(--ink) 70%, #bb413e);
+  color: #f8dbab;
   font: italic 600 15px/1.25 Georgia, serif;
 }
 .snow-burst {
@@ -177,4 +206,81 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .snow-burst { display: none; }
+}
+
+/* The original brand mark also opens appearance settings. */
+button.logo { min-height: 0; padding: 0; }
+.theme-picker {
+  width: min(312px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.theme-picker::backdrop { background: var(--scrim); }
+.theme-picker form { display: grid; gap: 6px; }
+.theme-picker-heading, .theme-choice { display: flex; align-items: center; justify-content: space-between; }
+.theme-picker-heading { margin-bottom: 6px; }
+.theme-picker-heading h2 { margin: 0; }
+.theme-picker-heading button { padding: 0; width: 32px; min-height: 32px; font-size: 20px; }
+.theme-choice {
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.theme-choice[aria-pressed="true"] { background: var(--chip); }
+.theme-choice[aria-pressed="true"]::after { content: "✓"; }
+
+/* Painted on the cards so the workflow and its hit targets keep their geometry. */
+body:has(.workspace-header[data-month="12"]) {
+  --winter-flake: url("seasons/winter-flake.webp");
+  --winter-reindeer: url("seasons/winter-reindeer.webp");
+  --winter-fir: url("seasons/winter-fir.webp");
+  --winter-presents: url("seasons/winter-presents.webp");
+}
+[data-month="12"] #mergeSteps li {
+  --step-ornament: var(--winter-reindeer);
+  background-image: var(--step-ornament), var(--winter-flake), var(--winter-flake);
+  background-position: right 12px center, 66% 18%, 82% 77%;
+  background-size: auto 89%, 10px 10px, 7px 7px;
+  background-repeat: no-repeat;
+}
+[data-month="12"] #mergeSteps li:nth-child(2) { --step-ornament: var(--winter-fir); }
+[data-month="12"] #mergeSteps li:nth-child(3) { --step-ornament: var(--winter-presents); }
+
+body:has(.workspace-header[data-month="12"]) main .card:not(.res) {
+  --card-ornament: var(--winter-fir);
+  background-image: var(--card-ornament), var(--winter-flake), var(--winter-flake),
+    var(--winter-flake), var(--winter-flake), var(--winter-flake);
+  background-size: auto 32px, 13px 13px, 8px 8px, 10px 10px, 11px 11px, 7px 7px;
+  background-position: right 16px bottom 2px, 72% 6px, 36% 9px, left 4px top 58%,
+    84% calc(100% - 5px), 24% calc(100% - 4px);
+  background-repeat: no-repeat;
+}
+body:has(.workspace-header[data-month="12"]) main .card:nth-of-type(even) {
+  --card-ornament: var(--winter-reindeer);
+}
+body:has(.workspace-header[data-month="12"]) .slip-toolbar {
+  background-image: var(--winter-flake), var(--winter-flake), var(--winter-flake);
+  background-position: 36% 72%, 51% 20%, 62% 79%;
+  background-size: 13px 13px, 17px 17px, 8px 8px;
+  background-repeat: no-repeat;
+}
+@media (max-width: 650px) {
+  body:has(.workspace-header[data-month="12"]) .slip-toolbar {
+    background-position: 82% 9px, 94% 40%, 61% calc(100% - 3px);
+    background-size: 9px 9px, 11px 11px, 6px 6px;
+  }
+}
+@media (max-width: 500px) {
+  [data-month="12"] #mergeSteps li {
+    background-position: right 3px top 1px, right 5px bottom 2px, 42% 1px;
+    background-size: auto 15px, 6px 6px, 5px 5px;
+  }
+  body:has(.workspace-header[data-month="12"]) #slipOptions {
+    background: var(--winter-reindeer) right 34px bottom / auto 27px no-repeat;
+  }
 }

@@ -322,7 +322,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 @media print {
   main { width: auto; padding: 0; }
   .card { border: 0; }
-  .snow-burst { display: none !important; }
+  .snow-burst, .theme-picker, .theme-picker::backdrop { display: none !important; }
 }
 
 </style>
@@ -336,7 +336,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <header class="workspace-header">
   <div class="topbar">
     <div class="app-brand">
-      <span class="logo" aria-hidden="true"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none"/></svg></span>
+      <button type="button" class="logo" id="chooseTheme" aria-label="Chọn giao diện" title="Chọn giao diện" aria-haspopup="dialog" aria-controls="themeDialog"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none"/></svg></button>
       <span class="brand">Pharma<span>Desk</span></span>
       <span class="version-label" id="ver"></span>
     </div>
@@ -724,6 +724,17 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <form id="aiForm" class="ai-compose">
     <textarea id="aiInput" aria-label="Câu hỏi cho PharmaDesk AI" maxlength="1600" rows="2" placeholder="Nhập câu hỏi về PharmaDesk…" autofocus></textarea>
     <div><span id="aiComposeHint">Enter để gửi</span><button type="submit" id="aiSend" disabled>Gửi <span aria-hidden="true">↑</span></button></div>
+  </form>
+</dialog>
+
+<dialog id="themeDialog" class="theme-picker" aria-labelledby="themeTitle">
+  <form method="dialog">
+    <div class="theme-picker-heading">
+      <h2 id="themeTitle">Giao diện</h2>
+      <button type="submit" class="ghost" value="close" aria-label="Đóng">×</button>
+    </div>
+    <button type="submit" class="theme-choice" value="default" aria-pressed="false">Mặc định</button>
+    <button type="submit" class="theme-choice" value="monthly" aria-pressed="true">Theo tháng</button>
   </form>
 </dialog>
 
