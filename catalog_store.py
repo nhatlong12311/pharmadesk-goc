@@ -54,6 +54,7 @@ def _catalog_snapshot(original):
     # Keying by bytes makes external Excel edits visible even when file timestamps
     # are preserved. The cached dictionaries are internal and never mutated.
     import openpyxl
+    from common import norm
     from Gop_va_sort_AZ import catalog_display_name, is_blank
 
     wb = openpyxl.load_workbook(io.BytesIO(original), rich_text=True)
@@ -87,9 +88,14 @@ def _catalog_snapshot(original):
                              "source_name": _cell_text(name_cell.value),
                              "strength": _cell_text(strength_cell.value)}
             rows_by_code.setdefault(code, []).append((number, raw_group))
+        # Normalize once per workbook revision, after duplicate codes have been
+        # resolved. Entries contain folded code, normalized code/name, and item.
+        search_index = tuple((code.casefold(), norm(code), norm(item["name"]), item)
+                             for code, item in by_code.items())
         return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
                 "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
-                "name_column": name_column, "last_column": last_column}
+                "name_column": name_column, "last_column": last_column,
+                "search_index": search_index}
     finally:
         wb.close()
 
@@ -99,13 +105,14 @@ def search_catalog(path, query=""):
 
     snapshot = _catalog_snapshot(Path(path).read_bytes())
     query = str(query or "").strip()
+    folded_query = query.casefold()
     term = norm(query)
-    items = [item for item in snapshot["by_code"].values()
-             if not term or term in norm(item["code"]) or term in norm(item["name"])]
-    items.sort(key=lambda item: (item["code"].casefold() != query.casefold(), norm(item["code"]) != term,
-                                 not norm(item["code"]).startswith(term), item["code"].casefold()))
+    items = [entry for entry in snapshot["search_index"]
+             if not term or term in entry[1] or term in entry[2]]
+    items.sort(key=lambda entry: (entry[0] != folded_query, entry[1] != term,
+                                  not entry[1].startswith(term), entry[0]))
     return {"ok": True, "revision": snapshot["revision"],
-            "items": [dict(item) for item in items[:CATALOG_SEARCH_LIMIT]],
+            "items": [dict(entry[3]) for entry in items[:CATALOG_SEARCH_LIMIT]],
             "groups": list(snapshot["groups"]), "total": len(snapshot["by_code"]),
             "matched": len(items), "limit": CATALOG_SEARCH_LIMIT}
 
