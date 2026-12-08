@@ -742,7 +742,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <p id="updateCurrent"></p>
   <p id="updateStatus" role="status"></p>
   <div class="bar">
-    <button type="button" class="go" id="installUpdate" hidden>Tải và mở bộ cài</button>
+    <button type="button" class="go" id="installUpdate" hidden>Cập nhật và mở lại</button>
     <button type="button" class="ghost" id="checkUpdate">Kiểm tra lại</button>
     <button type="button" class="ghost" id="closeUpdate">Đóng</button>
   </div>
@@ -1513,7 +1513,7 @@ async function checkWindowsUpdate() {
       toast('Đã có PharmaDesk ' + offeredVersion + '. Bấm “Có bản mới” để cập nhật.', 'ok');
     }
     $('updateStatus').textContent = offeredVersion
-      ? 'Đã có PharmaDesk ' + offeredVersion + '. Bạn có thể tiếp tục làm việc trong khi tải.'
+      ? 'Đã có PharmaDesk ' + offeredVersion + '. Hãy lưu phần đang nhập trước khi cập nhật. PharmaDesk sẽ tự đóng và mở lại.'
       : 'Bạn đang dùng phiên bản mới nhất.';
   } catch (error) {
     offeredVersion = '';
@@ -1531,15 +1531,16 @@ $('installUpdate').addEventListener('click', async () => {
   if (updateBusy || !offeredVersion) return;
   updateBusy = true;
   $('installUpdate').disabled = $('checkUpdate').disabled = true;
+  $('closeUpdate').disabled = true;
   $('updateStatus').textContent = 'Đang tải và kiểm tra bộ cài…';
   try {
     const result = await post('/api/updates/install', {version: offeredVersion});
     if (!result.ok) throw new Error(result.msg);
-    $('updateStatus').textContent = 'Bộ cài đã mở. Hãy lưu công việc, đóng macro, bấm Thoát trong PharmaDesk rồi tiếp tục ở cửa sổ cài đặt.';
+    $('updateStatus').textContent = 'Đang cài bản mới. PharmaDesk sẽ tự mở lại trong thẻ mới.';
     $('installUpdate').hidden = true;
   } catch (error) {
     $('updateStatus').textContent = error.message || 'Chưa mở được bộ cài.';
-  } finally {
+    $('closeUpdate').disabled = false;
     updateBusy = false;
     $('installUpdate').disabled = $('checkUpdate').disabled = false;
   }
