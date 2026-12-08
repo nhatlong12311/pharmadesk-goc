@@ -328,6 +328,8 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <link rel="stylesheet" href="/ui/assets/workspace.css">
 <link rel="stylesheet" href="/ui/assets/assistant.css">
 <link rel="stylesheet" href="/ui/assets/catalog-editor.css">
+<link rel="stylesheet" href="/ui/assets/seasonal.css" media="screen">
+<script src="/ui/assets/seasonal.js" defer></script>
 </head>
 <body>
 <header class="workspace-header">
@@ -380,6 +382,8 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
           </dl>
         </div>
       </div>
+      <div class="season-scene" aria-hidden="true"></div>
+      <button type="button" class="snow-toggle" hidden></button>
     </div>
   </div>
   <ol id="mergeSteps" class="slip-steps" aria-label="Tiến trình tổng hợp phiếu">

@@ -1,0 +1,117 @@
+/* The seasonal artwork shares the module heading across all workspaces. */
+.workspace-header[data-month] .logo,
+.workspace-header[data-month] .tab.on {
+  background: var(--season-color);
+  color: white;
+}
+
+.workspace-header[data-month] .module-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(112px, 15vw, 200px);
+  grid-template-areas: "title art";
+  gap: 0 12px;
+  margin-block: 10px;
+  padding: 0 0 0 clamp(14px, 2vw, 28px);
+  border: 1px solid color-mix(in srgb, var(--season-color) 26%, var(--line));
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 110px 26px at 98% 110%, #fff5 98%, transparent 100%),
+    radial-gradient(ellipse 150px 33px at 103% 100%, #fff3 98%, transparent 100%),
+    linear-gradient(106deg, color-mix(in srgb, var(--season-color) 7%, var(--card)) 12%,
+      color-mix(in srgb, var(--season-color) 18%, var(--card)) 68%, var(--season-color) 100%);
+}
+.workspace-header[data-month] .module-banner:has(.merge-context:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) auto clamp(112px, 15vw, 200px);
+  grid-template-areas: "title tools art";
+}
+[data-month] .banner-text { grid-area: title; padding-block: 10px; }
+[data-month] .session-tools { grid-area: tools; }
+[data-month] .session-metrics { background: var(--card); }
+
+.season-scene:empty { display: none; }
+.season-scene {
+  grid-area: art;
+  align-self: stretch;
+  position: relative;
+  min-height: 82px;
+  pointer-events: none;
+  user-select: none;
+}
+.season-scene img {
+  position: absolute;
+  width: 74%;
+  height: 90%;
+  inset: 5% 13%;
+  object-fit: contain;
+}
+.season-scene .art-evergreen-tree { inset: 0 auto auto 2%; width: 45%; height: 87%; }
+.season-scene .art-santa-claus { inset: 8% auto auto 32%; width: 49%; height: 85%; }
+.season-scene .art-wrapped-gift { inset: auto 7% 1% auto; width: 30%; height: 48%; }
+
+[data-month="12"] .module-banner::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -54px 0 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 8px 9px, #fff 0 1.5px, transparent 2.4px),
+    radial-gradient(circle at 28px 31px, #fffb 0 1px, transparent 2px),
+    radial-gradient(circle at 57px 17px, #fff9 0 1px, transparent 1.8px);
+  background-size: 123px 54px, 77px 54px, 159px 54px;
+  mask-image: linear-gradient(to right, #0003, #000a 55%, black);
+  animation: seasonal-snowfall 4.8s linear infinite;
+}
+@keyframes seasonal-snowfall {
+  to { transform: translateY(54px); }
+}
+.snow-paused .module-banner::before { animation-play-state: paused; }
+.snow-toggle {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #fff8;
+  border-radius: 50%;
+  background: #193e36;
+  color: white;
+}
+.snow-toggle::before {
+  content: "";
+  width: 8px;
+  height: 9px;
+  border-inline: 3px solid currentColor;
+}
+.snow-paused .snow-toggle::before {
+  width: 0;
+  height: 0;
+  border: solid transparent;
+  border-width: 5px 0 5px 8px;
+  border-left-color: currentColor;
+}
+.snow-toggle:hover { background: #285f50; }
+@media (prefers-reduced-motion: reduce) {
+  [data-month="12"] .module-banner::before { animation: none; }
+  .snow-toggle { display: none; }
+}
+@media (max-width: 880px) {
+  .workspace-header[data-month] .module-banner:has(.merge-context:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(104px, 19vw, 150px);
+    grid-template-areas: "title art" "tools tools";
+  }
+  [data-month] .merge-context:not([hidden]) .session-tools {
+    justify-self: start;
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0 10px 10px 0;
+  }
+  .season-scene { min-height: 70px; }
+}
