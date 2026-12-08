@@ -1463,6 +1463,102 @@ class Regressions(unittest.TestCase):
             self.assertEqual((str(by_code['NS001']['name']), by_code['NS001']['group'], by_code['NS001']['qty']),
                              ('Natri clorid 0,9%', '2.1', 3))
 
+    def test_catalog_format_only_round_trip_and_excel(self):
+        from Gop_va_sort_AZ import merge_reports
+        from catalog_store import catalog_name_column, display_name_runs
+        with self.editable_catalog() as root:
+            found = self.catalog_get('NS001')
+            item = found['items'][0]
+            self.assertEqual(item['name_runs'], [['Natri clorid ', False], ['0,9%', True]])
+            runs = [['Natri', True], [' clorid ', False], ['0,9%', True]]
+            def save(revision, runs):
+                response = self.post('/api/catalog/drugs', json=dict(
+                    revision=revision, code=item['code'], name=item['name'], group=item['group'], name_runs=runs))
+                self.assertEqual(response.status_code, 200, response.json)
+                return response.json
+            saved = save(found['revision'], runs)
+            self.assertTrue(saved['changed'])
+            self.assertEqual(self.catalog_get('NS001')['items'][0]['name_runs'], runs)
+            self.assertFalse(save(saved['revision'], runs)['changed'])
+            template = load_workbook(root / 'Mau tong.xlsx', rich_text=True)
+            try:
+                sheet = template['Sheet2']
+                for row in (2, 3):
+                    value = sheet.cell(row, catalog_name_column(sheet)).value
+                    self.assertEqual(display_name_runs(value), tuple(map(tuple, runs)))
+            finally:
+                template.close()
+            source = root / 'source'
+            source.mkdir()
+            workbook(source / 'slip.xlsx', [['Kho nhận: Nội'], ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
+                                           [1, 'NS001', 'Tên nguồn', 'Chai', 3, 12]])
+            path = root / 'out.xlsx'
+            merge_reports({'root': root, 'source_dir': source, 'output': path}, lambda _: None)
+            book = load_workbook(path, rich_text=True)
+            try:
+                printed = next(row[2].value for row in book['In'].iter_rows() if row[1].value == 'NS001')
+                for value in (printed, book['Pivot']['B4'].value):
+                    self.assertEqual(display_name_runs(value), tuple(map(tuple, runs)))
+            finally:
+                book.close()
+            cleared = save(saved['revision'], [[item['name'], False]])
+            self.assertTrue(cleared['changed'])
+            self.assertEqual(self.catalog_get('NS001')['items'][0]['name_runs'], [[item['name'], False]])
+
+    def test_browser_catalog_bold_selected_words_and_reopen(self):
+        from threading import Thread
+        from werkzeug.serving import make_server
+        try:
+            from playwright.sync_api import expect, sync_playwright
+        except ImportError:
+            self.skipTest('Kiểm thử giao diện cần Playwright và Chromium.')
+        with self.editable_catalog() as root, sync_playwright() as driver:
+            executable = shutil.which('chromium') or driver.chromium.executable_path
+            if not Path(executable).is_file():
+                self.skipTest('Chưa cài Chromium cho kiểm thử giao diện.')
+            (root / 'ui').mkdir()
+            shutil.copy2(self.root / 'ui' / 'index.html', root / 'ui')
+            server = make_server('127.0.0.1', 0, self.appmod.app, threaded=True)
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                browser = driver.chromium.launch(executable_path=executable)
+                page = browser.new_page()
+                page.goto(f'http://127.0.0.1:{server.server_port}/')
+                open_editor = page.locator('#openDrugCatalog')
+                open_editor.click()
+                drug = page.locator('#drugCatalogResults [data-code="NS001"]')
+                drug.click()
+                name = page.get_by_role('textbox', name='Tên hiển thị')
+                name.press('Home')
+                name.press('Shift+End')
+                page.keyboard.insert_text('💊 Natri clorid 0,9%')
+                name.press('End')
+                for _ in '0,9%':
+                    name.press('Shift+ArrowLeft')
+                name.press('Control+b')
+                name.press('Home')
+                for _ in '💊 ':
+                    name.press('ArrowRight')
+                for _ in 'Natri':
+                    name.press('Shift+ArrowRight')
+                page.locator('#drugCatalogBold').click()
+                save = page.locator('#drugCatalogSave')
+                with page.expect_response(lambda r: r.url.endswith('/api/catalog/drugs') and r.request.method == 'POST') as posted:
+                    save.click()
+                runs = [['💊 ', False], ['Natri', True], [' clorid ', False], ['0,9%', True]]
+                self.assertEqual(posted.value.json()['item']['name_runs'], runs)
+                expect(save).to_be_disabled()
+                page.locator('#drugCatalogClose').click()
+                open_editor.click()
+                drug.click()
+                self.assertEqual(name.locator('strong').all_text_contents(), ['Natri', '0,9%'])
+                browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
+                server.server_close()
+
     def test_catalog_rejects_stale_revision_unknown_code_and_invalid_input(self):
         with self.editable_catalog() as root:
             template = root / 'Mau tong.xlsx'
@@ -1470,6 +1566,7 @@ class Regressions(unittest.TestCase):
             valid = dict(revision=found['revision'], code='NS001', name='Tên đã chọn', group='Nhóm đã chọn')
             original = template.read_bytes()
             for changes in [{'code': 'NOT_IN_CATALOG'}, {'name': ''}, {'name': '  '},
+                            {'name_runs': [['Khác', True]]}, {'name_runs': [['Tên đã chọn', 1]]},
                             {'name': 'x' * 256}, {'group': ''}, {'group': '\x00'}, {'revision': 123}]:
                 with self.subTest(changes=changes):
                     response = self.post('/api/catalog/drugs', json=dict(valid, **changes))
@@ -1526,22 +1623,33 @@ class Regressions(unittest.TestCase):
             with patch.object(rpt_test, 'ROOT', root), patch.object(rpt_test, 'DATA', root / 'reports'), \
                  patch.object(rpt_test, 'convert_rpt', side_effect=converted), self.crystal_fixture_reader(), \
                  contextlib.redirect_stdout(io.StringIO()):
-                response = self.post('/api/test/compare', data={'after': (io.BytesIO(b'fixture'), 'after.rpt')})
-                self.assertEqual(response.status_code, 200, response.json)
-                self.assertTrue(response.json['ok'], response.json)
-                self.assertEqual(response.json['rows'][0]['name'], name)
-                token = response.json['token']
-                with self.client.get('/api/test/' + token + '/print') as preview:
-                    html = preview.data.decode()
-                self.assertIn('&lt;b&gt;nguyên văn&lt;/b&gt;', html)
-                with self.client.get('/api/test/' + token + '/excel') as output:
-                    book = load_workbook(io.BytesIO(output.data), rich_text=True)
-                try:
-                    rows = [r for r in book['In'].iter_rows() if len(r) > 2 and r[1].value == 'NS001']
-                    self.assertEqual(rows[0][2].value, name)
-                    self.assertEqual(rows[0][2].data_type, 's')
-                finally:
-                    book.close()
+                from catalog_store import display_name_runs
+                literal = '<b>nguyên văn</b>'
+                for bold in (False, True):
+                    runs = [[name.removesuffix(literal), False], [literal, True]] if bold else [[name, False]]
+                    if bold:
+                        formatted = self.post('/api/catalog/drugs', json=dict(
+                            revision=saved.json['revision'], code='NS001', name=name, group='Dung dịch', name_runs=runs))
+                        self.assertEqual(formatted.status_code, 200, formatted.json)
+                    response = self.post('/api/test/compare', data={'after': (io.BytesIO(b'fixture'), 'after.rpt')})
+                    self.assertEqual(response.status_code, 200, response.json)
+                    self.assertTrue(response.json['ok'], response.json)
+                    self.assertEqual(response.json['rows'][0]['name'], name)
+                    self.assertEqual(response.json['rows'][0]['name_runs'], runs)
+                    token = response.json['token']
+                    with self.client.get('/api/test/' + token + '/print') as preview:
+                        html = preview.data.decode()
+                    self.assertIn('&lt;b&gt;nguyên văn&lt;/b&gt;', html)
+                    self.assertEqual('<strong>&lt;b&gt;nguyên văn&lt;/b&gt;</strong>' in html, bold)
+                    with self.client.get('/api/test/' + token + '/excel') as output:
+                        book = load_workbook(io.BytesIO(output.data), rich_text=True)
+                    try:
+                        rows = [r for r in book['In'].iter_rows() if len(r) > 2 and r[1].value == 'NS001']
+                        self.assertEqual(str(rows[0][2].value), name)
+                        self.assertEqual(display_name_runs(rows[0][2].value), tuple(map(tuple, runs)))
+                        self.assertEqual(rows[0][2].data_type, 's')
+                    finally:
+                        book.close()
 
 
 if __name__=='__main__':

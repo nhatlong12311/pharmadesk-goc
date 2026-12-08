@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from lxml import etree
 from openpyxl.utils.cell import range_boundaries, get_column_letter, column_index_from_string
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.cell.rich_text import CellRichText, TextBlock
 
 SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -37,12 +38,47 @@ def catalog_name_column(ws):
 
 
 def catalog_name_override(ws, row, column=None):
-    """Return literal display text, or None to keep the original rich-text name."""
+    """Read the literal override with its formatting, if the drug has one."""
     column = catalog_name_column(ws) if column is None else column
     if column is None:
         return None
     value = ws.cell(row, column).value
-    return str(value).strip() if value is not None and str(value).strip() else None
+    if value is None or not str(value).strip():
+        return None
+    return value if isinstance(value, CellRichText) else str(value).strip()
+
+
+def display_name_runs(value):
+    """Canonical (literal text, bold) pairs for the editor and print preview."""
+    parts = value if isinstance(value, CellRichText) else (value,)
+    runs = []
+    for part in parts:
+        text = str(part)
+        if text:
+            bold = isinstance(part, TextBlock) and bool(part.font.b)
+            if runs and runs[-1][1] == bold:
+                runs[-1] = (runs[-1][0] + text, bold)
+            else:
+                runs.append((text, bold))
+    return tuple(runs)
+
+
+def _validate_runs(name, runs):
+    if not isinstance(runs, list) or not 1 <= len(runs) <= len(name):
+        raise ValueError("Định dạng tên thuốc không hợp lệ.")
+    validated = []
+    for run in runs:
+        if (not isinstance(run, list) or len(run) != 2 or not isinstance(run[0], str)
+                or not run[0] or not isinstance(run[1], bool)):
+            raise ValueError("Định dạng tên thuốc không hợp lệ.")
+        text, bold = run
+        if validated and validated[-1][1] == bold:
+            validated[-1] = (validated[-1][0] + text, bold)
+        else:
+            validated.append((text, bold))
+    if "".join(text for text, _ in validated) != name:
+        raise ValueError("Định dạng chưa khớp với tên hiển thị.")
+    return tuple(validated)
 
 
 def _cell_text(value):
@@ -78,12 +114,12 @@ def _catalog_snapshot(original):
             name_cell, strength_cell = ws.cell(number, 3), ws.cell(number, 6)
             override = catalog_name_override(ws, number, name_column) if name_column else None
             name = override if override is not None else (
-                str(catalog_display_name(name_cell, strength_cell)) if not is_blank(name_cell.value) else "")
+                catalog_display_name(name_cell, strength_cell) if not is_blank(name_cell.value) else "")
             raw_group = _cell_text(ws.cell(number, 15).value)
             group = raw_group or "Khác"
             groups.add(group)
             # Existing merge lookup selects the last row for duplicate codes.
-            by_code[code] = {"code": code, "name": name, "group": group,
+            by_code[code] = {"code": code, "name": str(name), "name_runs": display_name_runs(name), "group": group,
                              "unit": _cell_text(ws.cell(number, 9).value),
                              "source_name": _cell_text(name_cell.value),
                              "strength": _cell_text(strength_cell.value)}
@@ -126,7 +162,7 @@ def _validated_edit_text(value, label):
     return value.strip()
 
 
-def _set_xml_text(row, column, value):
+def _set_xml_text(row, column, value, runs=()):
     reference = f"{get_column_letter(column)}{row.get('r')}"
     cell = next((c for c in row if c.tag == SHEET + "c" and c.get("r") == reference), None)
     if cell is None:
@@ -140,15 +176,23 @@ def _set_xml_text(row, column, value):
     for child in list(cell):
         cell.remove(child)
     cell.set("t", "inlineStr")
-    text = etree.SubElement(etree.SubElement(cell, SHEET + "is"), SHEET + "t")
-    text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
-    text.text = value
+    inline = etree.SubElement(cell, SHEET + "is")
+    formatted = any(bold for _, bold in runs)
+    parts = runs if formatted else ((value, False),)
+    for part, bold in parts:
+        parent = etree.SubElement(inline, SHEET + "r") if formatted else inline
+        if formatted:
+            props = etree.SubElement(parent, SHEET + "rPr")
+            etree.SubElement(props, SHEET + "b", val="1" if bold else "0")
+        text = etree.SubElement(parent, SHEET + "t")
+        text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        text.text = part
     if row.get("spans"):
         first, last = (int(n) for n in row.get("spans").split(":", 1))
         row.set("spans", f"{min(first, column)}:{max(last, column)}")
 
 
-def _edit_workbook(original, destination, snapshot, code, name, group, rename):
+def _edit_workbook(original, destination, snapshot, code, name, group, rename, runs):
     with ZipFile(io.BytesIO(original)) as source, ZipFile(destination, "w") as target:
         workbook = etree.fromstring(source.read("xl/workbook.xml"))
         sheet = next(s for s in workbook.find(SHEET + "sheets") if s.get("name") == "Sheet2")
@@ -172,7 +216,7 @@ def _edit_workbook(original, destination, snapshot, code, name, group, rename):
             if raw_group != group:
                 _set_xml_text(row, 15, group)
             if rename:
-                _set_xml_text(row, column, name)
+                _set_xml_text(row, column, name, runs)
         dimension = ws.find(SHEET + "dimension")
         if dimension is not None:
             c1, r1, c2, r2 = range_boundaries(dimension.get("ref"))
@@ -185,7 +229,7 @@ def _edit_workbook(original, destination, snapshot, code, name, group, rename):
             target.writestr(entry, content)
 
 
-def update_catalog_drug(path, expected_digest, code, name, group):
+def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None):
     """Edit one known code, applying its chosen group/name to duplicate rows too."""
     if not isinstance(expected_digest, str) or not expected_digest:
         raise ValueError("Hãy tải lại danh mục trước khi lưu thuốc.")
@@ -193,6 +237,7 @@ def update_catalog_drug(path, expected_digest, code, name, group):
         raise ValueError("Hãy chọn một mã thuốc có sẵn trong danh mục.")
     name = _validated_edit_text(name, "tên hiển thị")
     group = _validated_edit_text(group, "phân nhóm")
+    runs = _validate_runs(name, name_runs) if name_runs is not None else None
     path = Path(path)
     with _catalog_lock(path):
         original = path.read_bytes()
@@ -202,13 +247,13 @@ def update_catalog_drug(path, expected_digest, code, name, group):
         current = snapshot["by_code"].get(code)
         if current is None:
             raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
-        rename = name != current["name"]
+        rename = name != current["name"] or (runs is not None and runs != current["name_runs"])
         changed = rename or any(raw_group != group for _, raw_group in snapshot["rows_by_code"][code])
         if not changed:
             return {"revision": snapshot["revision"], "item": dict(current), "changed": False}
         with tempfile.TemporaryDirectory(dir=path.parent, prefix=".catalog-") as tmp:
             new = Path(tmp) / path.name
-            _edit_workbook(original, new, snapshot, code, name, group, rename)
+            _edit_workbook(original, new, snapshot, code, name, group, rename, runs or ())
             updated = new.read_bytes()
             # Parse before replacing the live file so malformed edits cannot be published.
             updated_snapshot = _catalog_snapshot(updated)

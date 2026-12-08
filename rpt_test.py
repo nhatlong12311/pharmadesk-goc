@@ -45,7 +45,7 @@ PRINT_TEMPLATE = """<!doctype html><html lang="vi"><meta charset="utf-8"><title>
 <button onclick="window.print()">In kết quả</button><h2>{{title}}</h2>
 
 <table><thead><tr><th>Nhóm</th><th>Mã</th><th>Tên thuốc</th><th>Thực xuất</th><th>ĐVT</th><th>Đơn giá</th></tr></thead><tbody>
-{% for r in rows %}<tr><td>{{r.group}}</td><td>{{r.code}}</td><td>{{r.name}}</td><td>{{'%g'|format(r.qty)}}</td><td>{{r.unit or ''}}</td><td>{{'%g'|format(r.price)}}</td></tr>{% else %}<tr><td colspan="6">Không có chênh lệch.</td></tr>{% endfor %}</tbody></table></html>"""
+{% for r in rows %}<tr><td>{{r.group}}</td><td>{{r.code}}</td><td>{% for text, bold in r.name_runs %}{% if bold %}<strong>{{text}}</strong>{% else %}{{text}}{% endif %}{% endfor %}</td><td>{{'%g'|format(r.qty)}}</td><td>{{r.unit or ''}}</td><td>{{'%g'|format(r.price)}}</td></tr>{% else %}<tr><td colspan="6">Không có chênh lệch.</td></tr>{% endfor %}</tbody></table></html>"""
 
 def make_blueprint():
     bp=Blueprint('rpt_test',__name__)
@@ -76,9 +76,9 @@ def make_blueprint():
                     for key, source in paths.items():
                         shutil.copy2(source,DATA/(token+'_'+key+'.xls'))
                     return jsonify(ok=False,msg=str(e),diagnostic_token=token)
-            # The workbook retains catalog rich text. HTML and JSON need the
-            # complete display name as a string rather than openpyxl text runs.
-            response_rows=[dict(row,name=str(row["name"])) for row in rows]
+            # Keep the plain JSON name for existing clients and share literal runs with both previews.
+            from catalog_store import display_name_runs
+            response_rows = [dict(row, name=str(row["name"]), name_runs=display_name_runs(row["name"])) for row in rows]
             html=render_template_string(PRINT_TEMPLATE,rows=response_rows,title=title)
             (DATA/(token+'.html')).write_text(html,encoding='utf-8')
             return jsonify(ok=True,rows=response_rows,token=token)

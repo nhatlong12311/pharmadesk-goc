@@ -55,7 +55,7 @@ Trong **Tổng hợp phiếu thuốc**, bấm **Danh mục thuốc**. Bạn cũn
 
 1. Nhập mã dược hoặc một phần tên thuốc vào ô tìm kiếm. Có thể tìm tên không dấu.
 2. Chọn đúng thuốc trong danh sách. Mã dược, tên gốc, hàm lượng và đơn vị tính giúp đối chiếu trước khi sửa.
-3. Sửa **Tên hiển thị**, ví dụ `Nước muối sinh lý 0,9% (chai 500 ml)`. Nhập đầy đủ phần tên và hàm lượng bạn muốn dùng; tên đã chỉnh không bị tự nối thêm hàm lượng gốc.
+3. Sửa **Tên hiển thị**, ví dụ `Nước muối sinh lý 0,9% (chai 500 ml)`. Nhập đầy đủ phần tên và hàm lượng bạn muốn dùng. Bôi chọn một hoặc nhiều từ rồi bấm **Đậm** hoặc **Ctrl+B**. Chọn lại đoạn đó và bấm lần nữa để bỏ đậm.
 4. Ở **Phân nhóm**, chọn nhóm có sẵn hoặc nhập nhóm mới, rồi bấm **Lưu thay đổi**.
 5. Bấm **Tổng hợp** lại ở Tổng hợp phiếu hoặc Trừ tổng để tạo kết quả theo thông tin vừa lưu. Việc lưu danh mục không tự chạy chuyển đổi RPT.
 

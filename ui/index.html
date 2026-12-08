@@ -467,9 +467,13 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
           <div><dt>Đơn vị tính</dt><dd id="drugCatalogUnit"></dd></div>
         </dl>
         <div class="drug-catalog-field">
-          <label for="drugCatalogName">Tên hiển thị <span aria-hidden="true">*</span></label>
-          <input id="drugCatalogName" type="text" maxlength="255" required autocomplete="off" aria-describedby="drugCatalogNameHint">
-          <p id="drugCatalogNameHint">Nhập đầy đủ tên muốn hiện trên phiếu, gồm hàm lượng nếu cần. Phiếu sẽ dùng đúng tên này.</p>
+          <div class="drug-name-heading">
+            <span id="drugCatalogNameLabel">Tên hiển thị <span aria-hidden="true">*</span></span>
+            <button id="drugCatalogBold" type="button" aria-pressed="false" aria-controls="drugCatalogName" aria-keyshortcuts="Control+B Meta+B" title="In đậm (Ctrl+B)">Đậm</button>
+          </div>
+          <div id="drugCatalogName" contenteditable="true" role="textbox" aria-labelledby="drugCatalogNameLabel" aria-required="true" aria-describedby="drugCatalogNameHint drugCatalogNameError" spellcheck="false"></div>
+          <p id="drugCatalogNameHint">Bôi chọn phần tên hoặc hàm lượng muốn nhấn mạnh, rồi bấm Đậm hoặc Ctrl+B.</p>
+          <p id="drugCatalogNameError" hidden>Tên hiển thị tối đa 255 ký tự.</p>
         </div>
         <div class="drug-catalog-field">
           <label for="drugCatalogGroup">Phân nhóm <span aria-hidden="true">*</span></label>
@@ -1589,7 +1593,15 @@ async function runTestCompare(){
   testResultToken=r.token;document.getElementById('testExcel').href='/api/test/'+r.token+'/excel';document.getElementById('testPrint').href='/api/test/'+r.token+'/print';document.getElementById('testLinks').hidden=false;
   const table=document.createElement('table'),head=table.createTHead().insertRow();
   ['Nhóm','Mã thuốc','Tên thuốc / hàm lượng','Thực xuất','ĐVT','Đơn giá'].forEach(x=>{const c=document.createElement('th');c.textContent=x;head.appendChild(c)});
-  const body=table.createTBody();r.rows.forEach((x,i)=>{const row=body.insertRow();[x.group,x.code,x.name,x.qty,x.unit,x.price].forEach(v=>{row.insertCell().textContent=typeof v==='number'?v.toLocaleString('vi-VN',{maximumFractionDigits:6}):v})});
+  const body=table.createTBody();
+  for(const item of r.rows){
+   const row=body.insertRow();
+   for(const key of ['group','code','name','qty','unit','price']){
+    const cell=row.insertCell(), value=item[key];
+    if(key==='name') renderDrugName(cell,item.name_runs);
+    else cell.textContent=typeof value==='number'?value.toLocaleString('vi-VN',{maximumFractionDigits:6}):value;
+   }
+  }
   document.getElementById('testPreview').appendChild(table);
  }catch(e){msg.textContent='Không tạo kết quả: '+e.message;}
  finally{btn.disabled=false;before.disabled=false;after.disabled=false;}
