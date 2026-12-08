@@ -22,7 +22,7 @@ Xem [hướng dẫn hiệu chỉnh và kiểm tra kết quả](tools/PharmaAutoP
 
 1. Tải bộ cài Windows x64 từ [PharmaDesk-Setup.exe](https://github.com/nhatlong12311/pharmadesk-updates/releases/latest/download/PharmaDesk-Setup.exe). Các máy thành viên chỉ cần có Internet.
 2. Nếu đang dùng bản ZIP hoặc bản cập nhật cũ yêu cầu GitHub CLI, lưu công việc, đóng macro, bấm **Thoát** rồi chạy bộ cài này một lần. Chọn **đúng thư mục đang chứa PharmaDesk.exe** để dùng tiếp danh mục thuốc, phiếu RPT và báo cáo tại đó. Máy mới có thể dùng thư mục mặc định.
-3. Từ lần sau, khi mở PharmaDesk, thông báo **Có bản mới** sẽ xuất hiện nếu có phiên bản cao hơn. Bấm **Tải và mở bộ cài**. Sau khi tải và kiểm tra xong, lưu công việc, đóng macro và bấm **Thoát**. Chọn **Cập nhật → Kiểm tra lại** để kiểm tra thủ công.
+3. Từ lần sau, khi mở PharmaDesk, thông báo **Có bản mới** sẽ xuất hiện nếu có phiên bản cao hơn. Lưu phần đang nhập và chọn **Cập nhật và mở lại**. Sau khi tải và kiểm tra bộ cài, PharmaDesk tự thoát, cập nhật tại chỗ và mở lại. Nếu cửa sổ Ngủ xuất phiếu đang mở, đóng macro trước. Bản cũ còn hiển thị **Tải và mở bộ cài** cần bấm **Thoát** một lần khi nâng cấp sang phiên bản hỗ trợ thao tác mới. Chọn **Cập nhật → Kiểm tra lại** để kiểm tra thủ công.
 
 GitHub Actions build và kiểm thử Windows khi có thay đổi trên `main`. Bản phát hành công khai có hai tệp do quy trình tải lên, gồm bộ cài và `windows-update.json` chứa phiên bản, kích thước, SHA-256. Máy thành viên chỉ đọc các tệp này qua HTTPS.
 

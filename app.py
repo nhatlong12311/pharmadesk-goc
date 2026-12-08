@@ -54,6 +54,9 @@ LOCK = threading.Lock()
 PACKAGED_WINDOWS = IS_WIN and getattr(sys, "frozen", False)
 INSTALLED_VERSION = windows_updates.installed_version(ROOT) if PACKAGED_WINDOWS else ""
 VERSION = "V" + INSTALLED_VERSION if INSTALLED_VERSION else "V4.0"
+_activity_lock = threading.Lock()
+_active_posts = 0
+_updating = False
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
@@ -76,6 +79,18 @@ def validate_request():
             request.max_content_length = 4096
         if request.is_json and not isinstance(request.get_json(silent=True), dict):
             return jsonify(ok=False, msg='Nội dung yêu cầu phải là một đối tượng JSON.'), 400
+        if PACKAGED_WINDOWS:
+            global _active_posts, _updating
+            with _activity_lock:
+                if _updating:
+                    return jsonify(ok=False, msg="PharmaDesk đang chuẩn bị cập nhật."), 409
+                if request.endpoint == "install_update":
+                    if _active_posts:
+                        return jsonify(ok=False, msg="Có tác vụ đang chạy. Hãy chờ hoàn tất rồi cập nhật."), 409
+                    _updating = g.update_request = True
+                else:
+                    _active_posts += 1
+                    g.active_post = True
         if request.path in _STAGING_MUTATIONS:
             if not LOCK.acquire(blocking=False):
                 return jsonify(ok=False, msg='Đang tổng hợp. Vui lòng chờ rồi thử lại.'), 409
@@ -84,6 +99,13 @@ def validate_request():
 
 @app.teardown_request
 def release_staging_lock(error=None):
+    global _active_posts, _updating
+    if g.pop("active_post", False):
+        with _activity_lock:
+            _active_posts -= 1
+    if g.pop("update_request", False) and not getattr(g, "installer_ready", False):
+        with _activity_lock:
+            _updating = False
     if getattr(g, 'staging_locked', False):
         g.staging_locked = False
         LOCK.release()
@@ -130,8 +152,12 @@ def install_update():
     if not PACKAGED_WINDOWS:
         return jsonify(ok=False, msg="Cập nhật dùng cho bản EXE trên Windows."), 400
     expected = (request.get_json(silent=True) or {}).get("version")
+    if windows_updates.macro_running():
+        return jsonify(ok=False, msg="Hãy đóng cửa sổ Ngủ xuất phiếu rồi bấm cập nhật lại."), 409
     windows_updates.download_and_open(ROOT, CONFIG_DIR.parent / "Updates", expected)
-    return jsonify(ok=True)
+    response = quit_app()
+    g.installer_ready = True
+    return response
 
 
 def listing(folder, exts):

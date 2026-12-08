@@ -77,6 +77,11 @@ jobs:
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
           }
+      - name: Verify automatic close, silent install and restart
+        shell: pwsh
+        run: |
+          & .\.pharmadesk-build-3.12\Scripts\python.exe tests/windows_update_handoff.py --verify (Join-Path $env:RUNNER_TEMP 'PharmaDesk test') dist/installer/PharmaDesk-Setup.exe "4.2.$env:GITHUB_RUN_NUMBER"
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         with:
           name: pharmadesk-windows

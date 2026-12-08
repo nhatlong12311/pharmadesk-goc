@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import tempfile
 import threading
+import time
 from http.client import HTTPException
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -83,6 +85,43 @@ def download_installer(version, asset, output):
         raise ValueError("Bộ cài tải về không khớp SHA-256 hoặc kích thước đã công bố. Hãy tải lại.")
 
 
+def macro_running():
+    import pywintypes
+    import win32event
+
+    try:
+        handle = win32event.OpenMutex(0x00100000, False, r"Local\PharmaAutoPhieu.Desktop.v1")
+    except pywintypes.error as exc:
+        if exc.winerror == 2:  # ERROR_FILE_NOT_FOUND
+            return False
+        raise
+    handle.Close()
+    return True
+
+
+def launch_verified_installer(installer, root):
+    import win32event
+
+    nonce = secrets.token_hex(16)
+    ready = win32event.CreateEvent(None, True, False, r"Local\PharmaDesk.Update." + nonce)
+    try:
+        process = subprocess.Popen(
+            [str(installer), "/SILENT", "/NORESTART", f"/DIR={root}", "/PDUPDATE=" + nonce],
+            cwd=installer.parent, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            if win32event.WaitForSingleObject(ready, 150) == win32event.WAIT_OBJECT_0:
+                return
+            if process.poll() is not None:
+                break
+        raise ValueError("Bộ cài chưa sẵn sàng. PharmaDesk vẫn đang mở. Bạn có thể thử lại.")
+    finally:
+        ready.Close()
+
+
 def download_and_open(root, cache, expected):
     if not _install_lock.acquire(blocking=False):
         raise ValueError("PharmaDesk đang chuẩn bị bộ cài. Vui lòng chờ.")
@@ -98,8 +137,7 @@ def download_and_open(root, cache, expected):
             with os.fdopen(fd, "wb") as stream:
                 download_installer(version, asset, stream)
             os.replace(temp, installer)
-            subprocess.Popen([str(installer), "/NORESTART", f"/DIR={root}"], cwd=cache,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            launch_verified_installer(installer, root)
         finally:
             temp.unlink(missing_ok=True)
         for older in cache.glob("PharmaDesk-Setup-*.exe"):
@@ -113,7 +151,7 @@ def download_and_open(root, cache, expected):
 
 
 def mark_running():
-    # Inno Setup waits for the user to finish work and exit before replacing files.
+    # Inno Setup waits for this process to release its files before installation.
     import ctypes
     from ctypes import wintypes
     create_mutex = ctypes.windll.kernel32.CreateMutexW

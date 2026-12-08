@@ -63,6 +63,28 @@ class Regressions(unittest.TestCase):
     def test_01_existing_staging_survives_import(self):
         self.assertTrue(self.staging_survived_import)
 
+    def test_windows_update_closes_only_after_verified_handoff(self):
+        module = self.appmod
+        with (patch.object(module, 'PACKAGED_WINDOWS', True),
+              patch.object(module, '_updating', False),
+              patch.object(module.windows_updates, 'macro_running', return_value=False) as macro,
+              patch.object(module.windows_updates, 'download_and_open') as prepare,
+              patch.object(module, 'quit_app', return_value=({'ok': True}, 200)) as quit_app):
+            with patch.object(module, '_active_posts', 1):
+                self.assertEqual(self.post('/api/updates/install').status_code, 409)
+            macro.return_value = True
+            self.assertEqual(self.post('/api/updates/install').status_code, 409)
+            prepare.assert_not_called()
+            macro.return_value = False
+            prepare.side_effect = ValueError("Bộ cài chưa sẵn sàng.")
+            self.assertEqual(self.post('/api/updates/install').status_code, 400)
+            quit_app.assert_not_called()
+            self.assertFalse(module._updating)
+            prepare.side_effect = None
+            self.assertEqual(self.post('/api/updates/install').status_code, 200)
+            quit_app.assert_called_once()
+            self.assertEqual(self.post('/api/updates/install').status_code, 409)
+
     def test_02_mutations_require_token_and_origin(self):
         self.assertEqual(self.client.post('/api/reset-session').status_code, 403)
         response = self.post('/api/reset-session', headers={'Origin':'https://review.invalid'})

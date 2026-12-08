@@ -34,13 +34,13 @@ class WindowsUpdatesTests(unittest.TestCase):
 
     def test_open_only_matching_verified_newer_installer(self):
         with (patch.object(updates, "open_release_url", side_effect=self.public_response) as fetch,
-              patch.object(updates.subprocess, "Popen") as launch):
+              patch.object(updates, "launch_verified_installer") as launch):
             with self.assertRaises(ValueError):
                 updates.download_and_open(self.root, self.cache, "4.2.9")
             self.assertEqual(fetch.call_count, 1)
             updates.download_and_open(self.root, self.cache, self.version)
-            self.assertEqual(Path(launch.call_args.args[0][0]).read_bytes(), self.data)
-            self.assertIn("/DIR=" + str(self.root), launch.call_args.args[0])
+            self.assertEqual(launch.call_args.args[0].read_bytes(), self.data)
+            self.assertEqual(launch.call_args.args[1], self.root)
             launch.reset_mock()
             for field, value in (("sha256", "0" * 64), ("size", len(self.data) - 1)):
                 with self.subTest(field=field), patch.dict(self.asset, {field: value}), self.assertRaises(ValueError):
