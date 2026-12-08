@@ -755,8 +755,7 @@ def run_slips(inspect_only=False):
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)
             preview = preview_rows(excel, mapping, preview_metadata)
-            numbers = {str(row.get("px") or "").strip() for row in preview["files"]}
-            summary = {"count": len(numbers - {""}) or len(preview["files"]), "wards": preview["wards"]}
+            summary = catalog["summary"]
             report["merge_summary"] = summary
             atomic_write_json(CONFIG_DIR / f"MergeSummary-{mode}.json",
                               {"revision": report["revision"], "summary": summary})

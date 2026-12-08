@@ -339,6 +339,8 @@ def write_merge_report(job, log=print):
     slip_groups = defaultdict(list)
     preview_reader = job.get("preview_reader")
     preview_metadata = job.get("preview_metadata")
+    # Preserve literal Crystal codes like "NA", while leaving genuinely empty cells missing.
+    parse_options = {"header": None, "dtype": object, "keep_default_na": False, "na_values": [""]}
     for file_index, path in enumerate(files, 1):
         file_t0 = time.perf_counter()
         profile_event("DANG_DOC_FILE", f"{file_index}/{len(files)} | {path.name}")
@@ -347,15 +349,14 @@ def write_merge_report(job, log=print):
             engine = "xlrd" if path.suffix.lower() == ".xls" else "openpyxl"
             if callable(preview_reader) and preview_metadata is not None:
                 with pd.ExcelFile(path, engine=engine) as excel_file:
-                    # Read original cell values before pandas converts NA-like strings
-                    # and resets read-only worksheet dimensions during parse.
+                    # Read original worksheet dimensions before pandas resets them during parse.
                     try:
                         preview_metadata[path.name] = preview_reader(path, excel_file.book)
                     except Exception as exc:
                         preview_metadata[path.name] = {"error": str(exc)[:120]}
-                    raw = excel_file.parse(header=None, dtype=object)
+                    raw = excel_file.parse(**parse_options)
             else:
-                raw = pd.read_excel(path, header=None, dtype=object, engine=engine)
+                raw = pd.read_excel(path, engine=engine, **parse_options)
             profile_event("DOC_XLS_XONG", f"{path.name} | {time.perf_counter()-read_t0:.2f}s | {raw.shape[0]} dong x {raw.shape[1]} cot")
             if raw.empty:
                 log(f"Bo qua {path.name}: file rong.")
@@ -852,6 +853,9 @@ def _render_prepared_report(job, prepared, log, profile_event):
     log(f"So ma thuoc sau khi tong hop: {len(records)}")
     log("Sheet In da sap xep phan nhom A-Z, sau do ma thuoc A-Z.")
     log(f"File ket qua: {output_path}")
+    if review is not None:
+        review["summary"] = {"count": file_count, "wards": khos,
+                             "missing_ward": any(not meta["khoa"] for meta in group_meta)}
     if review is not None and review.get("items"):
         # Keep only the current review batch. The renderer reads these objects
         # without mutating them, so a staged update can be retried safely.

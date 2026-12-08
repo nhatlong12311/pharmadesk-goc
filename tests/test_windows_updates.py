@@ -53,6 +53,24 @@ class WindowsUpdatesTests(unittest.TestCase):
                 updates.download_and_open(self.root, self.cache, self.version)
             self.assertEqual(fetch.call_count, 1)
 
+    def test_retry_rechecks_manifest_and_reuses_only_intact_download(self):
+        with (patch.object(updates, "open_release_url", side_effect=self.public_response) as fetch,
+              patch.object(updates, "launch_verified_installer", side_effect=[ValueError("busy"), None, None]) as launch):
+            with self.assertRaisesRegex(ValueError, "busy"):
+                updates.download_and_open(self.root, self.cache, self.version)
+            installer = launch.call_args.args[0]
+            fetch.reset_mock()
+            updates.download_and_open(self.root, self.cache, self.version)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list],
+                             [updates.RELEASES + "/latest/download/windows-update.json"])
+            self.assertEqual(launch.call_count, 2)
+            installer.write_bytes(b"X" * len(self.data))
+            fetch.reset_mock()
+            updates.download_and_open(self.root, self.cache, self.version)
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(installer.read_bytes(), self.data)
+            self.assertEqual(launch.call_count, 3)
+
     def test_invalid_manifest_and_no_network(self):
         for field, value in (("version", "../setup"), ("size", False), ("sha256", "")):
             with (self.subTest(field=field), patch.dict(self.asset, {field:value}),

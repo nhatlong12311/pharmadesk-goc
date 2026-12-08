@@ -85,6 +85,15 @@ def download_installer(version, asset, output):
         raise ValueError("Bộ cài tải về không khớp SHA-256 hoặc kích thước đã công bố. Hãy tải lại.")
 
 
+def cached_installer_matches(installer, asset):
+    try:
+        with installer.open("rb") as stream:
+            return (os.fstat(stream.fileno()).st_size == asset["size"]
+                    and hashlib.file_digest(stream, "sha256").hexdigest() == asset["sha256"])
+    except OSError:
+        return False
+
+
 def macro_running():
     import pywintypes
     import win32event
@@ -131,15 +140,16 @@ def download_and_open(root, cache, expected):
             raise ValueError("Phiên bản đã thay đổi. Hãy kiểm tra cập nhật lại.")
         cache.mkdir(parents=True, exist_ok=True)
         installer = cache / f"PharmaDesk-Setup-{version}.exe"
-        fd, name = tempfile.mkstemp(suffix=".part", dir=cache)
-        temp = Path(name)
-        try:
-            with os.fdopen(fd, "wb") as stream:
-                download_installer(version, asset, stream)
-            os.replace(temp, installer)
-            launch_verified_installer(installer, root)
-        finally:
-            temp.unlink(missing_ok=True)
+        if not cached_installer_matches(installer, asset):
+            fd, name = tempfile.mkstemp(suffix=".part", dir=cache)
+            temp = Path(name)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    download_installer(version, asset, stream)
+                os.replace(temp, installer)
+            finally:
+                temp.unlink(missing_ok=True)
+        launch_verified_installer(installer, root)
         for older in cache.glob("PharmaDesk-Setup-*.exe"):
             if older != installer and version_parts(older.stem.removeprefix("PharmaDesk-Setup-")):
                 try:
