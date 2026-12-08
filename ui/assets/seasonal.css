@@ -49,8 +49,18 @@
 }
 /* Holiday photographs sit behind the controls in the existing heading. */
 .workspace-header[data-month="1"] .module-banner {
-  border-color: #384765;
-  background: linear-gradient(100deg, #142238, #20283e 65%, #080d21);
+  --card: #fffcf6;
+  --chip: #f4e9d5;
+  --on-chip: #453521;
+  --ink: #382c20;
+  --mute: #63523e;
+  --line: #cdbb9e;
+  --holiday-title: var(--ink);
+  --holiday-description: var(--mute);
+  --holiday-greeting: #73501d;
+  --holiday-focus: #76511d;
+  border-color: var(--line);
+  background: linear-gradient(100deg, #fffaf0, #fff4df 64%, #f7e6c9);
 }
 .workspace-header[data-month="2"] .module-banner {
   border-color: #743532;
@@ -72,13 +82,13 @@
   mask-image: linear-gradient(to right, transparent, black 30%);
 }
 .module-banner:has(.season-greeting:not([hidden])) h1 {
-  color: #fff8ed;
+  color: var(--holiday-title, #fff8ed);
   font-family: Georgia, Cambria, "Times New Roman", serif;
   font-weight: 700;
   letter-spacing: -.025em;
 }
-.module-banner:has(.season-greeting:not([hidden])) .banner-text p { color: #f1e8d8; }
-.module-banner:has(.season-greeting:not([hidden])) .session-tools :focus-visible { outline: 2px solid #ffda8b; outline-offset: 2px; }
+.module-banner:has(.season-greeting:not([hidden])) .banner-text p { color: var(--holiday-description, #f1e8d8); }
+.module-banner:has(.season-greeting:not([hidden])) .session-tools :focus-visible { outline: 2px solid var(--holiday-focus, #ffda8b); outline-offset: 2px; }
 [data-month="12"] #mergeSteps li[aria-current] {
   background-color: color-mix(in srgb, #bb6c73 12%, var(--card));
   border-color: color-mix(in srgb, #af6972 50%, var(--line));
@@ -128,7 +138,7 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
 .season-greeting {
   display: block;
   margin: 0 0 2px;
-  color: #f8dbab;
+  color: var(--holiday-greeting, #f8dbab);
   font: italic 600 15px/1.25 Georgia, serif;
 }
 /* The original brand mark also opens appearance settings. */

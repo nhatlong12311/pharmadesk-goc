@@ -5,7 +5,7 @@
   const picker = document.querySelector('#themeDialog');
   const modeKey = 'pharmadesk.themeMode';
   const themes = [
-    { color: '#283c68', art: 'new-year-fireworks', greeting: 'Happy New Year 2026' },
+    { color: '#755021', art: 'new-year-champagne', greeting: 'Happy New Year 2027' },
     { color: '#87282d', art: 'lunar-new-year', greeting: 'Happy Lunar New Year' },
     { color: '#39674c', art: 'seedling' },
     { color: '#964655', art: 'tulip' },
