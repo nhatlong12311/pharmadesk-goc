@@ -1043,8 +1043,26 @@ function showTab(t){
  if(t==='tdm'&&!TDM.loaded)tdmInit();
  if(t==='adr'&&!ADR.loaded)adrInit();
 }
+function initModuleOnce(state,panelId,load){
+ if(state.loaded)return Promise.resolve();
+ if(state.loading)return state.loading;
+ const panel=$(panelId);
+ panel.setAttribute('aria-busy','true');
+ // Switching tabs while the first request is pending must not rebuild a form twice.
+ state.loading=Promise.resolve().then(load).then(()=>{state.loaded=true}).catch(()=>{
+  toast('Chưa tải được dữ liệu phân hệ. Bấm lại phân hệ để thử lại.','er');
+ }).finally(()=>{
+  state.loading=null;
+  panel.removeAttribute('aria-busy');
+ });
+ return state.loading;
+}
 function pnum(v){v=String(v==null?'':v).trim().replace(/\s/g,'');if(!v)return null;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');const n=parseFloat(v);return isNaN(n)?null:n}
-async function abcInit(){const s=await api('/api/abc/state');ABC.fields=s.fields;ABC.watch=s.watch;ABC.loaded=true;$('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();abcHist()}
+function abcInit(){return initModuleOnce(ABC,'abcMain',async()=>{
+ const s=await api('/api/abc/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu ABC/VEN.');ABC.fields=s.fields;ABC.watch=s.watch;
+ $('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();
+ abcHist().catch(()=>toast('Chưa tải được lịch sử ABC/VEN. Chọn lại tháng để thử lại.','er'));
+})}
 function renderStats(){$('abcStats').querySelector('tbody').innerHTML=ABC.fields.map(f=>`<tr><td>${escapeHtml(f.label)}</td><td><input class="abc-in" id="sp_${f.key}" inputmode="decimal"></td><td><input class="abc-in" id="sc_${f.key}" inputmode="decimal"></td></tr>`).join('')}
 function fillStats(prefix,obj,force){ABC.fields.forEach(f=>{const e=$(prefix+f.key);if(!e)return;if(obj&&obj[f.key]!=null&&(force||!e.value))e.value=Math.round(obj[f.key]).toLocaleString('vi-VN')})}
 function readStats(prefix){const o={};ABC.fields.forEach(f=>{const n=pnum($(prefix+f.key).value);if(n!=null)o[f.key]=n});return o}
@@ -1134,7 +1152,9 @@ async function abcRun(){const four=$('abcUseFour').checked;const cur=four?null:$
 
 // ================= Tuong tac thuoc (V2.7) =================
 const TTT={loaded:false};
-async function tttInit(){const s=await api('/api/ttt/state');TTT.loaded=true;$('tttM').value=s.month;$('tttY').value=s.year;$('tttNoTpl').style.display=s.template?'none':'block';tttShowRules(s)}
+function tttInit(){return initModuleOnce(TTT,'tttMain',async()=>{
+ const s=await api('/api/ttt/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu tương tác thuốc.');$('tttM').value=s.month;$('tttY').value=s.year;$('tttNoTpl').style.display=s.template?'none':'block';tttShowRules(s);
+})}
 function tttShowRules(s){const r=s.rules||{};if(r.error){$('tttRules').innerHTML=`<span style="color:var(--err)">${escapeHtml(r.error)}</span>`;return}
  $('tttRules').innerHTML=`Quy tắc đang dùng: <b>${f(r.drugs)}</b> hoạt chất · <b>${f(r.pairs)}</b> cặp tương tác · nguồn <b>${escapeHtml(r.source||'')}</b>${r.updated?' ('+escapeHtml(r.updated.slice(0,10))+')':''} · bảng cơ chế/hậu quả/xử trí: <b>${f(s.kb)}</b> dòng. Khớp đủ nội dung: <b>${f(s.kb_covered||0)}</b> cặp quy tắc.`+(r.warnings&&r.warnings.length?`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--on-warning)">${r.warnings.length} cảnh báo mã hoạt chất cần kiểm tra</summary>${r.warnings.map(w=>'<div class="abc-hint">'+escapeHtml(w)+'</div>').join('')}</details>`:'')
  if(s.kb_error)$('tttRules').innerHTML+=`<div class="abc-warn">${escapeHtml(s.kb_error)}</div>`;
@@ -1301,9 +1321,18 @@ function tdmForm(){const m=TM[TDM.mode];if(m.ref){$('tdmForm').innerHTML='';retu
   v.intervening_dose='';const q=$('tdmForm').querySelector('[data-k="intervening_dose"]');if(q)q.value='';
   updateDoseQuestion();
  }
- if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}clearTimeout(TDM.timer);TDM.timer=setTimeout(tdmCalc,320)})})}
-async function tdmCalc(){const m=TM[TDM.mode],out=$('tdmOut');if(m.ref){++TDM.seq;out.innerHTML=refHtml();return}const v={...TDM.vals[TDM.mode]};if(m.mode)v.mode=m.mode;const my=++TDM.seq;
+ if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}invalidateTdmResult();TDM.timer=setTimeout(tdmCalc,320)})})}
+function invalidateTdmResult(){
+ clearTimeout(TDM.timer);
+ // Invalidate on input, including the debounce window before the next request starts.
+ ++TDM.seq;
+ const out=$('tdmOut');out.setAttribute('aria-busy','true');out.textContent='Đang tính theo số liệu mới…';
+ for(const id of ['v2r1','v2r2']){const column=$(id);if(column)column.replaceChildren()}
+}
+async function tdmCalc(){invalidateTdmResult();const m=TM[TDM.mode],out=$('tdmOut'),my=TDM.seq;
+ if(m.ref){out.removeAttribute('aria-busy');out.innerHTML=refHtml();return}const v={...TDM.vals[TDM.mode]};if(m.mode)v.mode=m.mode;
  const r=await post(m.url,v).catch(e=>({ok:false,msg:String(e)}));if(my!==TDM.seq)return;
+ out.removeAttribute('aria-busy');
  if(!r.ok){['v2r1','v2r2'].forEach(id=>{const e=$(id);if(e)e.innerHTML=''});out.innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Không tính được')}</div>`;return}
  out.innerHTML=(r.warnings||[]).map(w=>`<div class="tdm-warn">${escapeHtml(w)}</div>`).join('')+m.render(r,v);r._after&&r._after()}
 
@@ -1423,8 +1452,11 @@ function adrForm(){const D=ADR.d,sec=(n,t,b)=>`<section class="card wide"><h2><b
  $('adrForm').querySelectorAll('[data-ap]').forEach(e=>e.addEventListener('input',()=>aset(e.dataset.ap,e.value)));
  $('adrForm').querySelectorAll('[data-ac]').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.ac,v=b.dataset.v;if(b.dataset.m==='1'){const a=aget(p)||[];aset(p,a.includes(v)?a.filter(x=>x!==v):a.concat(v))}else aset(p,String(aget(p))===v?'':v);
   b.parentElement.querySelectorAll('.adr-chip').forEach(c=>{const on=b.dataset.m==='1'?(aget(p)||[]).includes(c.dataset.v):String(aget(p))===c.dataset.v;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on))})}))}
-async function adrInit(){const s=await api('/api/adr/state');ADR.loaded=true;ADR.defaults=s.defaults||{};ADR.today=s.today;ADR.d=adrBlank();
- $('adrNoTpl').style.display=s.template&&s.font?'none':'block';adrForm();adrDrafts()}
+function adrInit(){return initModuleOnce(ADR,'adrMain',async()=>{
+ const s=await api('/api/adr/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu ADR.');ADR.defaults=s.defaults||{};ADR.today=s.today;ADR.d=adrBlank();
+ $('adrNoTpl').style.display=s.template&&s.font?'none':'block';adrForm();
+ adrDrafts().catch(()=>toast('Chưa tải được danh sách bản nháp ADR.','er'));
+})}
 async function adrDrafts(){
  const r=await api('/api/adr/drafts'), sel=$('adrDraftSel');
  const options=[new Option('— Bản nháp đã lưu —','')];

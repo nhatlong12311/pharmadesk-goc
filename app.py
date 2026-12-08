@@ -100,8 +100,14 @@ def api_error(error):
 
 
 @app.after_request
-def no_cache(r):
-    r.headers["Cache-Control"] = "no-store"
+def response_cache_policy(r):
+    # Static files may be reused after validating Flask's ETag. Revalidate on
+    # every load so an installer upgrade never relies on a freshness timeout.
+    # The session token, API data, downloads and errors remain outside caches.
+    r.headers["Cache-Control"] = (
+        "private, no-cache" if request.endpoint == "static" and r.status_code in (200, 304)
+        else "no-store"
+    )
     return r
 
 
@@ -246,6 +252,10 @@ def meta(path, book=None):
 
         if not line_count:
             def norm(value):
+                # Exported sheets can have formatting across thousands of empty
+                # columns. Keep all real headers, but skip work for empty cells.
+                if value is None:
+                    return ""
                 text_value = str(value or "").strip().lower()
                 text_value = unicodedata.normalize("NFD", text_value)
                 text_value = "".join(

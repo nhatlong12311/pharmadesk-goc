@@ -19,9 +19,22 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run frontend state tests
+        run: node --test tests/frontend_async.test.cjs
       - name: Build PharmaDesk
         shell: cmd
         run: call Build_exe.bat --ci
+      - name: Install browser test tooling
+        shell: pwsh
+        run: |
+          # Install after freezing so these test-only tools are not bundled in the app.
+          & .\.pharmadesk-build-3.12\Scripts\python.exe -m pip install playwright==1.62.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\.pharmadesk-build-3.12\Scripts\python.exe -m playwright install chromium
+          exit $LASTEXITCODE
       - name: Run regression tests
         shell: pwsh
         run: '& .\.pharmadesk-build-3.12\Scripts\python.exe -m unittest discover -s tests'

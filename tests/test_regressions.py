@@ -69,6 +69,43 @@ class Regressions(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get('/api/state', headers={'Host':'review.invalid'}).status_code, 403)
 
+    def test_static_cache_revalidates_unchanged_assets_and_delivers_updates(self):
+        with tempfile.TemporaryDirectory(dir=self.scratch) as directory:
+            asset = Path(directory) / 'example.css'
+            asset.write_text('body { color: black; }', encoding='utf-8')
+            with patch.object(self.appmod.app, '_static_folder', directory):
+                url = '/ui/assets/example.css'
+                with self.client.get(url) as response:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data, asset.read_bytes())
+                    self.assertEqual(response.headers['Cache-Control'], 'private, no-cache')
+                    etag = response.headers['ETag']
+                with self.client.get(url, headers={'If-None-Match': etag}) as response:
+                    self.assertEqual(response.status_code, 304)
+                    self.assertEqual(response.data, b'')
+                    self.assertEqual(response.headers['Cache-Control'], 'private, no-cache')
+                asset.write_text('body { color: rebeccapurple; }', encoding='utf-8')
+                with self.client.get(url, headers={'If-None-Match': etag}) as response:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data, asset.read_bytes())
+                    self.assertNotEqual(response.headers['ETag'], etag)
+
+    def test_cache_keeps_session_data_reports_and_errors_out_of_storage(self):
+        for url in ('/', '/api/version', '/api/state', '/ui/assets/not-present.css'):
+            with self.subTest(url=url), self.client.get(url) as response:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        with self.client.get('/ui/assets/workspace.css', headers={'Host': 'review.invalid'}) as response:
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        with tempfile.TemporaryDirectory(dir=self.scratch) as directory:
+            report = Path(directory) / 'report.xlsx'
+            report.write_bytes(b'private report fixture')
+            with patch.object(self.appmod, 'OUTS', {'khoa': report}):
+                with self.client.get('/api/download?mode=khoa') as response:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data, report.read_bytes())
+                    self.assertEqual(response.headers['Cache-Control'], 'no-store')
+
     def test_windows_update_notice_only_for_newer_published_build(self):
         module = self.appmod
         updates = module.windows_updates
@@ -687,6 +724,41 @@ class Regressions(unittest.TestCase):
             self.assertEqual(latest['revision'], retry.json['report']['revision'])
             self.assertEqual(latest['merge_summary'], batch['initial']['report']['merge_summary'])
             self.assertEqual(latest['preview'], batch['initial']['preview'])
+
+    def test_preview_retains_metadata_and_late_headers_in_wide_formatted_sheets(self):
+        path = self.scratch / 'wide-preview.xlsx'
+        for code_column, name_column, count_column in ((2, 3, 1), (141, 142, 200)):
+            with self.subTest(code_column=code_column):
+                book = Workbook()
+                sheet = book.active
+                sheet.cell(1, 1, 'Số PX: PX260001')
+                sheet.cell(2, 1, 'Số PL: K17PL260023')
+                sheet.cell(3, 1, 'Kho nhận: Nội')
+                sheet.cell(3, 2, 'Ngày 8 Tháng 12 Năm 2026')
+                sheet.cell(1, 16384).number_format = '0'
+                for column, value in ((code_column, 'Mã'), (name_column, 'Tên thuốc'),
+                                      (count_column, 'STT')):
+                    sheet.cell(4, column, value)
+                for row, code, count in ((5, 'NA', 1), (6, '000123', 2), (7, 'footer', None)):
+                    sheet.cell(row, code_column, code)
+                    sheet.cell(row, name_column, 'Thuốc mẫu')
+                    sheet.cell(row, count_column, count)
+                book.save(path)
+                book.close()
+                original = path.read_bytes()
+                expected = {'px': 'PX260001', 'px3': '001', 'pl': 'K17PL260023',
+                            'kho': 'Nội', 'ngay': '08/12/2026', 'lines': '2'}
+                self.assertEqual(self.appmod.meta(path), expected)
+                borrowed = load_workbook(path, read_only=True, data_only=True)
+                try:
+                    dimensions = (borrowed.active.max_row, borrowed.active.max_column)
+                    self.assertEqual(dimensions, (7, 16384))
+                    self.assertEqual(self.appmod.meta(path, borrowed), expected)
+                    self.assertEqual((borrowed.active.max_row, borrowed.active.max_column), dimensions)
+                    self.assertEqual(borrowed.active.cell(5, code_column).value, 'NA')
+                finally:
+                    borrowed.close()
+                self.assertEqual(path.read_bytes(), original)
 
     def test_quick_merge_reuses_input_workbooks_and_isolates_preview_errors(self):
         from collections import Counter
