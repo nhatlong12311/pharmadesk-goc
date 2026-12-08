@@ -1,3 +1,45 @@
+// Build formatted drug names from literal text in both the editor and Trừ tổng.
+function renderDrugName(container, runs) {
+  container.replaceChildren();
+  for (const [text, bold] of runs) {
+    if (bold) {
+      const strong = document.createElement('strong');
+      strong.textContent = text;
+      container.append(strong);
+    } else {
+      container.append(document.createTextNode(text));
+    }
+  }
+}
+
+function readDrugName(editor) {
+  const runs = [];
+  function visit(node, bold) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.data;
+      if (!text) return;
+      const previous = runs.at(-1);
+      if (previous && previous[1] === bold) previous[0] += text;
+      else runs.push([text, bold]);
+      return;
+    }
+    // Chromium can use either semantic tags or inline font weights for native editing.
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const weight = node.style.fontWeight;
+    if (weight) bold = weight === 'bold' || Number(weight) >= 600;
+    else if (node.matches('strong, b')) bold = true;
+    for (const child of node.childNodes) visit(child, bold);
+  }
+  visit(editor, false);
+  while (runs.length && !runs[0][0].trim()) runs.shift();
+  while (runs.length && !runs.at(-1)[0].trim()) runs.pop();
+  if (runs.length) {
+    runs[0][0] = runs[0][0].trimStart();
+    runs.at(-1)[0] = runs.at(-1)[0].trimEnd();
+  }
+  return runs;
+}
+
 (() => {
   const dialog = $('drugCatalogDialog');
   const search = $('drugCatalogSearch');
@@ -5,6 +47,7 @@
   const form = $('drugCatalogForm');
   const name = $('drugCatalogName');
   const group = $('drugCatalogGroup');
+  const bold = $('drugCatalogBold');
   const save = $('drugCatalogSave');
   let selected = null;
   let saving = false;
@@ -15,7 +58,8 @@
   let searching = null;
   let lastTrigger = null;
 
-  const dirty = () => !!selected && (name.value !== selected.item.name || group.value !== selected.item.group);
+  const dirty = () => !!selected && (JSON.stringify(readDrugName(name)) !== JSON.stringify(selected.item.name_runs)
+    || group.value !== selected.item.group);
 
   function notice(message = '', tone = '') {
     const node = $('drugCatalogNotice');
@@ -29,13 +73,18 @@
     const changed = dirty();
     const locked = saving || reloading;
     search.disabled = locked;
-    name.disabled = group.disabled = locked;
+    group.disabled = bold.disabled = locked;
+    name.contentEditable = String(!locked);
+    name.setAttribute('aria-disabled', String(locked));
+    const length = Array.from(name.textContent.trim()).length;
+    $('drugCatalogNameError').hidden = length <= 255;
+    name.setAttribute('aria-invalid', String(length > 255));
     $('drugCatalogClose').disabled = saving;
     $('drugCatalogRetry').disabled = locked || loading;
     $('drugCatalogReload').disabled = locked || loading;
     $('drugCatalogRevert').disabled = locked || !changed;
     $('drugCatalogDirty').hidden = !changed;
-    save.disabled = locked || !changed || !name.value.trim() || !group.value.trim();
+    save.disabled = locked || !changed || !length || length > 255 || !group.value.trim();
     save.textContent = saving ? 'Đang lưu…' : 'Lưu thay đổi';
     form.setAttribute('aria-busy', String(locked));
     results.setAttribute('aria-busy', String(loading));
@@ -48,7 +97,8 @@
 
   function selectItem(item, revision, focus = true) {
     selected = {item: {...item}, revision};
-    name.value = item.name;
+    renderDrugName(name, item.name_runs);
+    bold.setAttribute('aria-pressed', 'false');
     group.value = item.group;
     $('drugCatalogCode').textContent = item.code;
     $('drugCatalogSource').textContent = item.source_name || 'Chưa có tên gốc';
@@ -157,7 +207,8 @@
     }
     lastTrigger = event.currentTarget;
     selected = null;
-    search.value = name.value = group.value = '';
+    search.value = group.value = '';
+    name.replaceChildren();
     results.replaceChildren();
     form.hidden = true;
     $('drugCatalogPrompt').hidden = false;
@@ -221,6 +272,37 @@
     buttons[target].focus();
   });
   $('drugCatalogRetry').addEventListener('click', searchDrugs);
+  function toggleBold() {
+    if (saving || reloading || !selected) return;
+    name.focus({preventScroll: true});
+    // The native command keeps the selection and participates in Chromium's undo history.
+    document.execCommand('bold');
+    bold.setAttribute('aria-pressed', String(document.queryCommandState('bold')));
+    updateControls();
+  }
+  bold.addEventListener('mousedown', event => event.preventDefault());
+  bold.addEventListener('click', toggleBold);
+  document.addEventListener('selectionchange', () => {
+    if (dialog.open && name.contains(document.getSelection()?.anchorNode)) {
+      bold.setAttribute('aria-pressed', String(document.queryCommandState('bold')));
+    }
+  });
+  name.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'b') {
+      event.preventDefault();
+      toggleBold();
+    }
+  });
+  name.addEventListener('beforeinput', event => {
+    if (['insertParagraph', 'insertLineBreak'].includes(event.inputType)
+        || (event.inputType.startsWith('format') && event.inputType !== 'formatBold')) event.preventDefault();
+  });
+  name.addEventListener('paste', event => {
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ');
+    if (text) document.execCommand('insertText', false, text);
+  });
+  name.addEventListener('drop', event => event.preventDefault());
   for (const input of [name, group]) input.addEventListener('input', () => {
     notice();
     updateControls();
@@ -265,7 +347,10 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!selected || saving || reloading || !dirty() || !form.reportValidity()) return;
-    const values = {revision: selected.revision, code: selected.item.code, name: name.value.trim(), group: group.value.trim()};
+    const runs = readDrugName(name);
+    const values = {revision: selected.revision, code: selected.item.code,
+      name: runs.map(([text]) => text).join(''), name_runs: runs, group: group.value.trim()};
+    if (Array.from(values.name).length > 255) { name.focus(); return; }
     if (!values.name || !values.group) {
       notice('Hãy nhập tên hiển thị và phân nhóm.', 'error');
       (!values.name ? name : group).focus();

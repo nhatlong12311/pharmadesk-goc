@@ -863,7 +863,7 @@ def edit_catalog_drug():
     body = request.get_json(silent=True) or {}
     try:
         result = update_catalog_drug(ROOT / "Mau tong.xlsx", body.get("revision"),
-                                     body.get("code"), body.get("name"), body.get("group"))
+                                     body.get("code"), body.get("name"), body.get("group"), body.get("name_runs"))
     except CatalogConflictError as exc:
         return jsonify(ok=False, msg=str(exc)), 409
     except (PermissionError, BlockingIOError):
