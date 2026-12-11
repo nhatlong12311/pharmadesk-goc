@@ -1,14 +1,13 @@
 import os
 import hashlib
-import io
 import sys
 import pandas as pd
 from pathlib import Path
 from collections import defaultdict
-from copy import copy
-from functools import lru_cache
+from copy import copy, deepcopy
+from functools import cached_property, lru_cache
+from threading import Lock, Thread
 from itertools import groupby
-import openpyxl
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.worksheet.pagebreak import ColBreak, RowBreak
@@ -21,6 +20,7 @@ from PIL import ImageFont
 from datetime import datetime
 from catalog_store import catalog_layout, catalog_name_column, catalog_name_override
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
+from merge_template import ReportTemplate, read_template
 
 
 class DuplicateSlipError(ValueError):
@@ -547,6 +547,73 @@ def write_merge_report(job, log=print):
     return _render_prepared_report(job, prepared, log, profile_event)
 
 
+class _Catalog:
+    """Keep display names and matching fields without retaining the source workbook."""
+
+    def __init__(self, ws):
+        cells, _, headers = catalog_layout(ws)
+        column = catalog_name_column(ws, headers)
+        self.by_code = {}
+        self.rows = []
+        for cell in cells:
+            if is_blank(cell.value):
+                continue
+            row = cell.row
+            group = ws.cell(row, 15).value
+            name, strength = ws.cell(row, 3), ws.cell(row, 6)
+            display = catalog_name_override(ws, row, column) if column else None
+            if display is None and not is_blank(name.value):
+                display = catalog_display_name(name, strength)
+            # Direct lookup uses the last duplicate. Inference needs every row.
+            self.by_code[str(cell.value).strip()] = (group, display, ws.cell(row, 9).value, name.value)
+            if not is_blank(group):
+                self.rows.append((str(group).strip(), name.value, strength.value, ws.cell(row, 5).value))
+
+    @cached_property
+    def groups(self):
+        by_name, by_ingredient = defaultdict(set), defaultdict(set)
+        groups = {"Khác"}
+        for group, name, strength, ingredient in self.rows:
+            groups.add(group)
+            if not is_blank(name):
+                for key in drug_name_variants(name, strength):
+                    by_name[key].add(group)
+            if not is_blank(ingredient):
+                by_ingredient[drug_key(ingredient)].add(group)
+        return by_name, by_ingredient, sorted(groups, key=str.casefold)
+
+
+_template_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def _prepare_template(data):
+    wb = read_template(data)
+    if "Sheet2" not in wb.sheetnames or "In" not in wb.sheetnames:
+        raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
+    catalog = _Catalog(wb["Sheet2"])
+    return ReportTemplate(wb), catalog
+
+
+def preload_merge_template(root):
+    """Overlap first use with Crystal. A merge always rechecks the template bytes."""
+    def preload():
+        if not _template_lock.acquire(blocking=False):
+            return
+        try:
+            _prepare_template((Path(root) / "Mau tong.xlsx").read_bytes())
+        except Exception:
+            # A failed warm-up is never cached. The foreground read handles
+            # missing, locked or malformed workbooks through the normal UI.
+            return
+        finally:
+            _template_lock.release()
+
+    worker = Thread(target=preload, name="PharmaDesk-Template", daemon=True)
+    worker.start()
+    return worker
+
+
 def _render_prepared_report(job, prepared, log, profile_event):
     """Render an already validated and aggregated batch; never reread its sources."""
     root = Path(job.get("root", Path(__file__).parent))
@@ -564,23 +631,15 @@ def _render_prepared_report(job, prepared, log, profile_event):
     if review is not None:
         for key in ("items", "groups", "prepared"):
             review.pop(key, None)
-    if review is None:
-        wb = openpyxl.load_workbook(template, rich_text=True)
-    else:
+    with _template_lock:
+        # Read *after* any background work. The catalog may have changed
+        # while Crystal was exporting or while an earlier template was loading.
         template_bytes = template.read_bytes()
+        layout, catalog = _prepare_template(template_bytes)
+    if review is not None:
         review["digest"] = hashlib.sha256(template_bytes).hexdigest()
-        wb = openpyxl.load_workbook(io.BytesIO(template_bytes), rich_text=True)
-    if "Sheet2" not in wb.sheetnames or "In" not in wb.sheetnames:
-        raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
+    wb = layout.open()
     profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {template.name}")
-    ws_lookup = wb["Sheet2"]
-    # Giữ thứ tự của các dòng trùng mã để tra nhóm theo toàn bộ danh mục
-    # khi cần. Tra trực tiếp theo mã dùng dòng cuối như trong mẫu gốc.
-    code_cells, _, headers = catalog_layout(ws_lookup)
-    name_column = catalog_name_column(ws_lookup, headers)
-    catalog_rows = [(str(cell.value).strip(), cell.row) for cell in code_cells if not is_blank(cell.value)]
-    row_by_code = dict(catalog_rows)
-
     ws_in = wb["In"]
     header_height = ws_in.row_dimensions[1].height
     # Cache mẫu định dạng từ workbook đang mở; không nạp Mau tong.xlsx lần hai.
@@ -605,25 +664,11 @@ def _render_prepared_report(job, prepared, log, profile_event):
         style_rows[item_style_row] = [copy(ws_in.cell(item_style_row, c)._style) for c in range(1, 7)]
 
     new_drugs = {}
-    if not set(grouped["Mã"]).issubset(row_by_code):
-        groups_by_name = defaultdict(set)
-        groups_by_ingredient = defaultdict(set)
-        for _, r in catalog_rows:
-            group = ws_lookup.cell(r, 15).value
-            if is_blank(group):
-                continue
-            group = str(group).strip()
-            name = ws_lookup.cell(r, 3).value
-            if not is_blank(name):
-                for key in drug_name_variants(name, ws_lookup.cell(r, 6).value):
-                    groups_by_name[key].add(group)
-            ingredient = ws_lookup.cell(r, 5).value
-            if not is_blank(ingredient):
-                groups_by_ingredient[drug_key(ingredient)].add(group)
+    if not set(grouped["Mã"]).issubset(catalog.by_code):
+        groups_by_name, groups_by_ingredient, groups = catalog.groups
         if review is not None:
             review["items"] = []
-            review["groups"] = sorted({str(ws_lookup.cell(r, 15).value).strip() for _, r in catalog_rows
-                                       if not is_blank(ws_lookup.cell(r, 15).value)} | {"Khác"}, key=str.casefold)
+            review["groups"] = list(groups)
         # Index source columns directly. Constructing a DataFrame for each
         # unknown code also copies the unrelated columns for every group.
         all_names = merged["Tên dược, vật tư, hàm lượng"].to_numpy()
@@ -634,7 +679,7 @@ def _render_prepared_report(job, prepared, log, profile_event):
             return list(dict.fromkeys(value for value in values[indices] if not pd.isna(value)))
 
         for unknown_code in grouped["Mã"]:
-            if unknown_code in row_by_code:
+            if unknown_code in catalog.by_code:
                 continue
             indices = group_indices[unknown_code]
             names = distinct(all_names, indices)
@@ -651,8 +696,7 @@ def _render_prepared_report(job, prepared, log, profile_event):
     records = []
     for code_value, qty_value, amount_value, source_name, source_unit in grouped.itertuples(index=False, name=None):
         code = str(code_value).strip()
-        catalog_row = row_by_code.get(code)
-        group = ws_lookup.cell(catalog_row, 15).value if catalog_row else None
+        group, display, unit, raw_name = catalog.by_code.get(code, (None, None, None, None))
         if code in new_drugs:
             group, matched_by = new_drugs[code]
             if matched_by:
@@ -662,16 +706,10 @@ def _render_prepared_report(job, prepared, log, profile_event):
         elif is_blank(group):
             group = "Khác"
         group = str(group).strip()
-        name_cell = ws_lookup.cell(catalog_row, 3) if catalog_row else None
-        override = catalog_name_override(ws_lookup, catalog_row, name_column) if catalog_row and name_column else None
-        if override is not None:
-            # User display names are complete; do not append the original
-            # strength or strip parenthesized text from this shared lookup.
-            name = override
-        elif name_cell is not None and not is_blank(name_cell.value):
-            name = catalog_display_name(name_cell, ws_lookup.cell(catalog_row, 6))
+        if display is not None:
+            name = deepcopy(display) if isinstance(display, CellRichText) else display
         elif is_blank(source_name):
-            name = str(name_cell.value or "") if name_cell is not None else ""
+            name = str(raw_name or "")
         else:
             name = str(source_name).strip()
             if "(" in name:
@@ -682,7 +720,6 @@ def _render_prepared_report(job, prepared, log, profile_event):
                 detail = " + ".join(format(value, ".15g").replace(".", ",") for value in parts)
                 suffix = f" ({detail})"
                 name = name + suffix
-        unit = ws_lookup.cell(catalog_row, 9).value if catalog_row else None
         if is_blank(unit):
             unit = source_unit
         records.append({
@@ -846,7 +883,7 @@ def _render_prepared_report(job, prepared, log, profile_event):
     fd, temporary_output = tempfile.mkstemp(prefix='pharmadesk-merge-', suffix='.xlsx', dir=output_path.parent)
     os.close(fd)
     try:
-        wb.save(temporary_output)
+        layout.save(wb, temporary_output)
         os.replace(temporary_output, output_path)
     finally:
         if os.path.exists(temporary_output):

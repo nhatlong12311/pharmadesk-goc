@@ -115,11 +115,11 @@ def _snapshot_for(original):
 def _catalog_snapshot(original):
     # Keying by bytes makes external Excel edits visible even when file timestamps
     # are preserved. The cached dictionaries are internal and never mutated.
-    import openpyxl
+    from merge_template import read_template
     from common import norm
     from Gop_va_sort_AZ import catalog_display_name, is_blank
 
-    wb = openpyxl.load_workbook(io.BytesIO(original), rich_text=True)
+    wb = read_template(original)
     try:
         if "Sheet2" not in wb.sheetnames:
             raise ValueError("Mẫu tổng chưa có Sheet2 để tra cứu thuốc.")

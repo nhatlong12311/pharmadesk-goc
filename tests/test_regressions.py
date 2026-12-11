@@ -1010,11 +1010,15 @@ class Regressions(unittest.TestCase):
             return 0, 'Fixture conversion with no output'
         with patch.object(app, 'RPT', source), patch.object(app, 'FOLDER_CONFIG', config), \
              patch.object(app, 'IS_WIN', True), patch.object(app, 'export_reports', side_effect=incomplete), \
+             patch('Gop_va_sort_AZ.preload_merge_template') as preload, \
              patch.object(app, 'merge', side_effect=AssertionError("must not publish a partial report")):
             inventory = self.client.get('/api/slips').json
             self.assertEqual(inventory['folder'], str(source))
             self.assertEqual(inventory['rpt'], ['shift.RPT'])
+            self.assertFalse(self.post('/api/slips/inspect', json={}).json['ok'])
+            preload.assert_not_called()
             result = self.post('/api/slips/run', json={}).json
+            preload.assert_called_once_with(app.ROOT)
             self.assertFalse(result['ok'])
             self.assertIn('shift.RPT', result['msg'])
             self.assertTrue((source / 'worksheet.xls').is_file())

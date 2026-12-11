@@ -728,6 +728,9 @@ def run_slips(inspect_only=False):
             if export:
                 script = work / "Xuat_RPT_sang_XLS.vbs"
                 shutil.copyfile(ROOT / script.name, script)
+                if not inspect_only:
+                    from Gop_va_sort_AZ import preload_merge_template
+                    preload_merge_template(ROOT)
                 code, log = export_reports(script)
                 if code:
                     return jsonify(ok=False, log=log)

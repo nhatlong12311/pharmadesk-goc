@@ -32,6 +32,8 @@ def convert_rpt(files, folder):
     script=folder/'Xuat_RPT_sang_XLS.vbs'
     shutil.copy2(ROOT/script.name,script)
     cs=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'SysWOW64'/'cscript.exe'
+    from Gop_va_sort_AZ import preload_merge_template
+    preload_merge_template(ROOT)
     p=subprocess.run([str(cs) if cs.exists() else 'cscript','//nologo',str(script)],cwd=folder,
                      capture_output=True,timeout=180,creationflags=0x08000000)
     if p.returncode:
