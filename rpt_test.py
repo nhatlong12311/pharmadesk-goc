@@ -17,12 +17,12 @@ def init(root, data):
     ROOT, DATA = Path(root), Path(data)
     DATA.mkdir(parents=True, exist_ok=True)
 
-def merge_test(folder, output, before_name, after_name, khoa=""):
+def merge_test(folder, output, before_name, after_name, khoa="", *, report_info=None):
     from Gop_va_sort_AZ import merge_reports
     return merge_reports({
         'test': True, 'zero_baseline': before_name is None, 'mode': 'khoa', 'root': ROOT,
         'source_dir': folder / 'Excel_xuat', 'log_dir': folder / 'Logs',
-        'output': output, 'before_name': before_name, 'after_name': after_name, 'khoa': khoa,
+        'report_info': report_info, 'output': output, 'before_name': before_name, 'after_name': after_name, 'khoa': khoa,
     })
 
 def convert_rpt(files, folder):
@@ -32,6 +32,8 @@ def convert_rpt(files, folder):
     script=folder/'Xuat_RPT_sang_XLS.vbs'
     shutil.copy2(ROOT/script.name,script)
     cs=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'SysWOW64'/'cscript.exe'
+    from Gop_va_sort_AZ import preload_merge_template
+    preload_merge_template(ROOT)
     p=subprocess.run([str(cs) if cs.exists() else 'cscript','//nologo',str(script)],cwd=folder,
                      capture_output=True,timeout=180,creationflags=0x08000000)
     if p.returncode:
@@ -66,11 +68,10 @@ def make_blueprint():
                 folder=Path(tmp)
                 paths=convert_rpt(files,folder)
                 try:
-                    rows=merge_test(folder,folder/'test.xlsx',before,after,request.form.get('khoa','').strip())
-                    from openpyxl import load_workbook
-                    wb=load_workbook(folder/'test.xlsx',read_only=True,data_only=True)
-                    title=wb['In']['A1'].value
-                    wb.close()
+                    info = {}
+                    rows = merge_test(folder, folder/'test.xlsx', before, after,
+                                      request.form.get('khoa', '').strip(), report_info=info)
+                    title = info['title']
                     shutil.copy2(folder/'test.xlsx',DATA/(token+'.xlsx'))
                 except Exception as e:
                     for key, source in paths.items():

@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from zipfile import ZipFile
 
 from lxml import etree
@@ -29,12 +30,11 @@ class CatalogPublishError(RuntimeError):
     """Publishing failed and the original template could not be restored."""
 
 
-def catalog_name_column(ws):
+def catalog_name_column(ws, headers=None):
     """Find the optional display-name override without assuming a column position."""
-    for cell in ws[1]:
-        if str(cell.value or "").strip() == CATALOG_NAME_HEADER:
-            return cell.column
-    return None
+    cells = ws[1] if headers is None else headers
+    return min((cell.column for cell in cells if _cell_text(cell.value) == CATALOG_NAME_HEADER),
+               default=None)
 
 
 def catalog_name_override(ws, row, column=None):
@@ -85,30 +85,51 @@ def _cell_text(value):
     return "" if value is None else str(value).strip()
 
 
+def catalog_layout(ws):
+    """Collect codes, the last occupied column and headers in one pass over Sheet2."""
+    # With openpyxl 3.1, iter_rows() creates every missing cell in the rectangle.
+    # One formatted cell at XFD1048576 must not expand that rectangle in memory.
+    codes, headers = [], []
+    last_column = 15  # O is reserved for the group, even on an empty sheet.
+    for cell in ws._cells.values():
+        if cell.value is not None:
+            last_column = max(last_column, cell.column)
+            if cell.row == 1:
+                headers.append(cell)
+            elif cell.column == 2:
+                codes.append(cell)
+    codes.sort(key=lambda cell: cell.row)
+    return codes, last_column, headers
+
+
+_snapshot_lock = Lock()
+
+
+def _snapshot_for(original):
+    # Concurrent searches for a newly edited file should only parse it once.
+    with _snapshot_lock:
+        return _catalog_snapshot(original)
+
+
 @lru_cache(maxsize=2)
 def _catalog_snapshot(original):
     # Keying by bytes makes external Excel edits visible even when file timestamps
     # are preserved. The cached dictionaries are internal and never mutated.
-    import openpyxl
+    from merge_template import read_template
     from common import norm
     from Gop_va_sort_AZ import catalog_display_name, is_blank
 
-    wb = openpyxl.load_workbook(io.BytesIO(original), rich_text=True)
+    wb = read_template(original)
     try:
         if "Sheet2" not in wb.sheetnames:
             raise ValueError("Mẫu tổng chưa có Sheet2 để tra cứu thuốc.")
         ws = wb["Sheet2"]
-        name_column = catalog_name_column(ws)
         by_code, rows_by_code, groups = {}, {}, {"Khác"}
-        last_column = 15  # O is the existing group column, including blank catalogs.
-        for row in ws.iter_rows():
-            for cell in row:
-                if cell.value is not None:
-                    last_column = max(last_column, cell.column)
-            if row[0].row == 1:
-                continue
-            number = row[0].row
-            code = _cell_text(ws.cell(number, 2).value)
+        codes, last_column, headers = catalog_layout(ws)
+        name_column = catalog_name_column(ws, headers)
+        for cell in codes:
+            number = cell.row
+            code = _cell_text(cell.value)
             if not code:
                 continue
             name_cell, strength_cell = ws.cell(number, 3), ws.cell(number, 6)
@@ -128,10 +149,13 @@ def _catalog_snapshot(original):
         # resolved. Entries contain folded code, normalized code/name, and item.
         search_index = tuple((code.casefold(), norm(code), norm(item["name"]), item)
                              for code, item in by_code.items())
+        # For a blank search no code can match exactly. Punctuation-only codes
+        # normalize to the empty string and still sort ahead of other codes.
+        initial = sorted(search_index, key=lambda e: (bool(e[1]), e[0]))[:CATALOG_SEARCH_LIMIT]
         return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
                 "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
                 "name_column": name_column, "last_column": last_column,
-                "search_index": search_index}
+                "search_index": search_index, "initial": initial}
     finally:
         wb.close()
 
@@ -139,18 +163,23 @@ def _catalog_snapshot(original):
 def search_catalog(path, query=""):
     from common import norm
 
-    snapshot = _catalog_snapshot(Path(path).read_bytes())
+    snapshot = _snapshot_for(Path(path).read_bytes())
     query = str(query or "").strip()
-    folded_query = query.casefold()
-    term = norm(query)
-    items = [entry for entry in snapshot["search_index"]
-             if not term or term in entry[1] or term in entry[2]]
-    items.sort(key=lambda entry: (entry[0] != folded_query, entry[1] != term,
-                                  not entry[1].startswith(term), entry[0]))
+    if query:
+        folded_query = query.casefold()
+        term = norm(query)
+        items = [entry for entry in snapshot["search_index"]
+                 if not term or term in entry[1] or term in entry[2]]
+        items.sort(key=lambda entry: (entry[0] != folded_query, entry[1] != term,
+                                      not entry[1].startswith(term), entry[0]))
+        matched = len(items)
+    else:
+        items = snapshot["initial"]
+        matched = len(snapshot["by_code"])
     return {"ok": True, "revision": snapshot["revision"],
             "items": [dict(entry[3]) for entry in items[:CATALOG_SEARCH_LIMIT]],
             "groups": list(snapshot["groups"]), "total": len(snapshot["by_code"]),
-            "matched": len(items), "limit": CATALOG_SEARCH_LIMIT}
+            "matched": matched, "limit": CATALOG_SEARCH_LIMIT}
 
 
 def _validated_edit_text(value, label):
@@ -243,7 +272,7 @@ def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None
         original = path.read_bytes()
         if hashlib.sha256(original).hexdigest() != expected_digest:
             raise CatalogConflictError("Danh mục đã thay đổi. Hãy tìm và chọn lại thuốc trước khi lưu.")
-        snapshot = _catalog_snapshot(original)
+        snapshot = _snapshot_for(original)
         current = snapshot["by_code"].get(code)
         if current is None:
             raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
@@ -256,7 +285,7 @@ def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None
             _edit_workbook(original, new, snapshot, code, name, group, rename, runs or ())
             updated = new.read_bytes()
             # Parse before replacing the live file so malformed edits cannot be published.
-            updated_snapshot = _catalog_snapshot(updated)
+            updated_snapshot = _snapshot_for(updated)
             backup = Path(tmp) / "backup"
             backup.write_bytes(original)
             if path.read_bytes() != original:

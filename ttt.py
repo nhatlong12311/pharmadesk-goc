@@ -140,7 +140,7 @@ _CACHE = {}
 def _cached(path, build):
     """Doc file Excel lon (co dinh dang tran 16384 cot nen doc cham) 1 lan; doc lai khi file thay doi."""
     st = path.stat()
-    key = (str(path), st.st_mtime_ns, st.st_size)
+    key = (str(path), st.st_mtime_ns, st.st_size, st.st_ino)
     hit = _CACHE.get(path.name)
     if hit and hit[0] == key:
         return hit[1]
@@ -203,15 +203,19 @@ def _drug_key(value):
     return aliases.get(key, key)
 
 
-def _same(x, y):
-    return bool(_drug_key(x)) and _drug_key(x) == _drug_key(y)
+def _pair_key(a, b):
+    a, b = _drug_key(a), _drug_key(b)
+    return (a, b) if a <= b else (b, a)
 
 
-def find_kb(kb, ta, tb):
-    for e in kb:
-        if (_same(e["a"], ta) and _same(e["b"], tb)) or (_same(e["a"], tb) and _same(e["b"], ta)):
-            return e
-    return None
+def _index_kb(kb):
+    """Match either order and retain the first entry, even if a later one is more complete."""
+    index = {}
+    for entry in kb:
+        pair = _pair_key(entry["a"], entry["b"])
+        if pair[0] and pair[1]:
+            index.setdefault(pair, entry)
+    return index
 
 
 # ----------------------------------------------------------------------------- doc xls/xlsx
@@ -342,6 +346,7 @@ def read_prescriptions(path, dmy=False):
     if "ngay y lenh" == norm(header[c["ngay"]]):
         dmy = True
     # suy ra dinh dang ngay cua ca file: co so >12 o vi tri dau -> d/m/y; o vi tri sau -> m/d/y
+    pending = []
     first_big = second_big = 0
     for r in sheet_rows(path, sname, hi + 2):
         v = r[c["ngay"]] if c["ngay"] < len(r) else None
@@ -349,22 +354,28 @@ def read_prescriptions(path, dmy=False):
         if mt:
             first_big += int(mt[1]) > 12
             second_big += int(mt[2]) > 12
+        def field(key):
+            return _clean(r[c[key]]) if key in c and c[key] < len(r) else ""
+
+        mabn = field("mabn")
+        if not mabn:
+            continue
+        # Keep only report fields. The last row can still change the date convention.
+        pending.append({"mabn": mabn, "so_ba": field("so_ba"), "ten": field("ten"), "ns": field("ns"),
+                        "day": v, "khoa": field("khoa") or field("noi") or field("khoa_ra"),
+                        "thuoc": field("thuoc"), "hc": field("hc"),
+                        "ma": _code(field("ma")), "ma_duoc": _code(field("ma_duoc"))})
     if first_big and not second_big:
         dmy = True
     elif second_big and not first_big:
         dmy = False
-    for r in sheet_rows(path, sname, hi + 2):
-        g = lambda k: r[c[k]] if k in c and c[k] < len(r) else None
-        mabn = _clean(g("mabn"))
-        if not mabn:
-            continue
-        d = to_date(g("ngay"), dmy, amb)
-        if d is None:
+    for item in pending:
+        item["day"] = to_date(item["day"], dmy, amb)
+        if item["day"] is None:
             bad_date += 1
             continue
-        product = _code(_clean(g("ma_duoc")))
-        active = _code(_clean(g("ma")))
         if catalogue is not None:
+            product = item["ma_duoc"]
             candidates = catalogue.get(product)
             active = ""
             if candidates is None:
@@ -379,9 +390,8 @@ def read_prescriptions(path, dmy=False):
             else:
                 active = next(iter(candidates))
                 code_stats["assigned"] += 1
-        rows.append({"mabn": mabn, "so_ba": _clean(g("so_ba")), "ten": _clean(g("ten")), "ns": _clean(g("ns")),
-                     "day": d, "khoa": _clean(g("khoa")) or _clean(g("noi")) or _clean(g("khoa_ra")), "thuoc": _clean(g("thuoc")),
-                     "hc": _clean(g("hc")), "ma": active, "ma_duoc": product})
+            item["ma"] = active
+        rows.append(item)
     warn = []
     if catalogue is not None:
         for key, label in (("unknown", "Mã dược không tìm thấy trong danh mục"),
@@ -420,13 +430,17 @@ def detect(rows, rules, by_name=False):
         partner[b][a] = (a, b)
     name_tok = {d: norm(d.replace("_", " ")) for d in rules["drugs"]} if by_name else {}
 
+    @functools.lru_cache(maxsize=2048)
+    def drugs_named(ingredient):
+        h = " " + norm(ingredient) + " "
+        return {d for d, tk in name_tok.items() if tk and f" {tk} " in h}
+
     groups = defaultdict(lambda: defaultdict(list))
     matched = 0
     for i, r in enumerate(rows):
         ds = set(code2d.get(r["ma"], ()))
         if not ds and by_name and not r["ma"] and r["hc"]:
-            h = " " + norm(r["hc"]) + " "
-            ds = {d for d, tk in name_tok.items() if tk and f" {tk} " in h}
+            ds = drugs_named(r["hc"])
         if ds:
             matched += 1
         for d in ds:
@@ -519,9 +533,10 @@ def aggregate(events, rows, rules, kb, month=None, year=None):
         out.sort(key=lambda r: (r["first"], r["id"], r["a"]))
         return out
 
+    index = _index_kb(kb)
     missing, kb_rows = [], []
     for (a, b), _ in pair_rows:
-        hit = find_kb(kb, ten[a], ten[b])
+        hit = index.get(_pair_key(ten[a], ten[b]))
         kb_rows.append({"pair": f"{ten[a]} + {ten[b]}", "kb": hit})
         if not hit or any(not hit.get(k) for k in ("co_che", "hau_qua", "xu_tri")):
             missing.append(f"{ten[a]} + {ten[b]}")
@@ -654,9 +669,10 @@ def make_blueprint():
         try:
             kb = load_kb()
             nkb = len(kb)
+            index = _index_kb(kb)
             for a, b in (ru["pairs"] if ru else []):
                 ta, tb = ru["drugs"][a]["ten"], ru["drugs"][b]["ten"]
-                hit = find_kb(kb, ta, tb)
+                hit = index.get(_pair_key(ta, tb))
                 if hit and all(hit.get(k) for k in ("co_che", "hau_qua", "xu_tri")):
                     covered += 1
                 else:

@@ -7,6 +7,8 @@ Chi dung openpyxl/xlrd/python-docx (khong nap pandas) de mo nhanh.
 import hashlib
 import unicodedata
 from decimal import Decimal
+from functools import lru_cache
+from itertools import chain
 import bisect, copy, datetime, json, math, re, threading
 from pathlib import Path
 
@@ -289,7 +291,9 @@ def prepare_four_files(khu,bhyt,noi,dm):
     catalog,duplicates=_load_catalog(dm)
     duplicate_codes = set(duplicates)
     by_name = None
-    warnings=[]; reviews=[]; raw=[]; stats={}
+    warnings, reviews, conflicts = [], [], []
+    stats, grouped, seen_ven = {}, {}, {}
+    normalize = lru_cache(maxsize=8192)(norm)
     if duplicates:warnings.append(f'{len(set(duplicates))} mã lặp có thông tin khác nhau trong danh mục; cần đối chiếu trước khi xác định VEN.')
     for name,path in [('Ngoại trú khu C',khu),('Ngoại trú BHYT',bhyt),('Nội trú',noi)]:
         data = _largest_sheet_rows(path)
@@ -340,32 +344,35 @@ def prepare_four_files(khu,bhyt,noi,dm):
                 note=(note+'; ' if note else '')+'Không có quy cách trong danh mục; cần kiểm tra để tránh gộp nhầm.'
             if status!='Theo mã':
                 reviews.append({'source':name,'row':rowno,'ma':code,'ten':ten,'hl':hl,'qc':qc,'status':status,'note':note})
-            raw.append({'ma':code,'ten':ten,'hl':hl,'qc':qc,'hc':hc,'dvt':dvt,'ven':ven,
-                        'sl':qty,'tt':qty*price,'gia':price,'hang':''})
-            count+=1
+            # Aggregate as rows arrive. Keep the first code and the original addition order.
+            identity = (normalize(ten), normalize(hl), normalize(qc))
+            prior = seen_ven.setdefault(identity, set())
+            if prior and ven not in prior:
+                conflicts.append({'source':'Gộp','row':None,'ma':code,'status':'VEN không thống nhất',
+                                  'note':'Giữ riêng các mặt hàng khác VEN; cần xác minh danh mục.'})
+            prior.add(ven)
+            # Missing packaging/strength must not erase the distinction between product codes.
+            uncertain = code if not qc or not hl else ''
+            key = identity + (ven, normalize(dvt), uncertain)
+            if key in grouped:
+                dst = grouped[key]
+                dst['sl'] += qty
+                dst['tt'] += qty * price
+            else:
+                grouped[key] = {'ma':code,'ten':ten,'hl':hl,'qc':qc,'hc':hc,'dvt':dvt,'ven':ven,
+                                'sl':qty,'tt':qty*price,'hang':''}
+            count += 1
         stats[name]={'rows':count,'invalid':invalid}
-    # Preserve the first encountered drug code and accumulate total quantities and monetary values.
-    grouped={}; seen_ven={}
-    for r in raw:
-        identity=(norm(r['ten']),norm(r['hl']),norm(r['qc']))
-        prior=seen_ven.setdefault(identity,set())
-        if prior and r['ven'] not in prior:
-            reviews.append({'source':'Gộp','row':None,'ma':r['ma'],'status':'VEN không thống nhất',
-                            'note':'Giữ riêng các mặt hàng khác VEN; cần xác minh danh mục.'})
-        prior.add(r['ven'])
-        # Missing packaging/strength must not erase the distinction between product codes.
-        uncertain=r['ma'] if not r['qc'] or not r['hl'] else ''
-        k=identity+(r['ven'],norm(r['dvt']),uncertain)
-        if k not in grouped:grouped[k]=dict(r)
-        else:
-            dst=grouped[k];dst['sl']+=r['sl'];dst['tt']+=r['tt']
+    # Review IDs include the ordered warnings. All row warnings precede conflicts.
+    reviews.extend(conflicts)
+    raw_count = sum(source['rows'] for source in stats.values())
     rows=list(grouped.values())
     for r in rows:r['gia']=r['tt']/r['sl']
     missing_qc=sum(not r['qc'] for r in rows)
     if missing_qc:
         warnings.append(f'{missing_qc} mặt hàng chưa có quy cách; xem sheet cảnh báo để kiểm tra, không tự gán quy cách.')
     warnings.append(f'{len(reviews)} cảnh báo cần rà soát. Kết quả tự dò tên/hàm lượng/quy cách chỉ là gợi ý, không phải xác nhận.')
-    info={'rows':len(rows),'total':sum(r['tt'] for r in rows),'raw_rows':len(raw),
+    info={'rows':len(rows),'total':sum(r['tt'] for r in rows),'raw_rows':raw_count,
           'warnings':warnings,'reviews':reviews,'sources':stats,'has_class':False}
     if any(r['status'].startswith(('Tự tìm', 'Chưa đối chiếu')) for r in reviews):
         review_data = json.dumps([reviews, rows], ensure_ascii=False, sort_keys=True).encode()
@@ -1115,16 +1122,21 @@ def export_month_xlsx(rows, month, year, warnings=None, reviews=None):
 
 def compare_month_rows(current, previous):
     """Doi chieu theo Ten + Ham luong + Quy cach, khong nhap nhang hai quy cach."""
+    normalize = lru_cache(maxsize=8192)(norm)
+
+    def identity_of(row):
+        return tuple(normalize(row.get(k, '')) for k in ('ten', 'hl', 'qc'))
+
     variants={}
-    for r in current+previous:
-        identity=tuple(norm(r.get(k,'')) for k in ('ten','hl','qc'))
-        variants.setdefault(identity,set()).add((r.get('ven',''),norm(r.get('dvt',''))))
+    for r in chain(current, previous):
+        identity = identity_of(r)
+        variants.setdefault(identity,set()).add((r.get('ven',''),normalize(r.get('dvt',''))))
     def keyed(items):
         result={}
         for r in items:
-            identity=tuple(norm(r.get(k,'')) for k in ('ten','hl','qc'))
+            identity = identity_of(r)
             uncertain=not r.get('qc') or not r.get('hl') or len(variants[identity])>1
-            key=identity+(str(r.get('ma','')).strip().upper() if uncertain else '',norm(r.get('dvt','')))
+            key=identity+(str(r.get('ma','')).strip().upper() if uncertain else '',normalize(r.get('dvt','')))
             if not key[0]:continue
             if key not in result:
                 result[key]={'ma':r.get('ma',''),'ten':r.get('ten',''),'hl':r.get('hl',''),'qc':r.get('qc',''),

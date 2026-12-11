@@ -24,23 +24,29 @@ def scan(folder, app_root, config_dir):
 
     files = []
 
-    def scan_error(exc):
-        raise exc
-
-    for directory, dirs, names in os.walk(folder, onerror=scan_error):
-        parent = Path(directory)
-        dirs[:] = [d for d in dirs if parent / d not in (app_root, config_dir) and (parent / d).resolve() == parent / d]
-        for name in names:
-            path = parent / name
-            if (name.startswith("~$") or name.casefold() in IGNORED or
-                    path.suffix.lower() not in (".rpt", ".xls", ".xlsx")):
-                continue
-            try:
-                st = path.lstat()
-            except FileNotFoundError:
-                continue  # The producer may have moved a file since the directory listing.
-            if stat.S_ISREG(st.st_mode):
-                files.append((path.relative_to(folder).as_posix(), st.st_size, st.st_mtime_ns))
+    # DirEntry reuses the directory listing's metadata on Windows. Avoid a
+    # separate lstat and Path allocation for every file on every refresh.
+    pending = [folder]
+    while pending:
+        parent = pending.pop()
+        prefix = "" if parent == folder else parent.relative_to(folder).as_posix() + "/"
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                name = entry.name
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        child = parent / name
+                        if child not in (app_root, config_dir) and child.resolve() == child:
+                            pending.append(child)
+                        continue
+                    if (name.startswith("~$") or name.casefold() in IGNORED or
+                            not name.lower().endswith((".rpt", ".xls", ".xlsx")) or name.rfind(".") <= 0):
+                        continue
+                    st = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue  # The producer may move a file during the scan.
+                if stat.S_ISREG(st.st_mode):
+                    files.append((prefix + name, st.st_size, st.st_mtime_ns))
     files.sort()
     signature = hashlib.sha256(json.dumps([str(folder), files], ensure_ascii=True).encode()).hexdigest()
     return files, signature

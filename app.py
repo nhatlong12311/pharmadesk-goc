@@ -1,6 +1,7 @@
 import time
 _T0 = time.perf_counter()
 import os, sys, io, re, tempfile, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets, hashlib
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -367,18 +368,15 @@ def _warm():
         print("Bo qua nap san:", e)
 
 
-_META = {}
+@lru_cache(maxsize=300)
+def _cached_metadata(path, modified_ns, size, file_id):
+    return meta(path)
 
 
 def meta_cached(p):
-    """Chỉ đọc lại file Excel khi file thay đổi (theo thời gian sửa + dung lượng)."""
+    """Đọc lại khi tệp Excel bị thay thế, đổi thời gian sửa hoặc dung lượng."""
     st = p.stat()
-    key = (str(p), st.st_mtime_ns, st.st_size)
-    if key not in _META:
-        if len(_META) > 300:
-            _META.clear()
-        _META[key] = meta(p)
-    return _META[key]
+    return _cached_metadata(p, st.st_mtime_ns, st.st_size, st.st_ino)
 
 
 def preview_rows(directory, labels=None, metadata=None):
@@ -730,6 +728,9 @@ def run_slips(inspect_only=False):
             if export:
                 script = work / "Xuat_RPT_sang_XLS.vbs"
                 shutil.copyfile(ROOT / script.name, script)
+                if not inspect_only:
+                    from Gop_va_sort_AZ import preload_merge_template
+                    preload_merge_template(ROOT)
                 code, log = export_reports(script)
                 if code:
                     return jsonify(ok=False, log=log)
@@ -824,13 +825,13 @@ def update_slip_catalog():
         # finish that write without appending codes or rendering the report again.
         _slip_review = {**review, "revision": report["revision"], "catalog": new_catalog,
                         "report_digest": identities["report_digest"], "catalog_receipt": receipt}
-        _RES.clear()
+        _cached_report.cache_clear()
         return _finish_catalog_receipt(_slip_review, receipt)
     except CatalogConflictError as exc:
         return jsonify(ok=False, msg=str(exc)), 409
     except CatalogPublishError as exc:
         _slip_review = None
-        _RES.clear()
+        _cached_report.cache_clear()
         return jsonify(ok=False, msg=str(exc)), 409
     except (PermissionError, BlockingIOError):
         return jsonify(ok=False, msg="Chưa ghi được mẫu hoặc phiếu kết quả. Hãy đóng các tệp này trong Excel, kiểm tra quyền ghi thư mục PharmaDesk rồi bấm Lưu lại."), 409
@@ -865,8 +866,8 @@ def edit_catalog_drug():
         return jsonify(ok=False, msg="Không lưu được mẫu tổng. Hãy kiểm tra dung lượng và quyền ghi thư mục rồi thử lại."), 409
     if result["changed"]:
         _slip_review = None
-        _RES.clear()
-        _META.clear()
+        _cached_report.cache_clear()
+        _cached_metadata.cache_clear()
     return jsonify(ok=True, **result)
 
 
@@ -921,8 +922,8 @@ def purge_slips():
         except OSError as exc:
             errors.append(str(exc))
     _slip_review = None
-    _RES.clear()
-    _META.clear()
+    _cached_report.cache_clear()
+    _cached_metadata.cache_clear()
     msg = f"Đã xóa {removed} tệp."
     if errors:
         msg += " Hãy đóng tệp đang mở rồi thử lại. " + "\n".join(errors)
@@ -1033,35 +1034,43 @@ def run():
         LOCK.release()
 
 
-_RES = {}
-
-
 def report_revision(mode, stat):
-    return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}"
+    # Atomic replacements can have identical sizes and Windows timestamps.
+    # Path.stat() also provides the underlying file ID on Windows.
+    return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}-{stat.st_ino}"
 
 
 def _read_report_data(fp):
     import openpyxl
     wb = openpyxl.load_workbook(fp, data_only=True, read_only=True)
     try:
-        rows = [(list(r) + [None] * 6)[:6] for r in wb["In"].iter_rows(max_col=6, values_only=True)]
+        rows = wb["In"].iter_rows(max_col=6, values_only=True)
+        title = next(rows, (None,))[0]
+        subtitle = next(rows, (None,))[0]
+        next(rows, None)  # column headers
+        items = [{"group": r[0], "code": r[1], "name": str(r[2] if r[2] is not None else "").strip(),
+                  "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows if r[1]]
+        return {"title": title, "sub": subtitle, "items": items}
     finally:
         wb.close()
-    items = [{"group": r[0], "code": r[1], "name": (r[2] or "").strip(),
-              "qty": r[3], "unit": r[4], "amount": r[5]} for r in rows[3:] if r[1]]
-    return {"title": rows[0][0], "sub": rows[1][0], "items": items}
+
+
+@lru_cache(maxsize=2)
+def _cached_report(path, revision):
+    # One entry per recent revision. Concurrent invalidation cannot remove a
+    # caller's local result between a cache hit and constructing its response.
+    return _read_report_data(path)
 
 
 def read_result(mode):
     fp = OUTS[mode]
-    if not fp.exists():
+    try:
+        st = fp.stat()
+        revision = report_revision(mode, st)
+        report = _cached_report(fp, revision)
+    except FileNotFoundError:
         return {"items": []}
-    st = fp.stat()
-    key = (str(fp), st.st_mtime_ns, st.st_size)
-    if key not in _RES:
-        _RES.clear()
-        _RES[key] = {**_read_report_data(fp), "mtime": st.st_mtime}
-    return {"mode": mode, "filename": fp.name, "revision": report_revision(mode, st), **_RES[key]}
+    return {"mode": mode, "filename": fp.name, "revision": revision, "mtime": st.st_mtime, **report}
 
 
 @app.get("/api/result")
@@ -1070,7 +1079,9 @@ def result():
     if report.get("revision"):
         try:
             saved = json.loads((CONFIG_DIR / f"MergeSummary-{report['mode']}.json").read_text(encoding="utf-8"))
-            if isinstance(saved, dict) and saved.get("revision") == report["revision"]:
+            # Summaries from previous versions predate the file ID suffix.
+            revision = report["revision"]
+            if isinstance(saved, dict) and saved.get("revision") in (revision, revision.rsplit("-", 1)[0]):
                 report["merge_summary"] = saved["summary"]
         except (OSError, ValueError, KeyError):
             pass

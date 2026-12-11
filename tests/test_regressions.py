@@ -421,6 +421,46 @@ class Regressions(unittest.TestCase):
             self.assertEqual(response.json['data']['mo_ta'],text)
         self.assertEqual(self.client.get('/api/adr/draft?name=../bad').status_code,400)
 
+    def test_adr_drafts_skip_invalid_json_objects(self):
+        data = self.scratch / "draft_listing"
+        drafts = data / "Ban_nhap"
+        drafts.mkdir(parents=True)
+        for name, content in (("ok", '{"ten_bn":"Sample"}'), ("invalid", "{"), ("array", "[]")):
+            (drafts / (name + ".json")).write_text(content, encoding="utf-8")
+        with patch.dict(self.adr.CFG, data=data):
+            result = self.client.get("/api/adr/drafts")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([row["name"] for row in result.json["drafts"]], ["ok"])
+
+    def test_result_cache_separates_modes_and_refreshes_changed_report(self):
+        from zipfile import ZipFile
+        app = self.appmod
+        paths = {mode: self.scratch / ("result-" + mode + ".xlsx") for mode in ("khoa", "boi")}
+        for mode, path in paths.items():
+            book = Workbook()
+            book.active.title = "In"
+            for row in [[mode], ["Subtitle"], ["Header"], ["Group"], ["Group", "A001", 123, 4, "Viên", 20]]:
+                book.active.append(row)
+            book.save(path)
+        # Force a timestamp and size collision instead of relying on clock precision.
+        size = max(path.stat().st_size for path in paths.values())
+        for path in paths.values():
+            with ZipFile(path, "a") as archive:
+                archive.comment = b"x" * (size - path.stat().st_size)
+            os.utime(path, (1700000000, 1700000000))
+        self.assertEqual(len({(p.stat().st_size, p.stat().st_mtime_ns) for p in paths.values()}), 1)
+        with patch.dict(app.OUTS, paths), patch.object(app, "_read_report_data", wraps=app._read_report_data) as read:
+            for mode in ("khoa", "boi", "khoa"):
+                report = app.read_result(mode)
+                self.assertEqual(report["title"], mode)
+                self.assertEqual(report["items"][0]["name"], "123")
+            self.assertEqual(read.call_count, 2)
+            paths["boi"].replace(paths["khoa"])
+            replaced = app.read_result("khoa")
+            self.assertEqual(replaced["title"], "boi")
+            self.assertNotEqual(replaced["revision"], report["revision"])
+            self.assertEqual(read.call_count, 3)
+
     def test_18_auc_windows_match_the_concentration_model(self):
         for doses,t12 in [([(0,1000,0)],12), ([(0,1000,1),(12,1000,1),(24,1000,1),(36,1000,1)],1),
                           ([(-12,500,.1),(0,1000,.1),(16,700,1),(32,800,1)],2)]:
@@ -970,11 +1010,15 @@ class Regressions(unittest.TestCase):
             return 0, 'Fixture conversion with no output'
         with patch.object(app, 'RPT', source), patch.object(app, 'FOLDER_CONFIG', config), \
              patch.object(app, 'IS_WIN', True), patch.object(app, 'export_reports', side_effect=incomplete), \
+             patch('Gop_va_sort_AZ.preload_merge_template') as preload, \
              patch.object(app, 'merge', side_effect=AssertionError("must not publish a partial report")):
             inventory = self.client.get('/api/slips').json
             self.assertEqual(inventory['folder'], str(source))
             self.assertEqual(inventory['rpt'], ['shift.RPT'])
+            self.assertFalse(self.post('/api/slips/inspect', json={}).json['ok'])
+            preload.assert_not_called()
             result = self.post('/api/slips/run', json={}).json
+            preload.assert_called_once_with(app.ROOT)
             self.assertFalse(result['ok'])
             self.assertIn('shift.RPT', result['msg'])
             self.assertTrue((source / 'worksheet.xls').is_file())
@@ -1411,7 +1455,14 @@ class Regressions(unittest.TestCase):
                     ['Kho nhận: Nội'], ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
                     [1, 'NS001', 'Tên khác trên phiếu ' + name, 'Chai', quantity, 12]])
             with patch.object(rpt_test, 'ROOT', root), self.crystal_fixture_reader(), contextlib.redirect_stdout(io.StringIO()):
-                difference = rpt_test.merge_test(compare, root / 'difference.xlsx', 'before.rpt', 'after.rpt')
+                info = {}
+                difference = rpt_test.merge_test(compare, root / 'difference.xlsx', 'before.rpt', 'after.rpt',
+                                                 report_info=info)
+            exported = load_workbook(root / 'difference.xlsx', read_only=True, data_only=True)
+            try:
+                self.assertEqual(info['title'], exported['In']['A1'].value)
+            finally:
+                exported.close()
             for rows in (normal, difference):
                 self.assertEqual(str(rows[0]['name']), edited_name)
                 self.assertEqual(rows[0]['group'], 'Dung dịch dùng ngoài')
