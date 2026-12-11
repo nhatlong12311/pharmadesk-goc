@@ -89,7 +89,7 @@ def _xls_rows(sheet, datemode, start_row):
         yield row
 
 
-def _sheet_streams(path, selected=None, start_row=1):
+def _sheet_streams(path, selected=None, start_row=1, *, need_count=True):
     """Each row iterator is valid until the caller advances to another sheet."""
     if Path(path).suffix.lower() == ".xls":
         import xlrd
@@ -111,7 +111,8 @@ def _sheet_streams(path, selected=None, start_row=1):
                     continue
                 cols = min(ws.max_column or MAX_COLS, MAX_COLS)
                 count = ws.max_row
-                if count is None:
+                # Dimensionless XLSX files otherwise require a complete extra XML pass.
+                if need_count and count is None:
                     count = sum(1 for _ in ws.iter_rows(max_col=1, values_only=True))
                 rows = ws.iter_rows(min_row=start_row, max_col=cols, values_only=True)
                 try:
@@ -128,12 +129,12 @@ def sheet_headers(path, limit, selected=None):
 
 
 def sheet_rows(path, name, start_row=1):
-    for _, _, rows in _sheet_streams(path, name, start_row):
+    for _, _, rows in _sheet_streams(path, name, start_row, need_count=False):
         yield from rows
 
 
 def iter_sheets(path, selected=None):
-    for name, _, rows in _sheet_streams(path, selected):
+    for name, _, rows in _sheet_streams(path, selected, need_count=False):
         yield name, [list(row) for row in rows]
 
 

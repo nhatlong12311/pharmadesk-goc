@@ -42,22 +42,34 @@ def is_bolus(tinf, t12):
     return 6 * tinf <= t12
 
 
-def conc(t, doses, k, V, bolus, inclusive=True, t12=None):
-    """Nong do tai thoi diem t = cong don cac lieu (ts, D, tinf). bolus: dua lieu tai ts; nguoc lai truyen deu."""
+def _dose_terms(doses, k, V, bolus, t12):
+    """Precompute dose-specific factors once for all points of a curve."""
     cl = k * V
-    c = 0.0
     for ts, D, tinf in doses:
+        dose_bolus = is_bolus(tinf, t12) if t12 is not None else bolus
+        if dose_bolus or tinf <= 0:
+            yield ts, 0, 0, D / V
+        else:
+            scale = D / (cl * tinf)
+            yield ts, tinf, scale, scale * (1 - math.exp(-k * tinf))
+
+
+def _concentration(t, terms, k, inclusive=True):
+    c = 0.0
+    for ts, duration, scale, peak in terms:
         if t < ts or (t == ts and not inclusive):
             continue
         dt = t - ts
-        dose_bolus = is_bolus(tinf, t12) if t12 is not None else bolus
-        if dose_bolus or tinf <= 0:
-            c += D / V * math.exp(-k * dt)
-        elif dt <= tinf:
-            c += D / (cl * tinf) * (1 - math.exp(-k * dt))
+        if duration and dt <= duration:
+            c += scale * (1 - math.exp(-k * dt))
         else:
-            c += D / (cl * tinf) * (1 - math.exp(-k * tinf)) * math.exp(-k * (dt - tinf))
+            c += peak * math.exp(-k * (dt - duration))
     return c
+
+
+def conc(t, doses, k, V, bolus, inclusive=True, t12=None):
+    """Nong do tai thoi diem t = cong don cac lieu (ts, D, tinf)."""
+    return _concentration(t, _dose_terms(doses, k, V, bolus, t12), k, inclusive)
 
 
 def ss_values(D, tau, tinf, k, V, t12=None):
@@ -100,11 +112,12 @@ def dose_auc(start, end, doses, k, V, t12):
 def intervals(doses, k, V, t12, t_end):
     """Moi lieu -> khoang: peak, trough (truoc lieu ke), AUC khoang (cong thuc Excel). doses da sap theo ts."""
     out = []
+    terms = tuple(_dose_terms(doses, k, V, False, t12))
     for i, (ts, D, tinf) in enumerate(doses):
         nxt = doses[i + 1][0] if i + 1 < len(doses) else t_end
         b = is_bolus(tinf, t12)
-        pk = conc(ts + (0 if b else tinf), doses, k, V, b, t12=t12)
-        tr = conc(nxt, doses, k, V, b, inclusive=False, t12=t12)
+        pk = _concentration(ts + (0 if b else tinf), terms, k)
+        tr = _concentration(nxt, terms, k, inclusive=False)
         out.append({"ts": ts, "dose": D, "tinf": tinf, "peak": pk, "trough": tr, "bolus": b, "end": nxt,
                     "auc": dose_auc(ts,nxt,doses,k,V,t12), "_model": (doses,k,V,t12)})
     return out
@@ -126,6 +139,10 @@ def curve(doses, k, V, t12, t_end, dt=0.1, t_from=0.0):
     pts = []
     n = int(round((t_end - t_from) / dt))
     tl = sorted({round(t_from + i * dt, 6) for i in range(n + 1)} | {round(d[0], 6) for d in doses if t_from <= d[0] <= t_end})
+    terms = tuple(_dose_terms(doses, k, V, False, t12))
+    # The timeline is rounded to six decimals. Only mark points within the
+    # original tolerance, including doses that start on a grid boundary.
+    starts = {round(ts, 6) for ts, _, _ in doses if abs(round(ts, 6) - ts) < 1e-9}
     j = 0
     for t in tl:
         while j + 1 < len(doses) and doses[j + 1][0] <= t + 1e-9:
@@ -137,9 +154,9 @@ def curve(doses, k, V, t12, t_end, dt=0.1, t_from=0.0):
             continue
         b = is_bolus(doses[j][2], t12)
         # diem ngay truoc lieu (de thay nhay bac khi bolus)
-        if b and t > t_from and any(abs(t - d[0]) < 1e-9 for d in doses):
-            pts.append([round(t, 3), round(conc(t, doses, k, V, b, inclusive=False, t12=t12), 4)])
-        pts.append([round(t, 3), round(conc(t, doses, k, V, b, t12=t12), 4)])
+        if b and t > t_from and t in starts:
+            pts.append([round(t, 3), round(_concentration(t, terms, k, inclusive=False), 4)])
+        pts.append([round(t, 3), round(_concentration(t, terms, k), 4)])
     return pts
 
 
@@ -376,8 +393,9 @@ def _amg_curve(doses, k, V, t_end, dt=0.1):
     pts = []
     n = int(round(t_end / dt))
     tl = sorted({round(i * dt, 6) for i in range(n + 1)} | {round(d[0] + d[2], 6) for d in doses if 0 <= d[0] + d[2] <= t_end})
+    terms = tuple(_dose_terms(doses, k, V, False, None))
     for t in tl:
-        pts.append([round(t, 3), round(conc(t, doses, k, V, False), 4)])
+        pts.append([round(t, 3), round(_concentration(t, terms, k), 4)])
     return pts
 
 

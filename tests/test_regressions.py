@@ -421,6 +421,36 @@ class Regressions(unittest.TestCase):
             self.assertEqual(response.json['data']['mo_ta'],text)
         self.assertEqual(self.client.get('/api/adr/draft?name=../bad').status_code,400)
 
+    def test_adr_drafts_skip_invalid_json_objects(self):
+        data = self.scratch / "draft_listing"
+        drafts = data / "Ban_nhap"
+        drafts.mkdir(parents=True)
+        for name, content in (("ok", '{"ten_bn":"Sample"}'), ("invalid", "{"), ("array", "[]")):
+            (drafts / (name + ".json")).write_text(content, encoding="utf-8")
+        with patch.dict(self.adr.CFG, data=data):
+            result = self.client.get("/api/adr/drafts")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([row["name"] for row in result.json["drafts"]], ["ok"])
+
+    def test_result_cache_separates_modes_and_refreshes_changed_report(self):
+        app = self.appmod
+        paths = {mode: self.scratch / ("result-" + mode + ".xlsx") for mode in ("khoa", "boi")}
+        for mode, path in paths.items():
+            book = Workbook()
+            book.active.title = "In"
+            for row in [[mode], ["Subtitle"], ["Header"], ["Group"], ["Group", "A001", 123, 4, "Viên", 20]]:
+                book.active.append(row)
+            book.save(path)
+        with patch.dict(app.OUTS, paths), patch.object(app, "_read_report_data", wraps=app._read_report_data) as read:
+            for mode in ("khoa", "boi", "khoa"):
+                report = app.read_result(mode)
+                self.assertEqual(report["title"], mode)
+                self.assertEqual(report["items"][0]["name"], "123")
+            self.assertEqual(read.call_count, 2)
+            paths["boi"].replace(paths["khoa"])
+            self.assertEqual(app.read_result("khoa")["title"], "boi")
+            self.assertEqual(read.call_count, 3)
+
     def test_18_auc_windows_match_the_concentration_model(self):
         for doses,t12 in [([(0,1000,0)],12), ([(0,1000,1),(12,1000,1),(24,1000,1),(36,1000,1)],1),
                           ([(-12,500,.1),(0,1000,.1),(16,700,1),(32,800,1)],2)]:
@@ -1411,7 +1441,14 @@ class Regressions(unittest.TestCase):
                     ['Kho nhận: Nội'], ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Thực xuất', 'Đơn giá'],
                     [1, 'NS001', 'Tên khác trên phiếu ' + name, 'Chai', quantity, 12]])
             with patch.object(rpt_test, 'ROOT', root), self.crystal_fixture_reader(), contextlib.redirect_stdout(io.StringIO()):
-                difference = rpt_test.merge_test(compare, root / 'difference.xlsx', 'before.rpt', 'after.rpt')
+                info = {}
+                difference = rpt_test.merge_test(compare, root / 'difference.xlsx', 'before.rpt', 'after.rpt',
+                                                 report_info=info)
+            exported = load_workbook(root / 'difference.xlsx', read_only=True, data_only=True)
+            try:
+                self.assertEqual(info['title'], exported['In']['A1'].value)
+            finally:
+                exported.close()
             for rows in (normal, difference):
                 self.assertEqual(str(rows[0]['name']), edited_name)
                 self.assertEqual(rows[0]['group'], 'Dung dịch dùng ngoài')

@@ -5,7 +5,7 @@ Dien thong tin vao MAU PDF chinh thuc (115 truong) -> PDF da dien + ban Word chi
 - Chu nhap vao in bang font Unicode (Liberation Sans) len dung o cua mau -> hien thi du dau tieng Viet.
 - O tick/nut chon dung chinh hinh o trong mau (chon /AS cua widget).
 """
-import datetime, io, json, os, re, threading, uuid
+import datetime, io, json, os, re, tempfile, threading, uuid
 from pathlib import Path
 
 from common import save_document, iter_sheets, atomic_write_json, file_routes, guarded, norm, safe
@@ -96,14 +96,24 @@ def _wrap(text, font, size, width):
                 continue
             if cur:
                 lines.append(cur)
-            # tu qua dai -> cat theo ky tu
-            while stringWidth(w, font, size) > width and len(w) > 1:
-                k = len(w)
-                while k > 1 and stringWidth(w[:k], font, size) > width:
-                    k -= 1
-                lines.append(w[:k])
-                w = w[k:]
-            cur = w
+            # Find the largest fitting prefix without measuring every suffix
+            # of a long unbroken identifier. Always consume at least one glyph.
+            start = 0
+            while start < len(w) - 1:
+                lo, hi = start + 1, start + 2
+                while hi < len(w) and stringWidth(w[start:hi], font, size) <= width:
+                    lo, hi = hi, min(len(w), start + 2 * (hi - start))
+                if hi == len(w) and stringWidth(w[start:hi], font, size) <= width:
+                    break
+                while hi - lo > 1:
+                    mid = (lo + hi) // 2
+                    if stringWidth(w[start:mid], font, size) <= width:
+                        lo = mid
+                    else:
+                        hi = mid
+                lines.append(w[start:lo])
+                start = lo
+            cur = w[start:]
         lines.append(cur)
     return lines
 
@@ -112,12 +122,13 @@ def _fit(text, rect, font, smax, smin, multiline):
     from reportlab.pdfbase.pdfmetrics import stringWidth
     x0, y0, x1, y1 = rect
     w, h = x1 - x0 - 3.0, y1 - y0 - 1.5
+    words = text.split()
     size = smax
     while size >= smin - 1e-6:
-        words_ok = all(stringWidth(t, font, size) <= w for t in re.split(r"\s+", text) if t)
-        lines = _wrap(text, font, size, w)
-        if words_ok and len(lines) * size * 1.12 <= h + 0.01:
-            return size, lines, False
+        if all(stringWidth(t, font, size) <= w for t in words):
+            lines = _wrap(text, font, size, w)
+            if len(lines) * size * 1.12 <= h + 0.01:
+                return size, lines, False
         size -= 0.25
     size = smin
     lines = _wrap(text, font, size, w)
@@ -510,11 +521,25 @@ def load_defaults():
 def generate(data):
     if not any(_s(data.get(k)) for k in ("ten_bn", "mo_ta", "ngay_pu")):
         raise ValueError("Chưa nhập thông tin phản ứng: hãy nhập ít nhất họ tên bệnh nhân hoặc mô tả biểu hiện ADR.")
-    atomic_write_json(CFG["data"] / "adr_defaults.json", {k: _s(data.get(k)) for k in DEFAULT_KEYS})
     base = f"ADR_{slug(data.get('ten_bn')) or 'chua_dat_ten'}_{datetime.datetime.now():%Y%m%d_%H%M%S_%f}_{uuid.uuid4().hex[:8]}"
     outdir = CFG["data"] / "Bao_cao"
-    warnings = fill_pdf(data, outdir / (base + ".pdf"))
-    make_docx(data, outdir / (base + ".docx"))
+    outdir.mkdir(parents=True, exist_ok=True)
+    pdf, docx = outdir / (base + ".pdf"), outdir / (base + ".docx")
+    # Only expose completed report pairs. Keep the previous defaults on failure.
+    with tempfile.TemporaryDirectory(dir=outdir, prefix=".adr-") as temp:
+        stage = Path(temp)
+        warnings = fill_pdf(data, stage / pdf.name)
+        make_docx(data, stage / docx.name)
+        published = []
+        try:
+            for target in (pdf, docx):
+                os.replace(stage / target.name, target)
+                published.append(target)
+            atomic_write_json(CFG["data"] / "adr_defaults.json", {k: _s(data.get(k)) for k in DEFAULT_KEYS})
+        except Exception:
+            for target in published:
+                target.unlink(missing_ok=True)
+            raise
     if not _s(data.get("ten_bn")):
         warnings.append("Chưa nhập họ tên bệnh nhân.")
     if not (_s(data.get("ngay_sinh")) or _s(data.get("tuoi"))):
@@ -553,14 +578,18 @@ def make_blueprint():
     @bp.get("/api/adr/drafts")
     def drafts():
         out = []
-        for p in sorted((CFG["data"] / "Ban_nhap").glob("*.json"), key=lambda x: -x.stat().st_mtime):
+        for p in (CFG["data"] / "Ban_nhap").glob("*.json"):
             try:
+                modified = p.stat().st_mtime
                 d = json.loads(p.read_text(encoding="utf-8"))
-            except Exception:
+                if not isinstance(d, dict):
+                    continue
+                saved = datetime.datetime.fromtimestamp(modified).strftime("%d/%m/%Y %H:%M")
+            except (OSError, ValueError, OverflowError):
                 continue
-            out.append({"name": p.stem, "ten_bn": _s(d.get("ten_bn")),
-                        "saved": datetime.datetime.fromtimestamp(p.stat().st_mtime).strftime("%d/%m/%Y %H:%M")})
-        return jsonify(drafts=out)
+            out.append((modified, {"name": p.stem, "ten_bn": _s(d.get("ten_bn")), "saved": saved}))
+        out.sort(key=lambda entry: entry[0], reverse=True)
+        return jsonify(drafts=[item for _, item in out])
 
     @bp.post("/api/adr/draft")
     @guarded(_LOCK)

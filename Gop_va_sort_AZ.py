@@ -19,7 +19,7 @@ import time
 import tempfile
 from PIL import ImageFont
 from datetime import datetime
-from catalog_store import catalog_name_column, catalog_name_override
+from catalog_store import catalog_layout, catalog_name_column, catalog_name_override
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
 
@@ -574,14 +574,11 @@ def _render_prepared_report(job, prepared, log, profile_event):
         raise RuntimeError("Mau tong.xlsx phai co sheet Sheet2 va In.")
     profile_event("MO_MAU_XONG", f"{time.perf_counter()-template_t0:.2f}s | {template.name}")
     ws_lookup = wb["Sheet2"]
-    name_column = catalog_name_column(ws_lookup)
     # Giữ thứ tự của các dòng trùng mã để tra nhóm theo toàn bộ danh mục
     # khi cần. Tra trực tiếp theo mã dùng dòng cuối như trong mẫu gốc.
-    catalog_rows = [
-        (str(cell.value).strip(), cell.row)
-        for (cell,) in ws_lookup.iter_rows(min_row=2, min_col=2, max_col=2)
-        if not is_blank(cell.value)
-    ]
+    code_cells, _, headers = catalog_layout(ws_lookup)
+    name_column = catalog_name_column(ws_lookup, headers)
+    catalog_rows = [(str(cell.value).strip(), cell.row) for cell in code_cells if not is_blank(cell.value)]
     row_by_code = dict(catalog_rows)
 
     ws_in = wb["In"]
@@ -627,16 +624,25 @@ def _render_prepared_report(job, prepared, log, profile_event):
             review["items"] = []
             review["groups"] = sorted({str(ws_lookup.cell(r, 15).value).strip() for _, r in catalog_rows
                                        if not is_blank(ws_lookup.cell(r, 15).value)} | {"Khác"}, key=str.casefold)
+        # Index source columns directly. Constructing a DataFrame for each
+        # unknown code also copies the unrelated columns for every group.
+        all_names = merged["Tên dược, vật tư, hàm lượng"].to_numpy()
+        all_ingredients = merged["_ingredients"].to_numpy()
+        all_units = merged["ĐVT"].to_numpy()
+
+        def distinct(values, indices):
+            return list(dict.fromkeys(value for value in values[indices] if not pd.isna(value)))
+
         for unknown_code in grouped["Mã"]:
             if unknown_code in row_by_code:
                 continue
-            rows = merged.iloc[group_indices[unknown_code]]
-            names = rows["Tên dược, vật tư, hàm lượng"].dropna().unique()
-            ingredients = [value for values in rows["_ingredients"] for value in values]
+            indices = group_indices[unknown_code]
+            names = distinct(all_names, indices)
+            ingredients = [value for values in all_ingredients[indices] for value in values]
             new_drugs[unknown_code] = infer_group(names, ingredients, groups_by_name, groups_by_ingredient)
             if review is not None:
                 source_names = list(dict.fromkeys(str(n).strip() for n in names if not is_blank(n)))
-                units = [str(u).strip() for u in rows["ĐVT"].dropna().unique() if not is_blank(u)]
+                units = [str(u).strip() for u in distinct(all_units, indices) if not is_blank(u)]
                 review["items"].append({"code": unknown_code, "names": source_names,
                                         "group": new_drugs[unknown_code][0],
                                         "unit": units[0] if len(units) == 1 else ""})
@@ -671,7 +677,7 @@ def _render_prepared_report(job, prepared, log, profile_event):
             if "(" in name:
                 name = name.split("(", 1)[0].strip()
         if not is_test and show_quantity_parts.search(str(name)):
-            parts = merged.iloc[group_indices[code_value]]["Đơn giá"]
+            parts = merged["Đơn giá"].to_numpy()[group_indices[code_value]]
             if len(parts) > 1 and all(math.isfinite(value) for value in parts):
                 detail = " + ".join(format(value, ".15g").replace(".", ",") for value in parts)
                 suffix = f" ({detail})"
@@ -773,14 +779,14 @@ def _render_prepared_report(job, prepared, log, profile_event):
     def collect(key):
         # Quy uoc phan in: chi hien 3 chu so cuoi cua moi so phieu.
         # Ma day du van duoc giu trong metadata de nhan dien/doi chieu.
-        res = []
+        res = {}
         for m in group_meta:
             raw_value = m.get(key) or ""
             digits = re.sub(r"\D", "", raw_value)
             v = digits[-3:].zfill(3) if digits else ""
-            if v and v not in res:
-                res.append(v)
-        return res
+            if v:
+                res[v] = None
+        return list(res)
     px_list, pl_list = collect("px_full"), collect("pl_full")
     if mode == "khoa":
         parts = ["Tổng hợp phiếu lĩnh số: " + (", ".join(pl_list) or "KHÔNG ĐỌC ĐƯỢC")]
@@ -860,6 +866,8 @@ def _render_prepared_report(job, prepared, log, profile_event):
         # Keep only the current review batch. The renderer reads these objects
         # without mutating them, so a staged update can be retried safely.
         review["prepared"] = prepared
+    if job.get("report_info") is not None:
+        job["report_info"]["title"] = title_text
     return mode, records
 
 
