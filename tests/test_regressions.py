@@ -433,6 +433,7 @@ class Regressions(unittest.TestCase):
         self.assertEqual([row["name"] for row in result.json["drafts"]], ["ok"])
 
     def test_result_cache_separates_modes_and_refreshes_changed_report(self):
+        from zipfile import ZipFile
         app = self.appmod
         paths = {mode: self.scratch / ("result-" + mode + ".xlsx") for mode in ("khoa", "boi")}
         for mode, path in paths.items():
@@ -441,6 +442,13 @@ class Regressions(unittest.TestCase):
             for row in [[mode], ["Subtitle"], ["Header"], ["Group"], ["Group", "A001", 123, 4, "Viên", 20]]:
                 book.active.append(row)
             book.save(path)
+        # Force a timestamp and size collision instead of relying on clock precision.
+        size = max(path.stat().st_size for path in paths.values())
+        for path in paths.values():
+            with ZipFile(path, "a") as archive:
+                archive.comment = b"x" * (size - path.stat().st_size)
+            os.utime(path, (1700000000, 1700000000))
+        self.assertEqual(len({(p.stat().st_size, p.stat().st_mtime_ns) for p in paths.values()}), 1)
         with patch.dict(app.OUTS, paths), patch.object(app, "_read_report_data", wraps=app._read_report_data) as read:
             for mode in ("khoa", "boi", "khoa"):
                 report = app.read_result(mode)
@@ -448,7 +456,9 @@ class Regressions(unittest.TestCase):
                 self.assertEqual(report["items"][0]["name"], "123")
             self.assertEqual(read.call_count, 2)
             paths["boi"].replace(paths["khoa"])
-            self.assertEqual(app.read_result("khoa")["title"], "boi")
+            replaced = app.read_result("khoa")
+            self.assertEqual(replaced["title"], "boi")
+            self.assertNotEqual(replaced["revision"], report["revision"])
             self.assertEqual(read.call_count, 3)
 
     def test_18_auc_windows_match_the_concentration_model(self):

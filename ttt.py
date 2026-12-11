@@ -140,7 +140,7 @@ _CACHE = {}
 def _cached(path, build):
     """Doc file Excel lon (co dinh dang tran 16384 cot nen doc cham) 1 lan; doc lai khi file thay doi."""
     st = path.stat()
-    key = (str(path), st.st_mtime_ns, st.st_size)
+    key = (str(path), st.st_mtime_ns, st.st_size, st.st_ino)
     hit = _CACHE.get(path.name)
     if hit and hit[0] == key:
         return hit[1]

@@ -369,14 +369,14 @@ def _warm():
 
 
 @lru_cache(maxsize=300)
-def _cached_metadata(path, modified_ns, size):
+def _cached_metadata(path, modified_ns, size, file_id):
     return meta(path)
 
 
 def meta_cached(p):
-    """Chỉ đọc lại file Excel khi file thay đổi (theo thời gian sửa + dung lượng)."""
+    """Đọc lại khi tệp Excel bị thay thế, đổi thời gian sửa hoặc dung lượng."""
     st = p.stat()
-    return _cached_metadata(p, st.st_mtime_ns, st.st_size)
+    return _cached_metadata(p, st.st_mtime_ns, st.st_size, st.st_ino)
 
 
 def preview_rows(directory, labels=None, metadata=None):
@@ -1032,7 +1032,9 @@ def run():
 
 
 def report_revision(mode, stat):
-    return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}"
+    # Atomic replacements can have identical sizes and Windows timestamps.
+    # Path.stat() also provides the underlying file ID on Windows.
+    return f"{mode}-{stat.st_mtime_ns}-{stat.st_size}-{stat.st_ino}"
 
 
 def _read_report_data(fp):
@@ -1074,7 +1076,9 @@ def result():
     if report.get("revision"):
         try:
             saved = json.loads((CONFIG_DIR / f"MergeSummary-{report['mode']}.json").read_text(encoding="utf-8"))
-            if isinstance(saved, dict) and saved.get("revision") == report["revision"]:
+            # Summaries from previous versions predate the file ID suffix.
+            revision = report["revision"]
+            if isinstance(saved, dict) and saved.get("revision") in (revision, revision.rsplit("-", 1)[0]):
                 report["merge_summary"] = saved["summary"]
         except (OSError, ValueError, KeyError):
             pass
