@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff7bb"/><stop offset=".52" stop-color="#ffce66"/><stop offset="1" stop-color="#ed722c"/>
+    </linearGradient>
+    <linearGradient id="silk" x2="1" y2="0">
+      <stop stop-color="#d70a10"/><stop offset=".25" stop-color="#fa2014"/>
+      <stop offset=".68" stop-color="#bc0118"/><stop offset="1" stop-color="#f91d0b"/>
+    </linearGradient>
+    <linearGradient id="brick" x2="0" y2="1">
+      <stop stop-color="#b34d36"/><stop offset=".32" stop-color="#ed9260"/><stop offset="1" stop-color="#ffc877"/>
+    </linearGradient>
+    <g id="tree">
+      <path fill="#59263b" d="M0 0v-18q-8 0-10-6-10-1-9-11-3-8 6-9 1-9 11-8 6-8 13 2 12-1 10 12 4 9-5 13-3 8-12 7V0z"/>
+      <path fill="#a83936" d="M-19-35q-3-8 6-9 1-9 11-8 6-8 13 2 12-1 10 12-3-8-12-6-8-6-12-1-6-1-8 5-5-1-8 5"/>
+      <path stroke="#e18b48" stroke-width="1.3" fill="none" d="M1 0v-24l-9-10m9 12 11-13M1-21v-19"/>
+    </g>
+    <path id="cloud" d="M0 0q16-3 20-7 7-6 16-4 12-12 25 4 14-2 25 7z"/>
+  </defs>
+  <circle cx="178" cy="50" r="48" fill="#fd9845" opacity=".4"/>
+  <circle cx="178" cy="50" r="44" fill="url(#sun)"/>
+  <g fill="#ffcb74">
+    <use href="#cloud" x="40" y="58" opacity=".63"/><use href="#cloud" x="208" y="40" opacity=".73"/>
+    <path d="M64 62h66l-41 2H46zM240 44h40v2h-62z"/>
+  </g>
+  <g fill="#ffe4a0">
+    <use href="#cloud" transform="translate(87 49) scale(.64)"/><use href="#cloud" x="157" y="57"/>
+    <path d="M29 32q14-2 21-7 7-5 12-1 6-3 11 2 10 1 17 6zM127 51h26v1h-35z"/>
+  </g>
+  <path fill="#ffedb7" d="M80 15q9-3 15 1 4-7 14-7-9 3-12 11-6-5-17-5m18 12q6-3 11 0 4-7 11-6-8 4-10 10-4-4-12-4m131-12q6-2 10 2 3-5 9-5-6 3-8 8-4-4-11-5"/>
+  <path fill="#c8543b" d="M24 94q38-14 61-24 15 1 28-5 23-4 36 5 18-6 37-3 33-16 94-19v48z"/>
+  <use href="#tree" transform="translate(98 94) scale(.59)"/><use href="#tree" transform="translate(79 93) scale(.43)"/>
+  <use href="#tree" transform="translate(235 91) scale(-.63 .63)"/><use href="#tree" transform="translate(208 93) scale(-.56 .56)"/>
+  <!-- The octagonal watchtower of Cột cờ Hà Nội, lit from the right. -->
+  <path stroke="#fff1c1" stroke-width="1.5" d="M154 40V6"/>
+  <circle cx="154" cy="6" r="1.6" fill="#ffc367"/>
+  <path fill="url(#silk)" stroke="#ffef93" stroke-width=".6" d="M155 8c14-10 29 10 46 0v30c-16 10-32-10-46 0z"/>
+  <path fill="#ffe42d" d="m178 13 2.24 6.91h7.27l-5.88 4.27 2.25 6.91-5.88-4.27-5.88 4.27 2.25-6.91-5.88-4.27h7.27z"/>
+  <path fill="url(#brick)" d="M104 96V87h14V78h14v-8h13l3-20h-2v-8h16v8h-2l3 20h13v8h14v9h14v9z"/>
+  <path fill="#8a3540" d="M104 96V87h14V78h14v-8h13l3-20h-2v-8h6v8l-1 20h-4v8h-3v9h-5v9z"/>
+  <path fill="#fff0ae" d="M158 43h4v7h-2l3 20h-4l-1-20z"/>
+  <path fill="#ffd278" d="M144 49h20v2h-20zM130 69h48v2h-48zM116 78h76v2h-76zM102 86h104v2H102z"/>
+  <path fill="#833040" d="M143 42q11-5 22 0v1h-22zm9 7h12v1h-12z"/>
+  <path stroke="#71303d" stroke-width="3.5" stroke-dasharray="2.5 2.5" d="M148 46h14"/>
+  <path stroke="#763441" stroke-width="2" stroke-dasharray="1.6 2.1" d="M154 52v16m-5-14-1 14m11-14 1 14"/>
+  <path fill="#562437" d="M149 96v-3a5 5 0 0 1 10 0v3m-8-10v-2a3 3 0 0 1 6 0v2m-5-8v-3a2 2 0 0 1 4 0v3"/>
+  <path stroke="#a54a34" d="M167 74h6m-3 2h5m-44 7h6m26 2h7m2-3h8m-12 9h6m1 2h7m-49-2h5"/>
+  <use href="#tree" transform="translate(259 96) scale(1 .97)"/>
+  <path fill="#3c2337" d="M0 96q35-2 51-10 9-6 20-3 14-7 27 3 11-1 17 4 12 0 21 6zm174 0q14-5 21-5 12-11 26-6 8-6 20-5 15-14 39-9v25Z"/>
+  <path fill="#f5a245" d="M27 96q37-11 49-9 15-2 38 5-32-5-45-2l-31 6zm185-7q25-5 30-3 13-9 38-9v2q-19 0-39 9-13-2-29 1"/>
+</svg>

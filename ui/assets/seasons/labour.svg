@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet" fill="none">
+  <defs>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="#ffecb3"/><stop offset="1" stop-color="#f58a59"/>
+    </linearGradient>
+    <linearGradient id="tower" x2=".85" y2="1">
+      <stop stop-color="#7ec6d6"/><stop offset=".45" stop-color="#427da0"/><stop offset="1" stop-color="#183964"/>
+    </linearGradient>
+    <linearGradient id="plan" x2=".4" y2="1">
+      <stop stop-color="#71b8ce"/><stop offset=".33" stop-color="#327eae"/><stop offset="1" stop-color="#184578"/>
+    </linearGradient>
+    <radialGradient id="shell" cx=".37" cy=".19" r=".79">
+      <stop stop-color="#fff595"/><stop offset=".52" stop-color="#ffcd25"/><stop offset=".89" stop-color="#f2810f"/><stop offset="1" stop-color="#da5416"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".1" y2="1">
+      <stop stop-color="#fff695"/><stop offset=".5" stop-color="#ffb411"/><stop offset="1" stop-color="#ee7218"/>
+    </linearGradient>
+    <pattern id="lights" width="8" height="6" patternUnits="userSpaceOnUse">
+      <path d="M1 1h3m1 3h1" stroke="#ffce82"/><path d="M6 1h1M1 4h2" stroke="#8abcd7"/>
+    </pattern>
+    <path id="city" d="M24 83v-7h11v-7h5V55h7v8h8v-9h4v-9h8v19h16v-9h14V44h11v9h7V39h8v7h5v12h11v-6h8v8h42V43h5V33h8v23h9V43h7v7h8v10h14V49h6v12h9V45h6v12h11V44h10v39Z"/>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="26" x2="76">
+      <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#fade)" d="M0 0h280v96H0Z"/></mask>
+  </defs>
+  <g mask="url(#edge)">
+    <circle cx="108" cy="44" r="22" fill="url(#haze)"/>
+    <path stroke="#ffe7ab" stroke-linecap="round" stroke-width="1.5" opacity=".65" d="M37 36h25m-11-4h17m54-13h29m-35 4h20m78 4h20m19 9h31"/>
+    <use href="#city" fill="url(#tower)"/><use href="#city" fill="url(#lights)" opacity=".78"/>
+    <!-- Port crane and terraced Saigon skyline. -->
+    <g stroke="#ffb65b" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M75 73V25l3-16 3 16v48m-6-2 6-7-6-7 6-7-6-7 6-7-6-7m-19-8L78 9l39 12M52 21h73v4H52Zm1 4 5-4 5 4 5-4 5 4 5-4 5 4 5-4 5 4 5-4 5 4 5-4 5 4 5-4 5 4"/>
+      <path d="M52 25h10v5H52zM75 24h13v6H75Z" fill="#f6933f"/>
+    </g>
+    <path stroke="#233b56" d="M111 25v13l2 3 2-3V25m-2 16c4 4-3 5-2 2"/>
+    <g fill="url(#tower)" stroke="#99daed" stroke-width=".8">
+      <path d="M230 75V33h4V21h4V10h5v11h4v21h4v33M241 10V3M259 76c1-21-6-32 0-48l10-5c-5 18 3 32 0 53Z"/>
+      <path d="m257 40 16-3 3 2-14 4" fill="#fee4a0"/>
+    </g>
+    <path stroke="#ffd486" stroke-dasharray="1.5 2.5" d="M241 14v43m-4-32v37m8-38v37m-12-24v22m29-27v26m3-29v30"/>
+    <path d="M42 73h21V58h12v9h12v-7h10v-9h9v17h9v-8h12v12h81V59h15v8h18V53h10v14h12v-7h9v-5h9v41H42Z" fill="#113554"/>
+    <g transform="translate(222 62) rotate(11)" stroke="#8cc7d7">
+      <circle r="21" stroke-width="7" stroke-dasharray="7 5"/>
+      <circle r="19" fill="#49779a" stroke-width="3"/>
+      <circle r="11" fill="#16375c" stroke-width="4"/>
+    </g>
+    <path fill="url(#plan)" d="M24 78l186-7 70 9v16H18Z"/>
+    <g stroke="#9cdaee" stroke-width=".7">
+      <path d="m59 96 68-21 148 13-30 8m-73-21 108 8m-51-4 51 9m-17-13-41 21M52 83l153 13M75 95l37-10 66 6-17 5m65-9 20 3-15 6m-36-2-5 2"/>
+      <ellipse cx="201" cy="90" rx="23" ry="3" transform="rotate(-8 201 90)"/>
+    </g>
+    <ellipse cx="161" cy="80" rx="65" ry="6.5" fill="#0c2a47" opacity=".66"/>
+    <!-- Ribbed work helmet, facing left. -->
+    <path d="M125 68q2-43 42-43 39 0 41 40l-13 9-68 1Z" fill="url(#shell)" stroke="#ffe484"/>
+    <path fill="#d8670f" d="M150 30q22-1 26 29l-7 1q-3-25-19-30M181 30q17 5 19 27h-6q-1-18-13-27"/>
+    <path fill="url(#rim)" stroke="#fff09d" stroke-width=".8" d="M139 35q5-13 19-12 22 3 26 36l-10 2q-5-41-35-26Z"/>
+    <path d="M143 32q24-9 33 23m-46 1q2-15 16-21" stroke="#fffcca" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="m183 47 13-3m-12 7 13-3m-12 7 13-3" stroke="#934115" stroke-linecap="round" stroke-width="2"/>
+    <path d="M125 63q35 2 82-6l2 6-72 9-13-3Z" fill="#ffdf47"/>
+    <path d="M123 67q46 0 88-6l1 6-9 9q-52 11-99 1l-2-3Z" fill="#b74715"/>
+    <path d="M123 66q46 0 88-6l2 7-10 4q-49 12-100 5-5-3 20-10Z" fill="url(#rim)" stroke="#ffe46b"/>
+    <path d="M112 74q30 2 62-2" stroke="#fff3a1" stroke-linecap="round" stroke-width="1.6"/>
+    <path d="m182 61 17-2 1 11-17 3Z" fill="#ee8113" stroke="#ffd947"/>
+    <path stroke="#863c22" stroke-width="3" d="m186 68 10-2"/>
+  </g>
+</svg>

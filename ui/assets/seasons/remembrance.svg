@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet" fill="none">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#fff5b2"/><stop offset=".15" stop-color="#ffae38" stop-opacity=".84"/>
+      <stop offset=".4" stop-color="#fc8241" stop-opacity=".41"/><stop offset="1" stop-color="#dc653a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wax" x2=".14" y2="1">
+      <stop stop-color="#fff6b3"/><stop offset=".23" stop-color="#ffbd62"/><stop offset=".65" stop-color="#dc6640"/><stop offset="1" stop-color="#972f40"/>
+    </linearGradient>
+    <linearGradient id="gold">
+      <stop stop-color="#ad532f"/><stop offset=".23" stop-color="#ffd17c"/><stop offset=".56" stop-color="#fff2b8"/><stop offset=".88" stop-color="#cf8041"/><stop offset="1" stop-color="#7d4140"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".24" y2="1">
+      <stop stop-color="#fffbe4"/><stop offset=".36" stop-color="#fffef1"/>
+      <stop offset=".82" stop-color="#c9c5dc"/><stop offset="1" stop-color="#7e83b2"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#4c739d" stop-opacity="0"/><stop offset=".65" stop-color="#6784ad" stop-opacity=".61"/><stop offset="1" stop-color="#527395" stop-opacity=".2"/>
+    </linearGradient>
+    <g id="light">
+      <circle cy="-12" r="43" fill="url(#glow)"/>
+      <path fill="#ffcd44" d="M0-2C-13-5-2-17-3-26 9-12 8-5 0-2"/>
+      <path fill="#fffef1" d="M0-3C-9-5-1-14-2-21 4-14 7-5 0-3"/>
+      <path d="M0 0Q1-5-1-9" stroke="#9c4e37" stroke-width="1.3" stroke-linecap="round"/>
+    </g>
+    <g id="candle">
+      <path d="M-13 0H13V39Q0 44-13 39Z" fill="url(#wax)"/>
+      <path fill="#ffc465" opacity=".73" d="M-13 0h2v37h-2zm23 3q2 0 2-2v34h-2Z"/>
+      <path d="M-13 0q0 7 2 7c3 0 0 12 4 12 3 0 1-16 5-15 6 1 5 9 8 8 4-1 0-10 7-11Z" fill="#fff4aa" opacity=".68"/>
+      <ellipse rx="13" ry="3" fill="#fff8b5"/>
+      <ellipse rx="6" ry="1.4" fill="#ffa850"/>
+      <use href="#light"/>
+      <path d="M-18 37q18 5 36 0-1 9-10 10l6 3q-13 4-28 0l5-3q-8-1-9-10" fill="url(#gold)"/>
+      <path d="M-18 37q18 4 36 0" stroke="#ffecab" stroke-width="1.4"/>
+      <path d="M-10 46q10 2 20 0" stroke="#86433b" stroke-width="1.3"/>
+    </g>
+    <path id="petal" d="M0 0Q-15-16 0-38 15-16 0 0" fill="url(#shell)" stroke="#fff8d8" stroke-width=".7"/>
+    <g id="lotus">
+      <use href="#petal" transform="rotate(-66) scale(.93)"/>
+      <use href="#petal" transform="rotate(66) scale(.93)"/>
+      <use href="#petal" transform="rotate(-36)"/>
+      <use href="#petal" transform="rotate(36)"/>
+      <use href="#petal" transform="scale(1.04 1.12)"/>
+      <use href="#petal" transform="rotate(-21) scale(.86)"/>
+      <use href="#petal" transform="rotate(21) scale(.86)"/>
+      <path d="M-12-12q4-10 12-8 8-2 12 8Z" fill="#ffb836"/>
+      <path d="M-9-15q9-8 18 0" stroke="#fff2a8" stroke-dasharray="1 2" stroke-width="3"/>
+      <use href="#petal" transform="rotate(-61) scale(.89)"/>
+      <use href="#petal" transform="rotate(61) scale(.89)"/>
+      <path d="M0 0Q-24 5-39-5q22-10 39 5Q17-15 39-5 24 5 0 0" fill="url(#shell)"/>
+      <use href="#petal" transform="scale(1 .47)"/>
+    </g>
+    <path id="leaf" fill="#386365" d="M-48 0q3-4 23-6L0-1l-17-6c29-5 56 3 61 5Q40 7 4 4-40 4-48 0"/>
+  </defs>
+  <path d="M8 67Q111 61 280 64V96H8Z" fill="url(#lake)"/>
+  <g stroke-linecap="round">
+    <path d="M38 74h23m-9 4h35m-66 7h27m33 7h34m47-3h39m47-4h32m-21-14h12M95 70h17m5 24h28m81-1h15" stroke="#92afd0" opacity=".7"/>
+    <path d="M65 75h6m-2 8h28m-40 5h14m98-4h51m-34 3h14m-17 4h9m26-4h37m-24 3h12m13-14h13" stroke="#ffd483"/>
+  </g>
+  <use href="#leaf" transform="translate(255 78) scale(.9)"/>
+  <use href="#lotus" transform="translate(266 75) scale(.45)" opacity=".77"/>
+  <use href="#candle" transform="translate(153 40) scale(.7)"/>
+  <use href="#candle" transform="translate(188 31)"/>
+  <use href="#candle" transform="translate(229 46) scale(.74)"/>
+  <use href="#leaf" x="130" y="85"/>
+  <use href="#lotus" x="131" y="83"/>
+  <g fill="#ffdb96">
+    <circle cx="57" cy="48" r="1.2"/><circle cx="98" cy="18" r="1.1"/><circle cx="76" cy="30" r="1.75"/>
+    <circle cx="131" cy="14" r="1.6"/><circle cx="217" cy="11" r="1.4"/><circle cx="109" cy="34" r=".9"/>
+    <circle cx="244" cy="23" r="1.6"/><circle cx="265" cy="17" r=".9"/><circle cx="258" cy="42" r="1.3"/>
+    <circle cx="95" cy="51" r="1.2"/><circle cx="36" cy="36" r=".9"/><circle cx="73" cy="53" r=".8"/>
+  </g>
+</svg>

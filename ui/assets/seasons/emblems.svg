@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Each fragment is a self-contained marker for the logo and merge steps. -->
+  <style>svg > g { display: none } svg > g:target { display: inline }</style>
+  <defs>
+    <path id="point" d="M16 1.5 20 11 30.5 12 22.5 19 25 29 16 23.5 7 29 9.5 19 1.5 12 12 11Z"/>
+    <linearGradient id="gold" x2=".28" y2="1">
+      <stop stop-color="#ffeb89"/><stop offset="1" stop-color="#ffac30"/>
+    </linearGradient>
+    <linearGradient id="petal" x2=".18" y2="1">
+      <stop stop-color="#fff0eb"/><stop offset="1" stop-color="#ef6983"/>
+    </linearGradient>
+    <path id="wing" d="M16 18Q3 19 2 6 4 0 10 6L16 15M15 18C-2 14 5 40 16 19" fill="url(#gold)" stroke="#bb5a28"/>
+  </defs>
+  <g id="star"><use href="#point" fill="url(#gold)" stroke="#ce7c24" stroke-linejoin="round"/></g>
+  <g id="rose">
+    <path d="M17 30Q0 29 1 16 15 17 17 30Q17 16 31 15 31 26 17 30" fill="#39816a"/>
+    <path d="M16 26C2 24 1 9 8 6 12-1 22 1 24 6 33 8 27 26 16 26" fill="#ed6a86" stroke="#ab354e"/>
+    <path d="M6 9Q6 14 16 17T25 10M17 17Q5 3 20 6Q23 10 16 11M7 11Q21 13 20 24" fill="none" stroke="#ffd2ca" stroke-width="2"/>
+  </g>
+  <g id="blossom">
+    <path d="M16 8C21-5 33 6 24 14 37 15 30 31 20 23 21 35 6 33 9 21-3 27-1 9 9 12 1 0 15-3 16 8" fill="url(#petal)" stroke="#be526c"/>
+    <circle cx="16" cy="16" r="5" fill="#ffd761" stroke="#e28331"/>
+  </g>
+  <g id="butterfly">
+    <use href="#wing"/><use href="#wing" transform="translate(32) scale(-1 1)"/>
+    <path d="M16 21V11M12 6 16 11 20 6" stroke="#593343" stroke-width="2" fill="none"/>
+    <path d="m6 9 6 5m14-5-6 5" stroke="#fff4b1" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="flag">
+    <path d="M5 5Q12 1 18 5T31 5L29 23Q24 26 16 22T5 22Z" fill="#e43136" stroke="#ad3034"/>
+    <path d="M5 3V30" stroke="#945237" stroke-width="2" stroke-linecap="round"/>
+    <path d="m17 8 1.4 4.3H23L19.3 15l1.4 4.3L17 16.6l-3.7 2.7 1.4-4.3-3.7-2.7h4.6Z" fill="#ffdf4d"/>
+  </g>
+  <g id="dove">
+    <path d="M5 26Q10 18 20 18" stroke="#328364" fill="none" stroke-width="1.7"/>
+    <path d="M8 23Q0 24 1 17 7 17 8 23M11 22Q9 30 2 28 5 23 11 22" fill="#59a95a"/>
+    <path d="M4 15Q6 12 11 13 14 5 24 2 24 9 19 13L30 11 24 18 30 22Q18 28 13 21L7 17Z" fill="#fff" stroke="#719bb4" stroke-linejoin="round"/>
+    <path d="M16 17 28 6Q26 18 16 20" fill="#d0eaf4" stroke="#719bb4"/>
+    <circle cx="8" cy="15.4" r="1" fill="#19415d"/>
+  </g>
+  <g id="hard-hat">
+    <path d="M3 21Q4 6 16 6T29 21L31 23V26H1V23Z" fill="url(#gold)" stroke="#b97225"/>
+    <path d="M13 16 12 5H20L19 16M3 21H29" fill="#ffd343" stroke="#c06d21" stroke-width="1.7"/>
+  </g>
+  <g id="gear">
+    <circle cx="16" cy="16" r="11" fill="none" stroke="#426b8c" stroke-width="7" stroke-dasharray="5 3.64"/>
+    <circle cx="16" cy="16" r="8" fill="none" stroke="#629ac5" stroke-width="6"/>
+  </g>
+  <g id="kite">
+    <path d="M10 21Q1 30 16 27T28 31" stroke="#247890" fill="none" stroke-width="1.6"/>
+    <path d="M20 1 31 13 10 23 4 7Z" fill="#ffb638" stroke="#bd512c"/>
+    <path d="M20 1 31 13 15 10 10 23 4 7 15 10Z" fill="#ea5250"/>
+    <path d="M20 1 10 23M4 7 31 13" stroke="#fff8cf"/>
+  </g>
+  <g id="plane">
+    <path d="M2 13 30 3 22 29 13 20 8 26 9 17Z" fill="#94ced9" stroke="#29778e" stroke-linejoin="round"/>
+    <path d="M2 13 30 3 10 17ZM14 19 30 3 22 28Z" fill="#f7ffff" stroke="#488eac"/>
+  </g>
+  <g id="lotus">
+    <path d="M16 28Q1 29 1 14 11 15 16 28Q22 15 31 14 30 28 16 28" fill="#65af91" stroke="#357761"/>
+    <path d="M16 26Q5 21 5 7 11 9 16 16 21 9 27 7 27 21 16 26" fill="url(#petal)" stroke="#c86d83"/>
+    <path d="M16 2Q5 16 16 26 27 16 16 2" fill="#fff3ec" stroke="#c86d83"/>
+  </g>
+  <g id="candle">
+    <path d="M9 14H23V29H9Z" fill="url(#gold)" stroke="#b86c2b"/>
+    <path d="M16 1C16 6 5 10 16 14 22 14 23 7 16 1" fill="#ff9535" stroke="#ce6425"/>
+    <path d="M16 7Q11 13 16 14 20 13 16 7" fill="#ffffbc"/>
+    <path d="M9 15H23M13 16V22" stroke="#fff3ac" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g id="conical-hat">
+    <path d="M7 18Q16 38 24 18" fill="none" stroke="#e26669" stroke-width="3"/>
+    <path d="M1 20 16 4 31 20Q16 25 1 20Z" fill="#ffe6a1" stroke="#97592a"/>
+    <path d="M9 21 16 4 22 21M6 15Q16 19 26 15" stroke="#d39a56" fill="none"/>
+  </g>
+  <g id="book">
+    <path d="M1 7H31V27H1Z" fill="#a74636"/>
+    <path d="M3 5Q9 3 16 8 22 4 29 5V23Q22 22 16 26 9 22 3 23Z" fill="#fff3d0" stroke="#a36741"/>
+    <path d="M16 8V26M7 11 13 13M7 15 13 17M25 11 19 13M25 15 19 17" stroke="#bf8754" stroke-width="1.5"/>
+  </g>
+  <g id="festival-flag">
+    <path d="M5 3V30" stroke="#80492b" stroke-width="2"/>
+    <path d="M6 3H29V26H6Z" fill="#d5423a"/>
+    <path d="M9 6H26V23H9Z" fill="#ffe285"/>
+    <path d="M11 8H24V21H11Z" fill="#258672"/>
+    <path d="M14 11H21V18H14Z" fill="#e23834"/>
+  </g>
+  <g id="star-lantern">
+    <circle cx="16" cy="16" r="14" fill="none" stroke="#ed962c" stroke-width="2"/>
+    <use href="#point" fill="#eb4835" stroke="#e9782a"/>
+    <path d="M16 2 7 29 30 12H2L25 29Z" stroke="#ffd866" stroke-width="1.6" fill="none"/>
+  </g>
+</svg>

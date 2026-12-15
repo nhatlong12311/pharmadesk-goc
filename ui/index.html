@@ -369,7 +369,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     <div class="module-banner" id="moduleBanner">
       <div class="banner-text">
         <h1 id="screenTitle" tabindex="-1">Tổng hợp phiếu thuốc</h1>
-        <span class="season-greeting" lang="en" hidden></span>
+        <span class="season-greeting" hidden></span>
         <p id="screenDescription">Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.</p>
       </div>
       <div class="merge-context" id="mergeContext">
@@ -711,18 +711,22 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <h2 id="themeTitle">Giao diện</h2>
       <button type="submit" class="ghost" value="close" aria-label="Đóng">×</button>
     </div>
-    <button type="submit" class="theme-choice" value="default" aria-pressed="false">
-      <span class="theme-sample" aria-hidden="true"></span>Mặc định
-    </button>
-    <button type="submit" class="theme-choice" value="monthly" aria-pressed="true">
-      <span class="theme-sample" aria-hidden="true"></span>Theo tháng
-    </button>
-    <button type="submit" class="theme-choice" value="january" aria-pressed="false">
-      <span class="theme-sample" aria-hidden="true"></span><span>Tháng 1 <small lang="en">Happy New Year</small></span>
-    </button>
-    <button type="submit" class="theme-choice" value="february" aria-pressed="false">
-      <span class="theme-sample" aria-hidden="true"></span><span>Tháng 2 <small lang="en">Happy Lunar New Year</small></span>
-    </button>
+    <div class="theme-modes">
+      <button type="submit" class="theme-choice" value="monthly" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4m-8 8 3 3 5-5"/></svg>
+        Theo tháng
+      </button>
+      <button type="submit" class="theme-choice" value="default" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg>
+        Mặc định
+      </button>
+    </div>
+    <div class="theme-grid" id="monthChoices" role="group" aria-label="Chọn tháng cố định"></div>
+    <div class="lunar-heading">
+      <h3>Lễ âm lịch</h3>
+      <p>Chế độ Theo tháng tự đổi giao diện từ hai ngày trước lễ đến hết ngày lễ.</p>
+    </div>
+    <div class="theme-grid" id="lunarChoices" role="group" aria-label="Chọn lễ âm lịch"></div>
   </form>
 </dialog>
 
