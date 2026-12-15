@@ -4,6 +4,16 @@
 
 Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn có thể tải về hoặc chỉnh sửa trực tiếp từ nhánh này.
 
+### Giao diện theo lịch Việt Nam
+
+Bấm **dấu cộng trên logo PharmaDesk** ở góc trên bên trái để mở [bảng chọn giao diện](docs/giao-dien-theo-thang.png).
+
+- **Theo tháng** tự đổi theo ngày trên máy. Từ hai ngày trước Giỗ Tổ Hùng Vương (10/3 âm lịch) hoặc Tết Trung thu (15/8 âm lịch) đến hết ngày lễ, ứng dụng dùng tranh riêng cho dịp đó rồi tự trở về chủ đề tháng.
+- **Chọn một tháng hoặc một dịp lễ** để giữ cố định giao diện đó. Ứng dụng ghi nhớ lựa chọn trong trình duyệt.
+- **Mặc định** tắt trang trí theo mùa.
+
+Lịch hai ngày lễ âm lịch được lưu sẵn cho các năm 2020–2099. Ngoài khoảng này, ứng dụng vẫn đổi theo tháng dương lịch. Hình trang trí và lịch đều dùng được khi không có mạng.
+
 ### Ngủ xuất phiếu
 
 Trên Windows, chọn biểu tượng **Z z z** (Ngủ xuất phiếu) cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.

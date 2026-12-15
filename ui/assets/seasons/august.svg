@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet">
+  <defs>
+    <linearGradient id="slate" x2=".4" y2="1">
+      <stop stop-color="#658198"/><stop offset=".8" stop-color="#20324a"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffe8a5"/><stop offset="1" stop-color="#de8642"/>
+    </linearGradient>
+    <linearGradient id="paving">
+      <stop stop-color="#ffbe55" stop-opacity="0"/><stop offset=".5" stop-color="#ffc271"/><stop offset="1" stop-color="#d4784b"/>
+    </linearGradient>
+    <g id="wing">
+      <path fill="url(#slate)" d="M-18 0q4-6 6-19h24q2 13 6 19"/>
+      <path stroke="#ffe79b" d="M-13-19h26M-8-21H8"/>
+      <path fill="#915637" d="M-17 0h34v48h-34z"/>
+      <path fill="url(#gold)" d="M-16 0h32v48h-32z"/>
+      <path stroke="#fff4cc" stroke-width="2" d="M-18 0h36M-17 5h34M-17 27h34M-17 30h34M-17 47h34"/>
+      <path fill="#344055" stroke="#fff3c1" d="M-4-4v-3a4 4 0 1 1 8 0v3zM-5 24V13a5 5 0 0 1 10 0v11zm0 22v-8a5 5 0 0 1 10 0v8z"/>
+      <path fill="#fff3da" d="M-8 7 0 3l8 4h-16zm-6 0h3v19h-3zm25 0h3v19h-3zM-7 24H7v2H-7z"/>
+      <path stroke="#f9c376" d="M0 9v15m-5-10H5M0 34v12"/>
+    </g>
+    <g id="portal">
+      <path fill="#b0603d" d="M-10 0h20v46h-20z"/>
+      <path fill="#343348" stroke="#ffdf93" d="M-6 23V8A6 6 0 0 1 6 8v15zm0 22v-9a6 6 0 0 1 12 0v9z"/>
+      <path stroke="#db974e" d="M0 4v19m-5-14H5m-5 22v14m-5-8H5"/>
+      <path stroke="#ffcc73" stroke-width="6" stroke-dasharray="1.4 1.6" d="M-7 23H7"/>
+      <path fill="#f6bb57" d="M-10 0h3v45h-3zM7 0h3v45H7z"/>
+      <path fill="#fff2bf" d="M-10 3h2v21h-2zm17 0h2v21H7zM-10 1h4v3h-4zM6 1h4v3H6zM-10 20h20v1h-20zM-10 24h20v2h-20zM-10 28h20v1h-20z"/>
+    </g>
+    <g id="flag">
+      <path d="M0 0v51" stroke="#ffcd80" stroke-width="1.4"/>
+      <path fill="#d90f21" stroke="#ffa958" stroke-width=".5" d="M0 0q7-3 14 0t13 0v18q-6 3-13 0T0 18z"/>
+      <path fill="#ffdf35" d="m13.5 3.5 1.29 3.98h4.18l-3.38 2.46 1.3 3.98-3.39-2.46-3.39 2.46 1.3-3.98-3.38-2.46h4.18z"/>
+    </g>
+  </defs>
+  <circle cx="209" cy="49" r="47" fill="#ffb467" opacity=".34"/>
+  <circle cx="209" cy="49" r="41" fill="#ffcf75"/>
+  <path fill="#ffd08b" opacity=".73" d="M14 44q19 0 26-6 11-10 22-5 16-15 29-2 16-1 20 9h17v4zM44 49l51-2v2zM221 35q16-4 25-12 10-9 22-1 5-4 12-3v16z"/>
+  <path fill="#ffebaf" d="M47 13q6 0 10 5 4-5 10-4-8 2-10 8-3-6-10-9m24 0q4-2 7 1 2-4 6-3-4 2-5 6-3-3-8-4"/>
+  <path fill="#632f37" d="M33 84q10-8 17-6 1-8 11-8 2-8 12-7 4-10 14-6 6-10 19-7v34zm192 0V59q5-11 20-9 1-11 12-12 14-4 23 4v43Z"/>
+  <path fill="url(#paving)" d="M12 83h268v13H12z"/>
+  <!-- Nhà hát Lớn Hà Nội -->
+  <use href="#wing" x="101" y="36"/><use href="#wing" x="239" y="36"/>
+  <path fill="url(#slate)" stroke="#f6bf74" d="M116 31q8-9 11-19h86q3 10 11 19z"/>
+  <path fill="none" stroke="#fecc78" d="M121 12h98m-88-2h78m-80 3-3 15m84-15 4 15"/>
+  <circle cx="135" cy="8" r="2" fill="#ffd080"/><circle cx="205" cy="8" r="2" fill="#ffd080"/>
+  <path fill="#e79841" d="M116 29h108v53H116z"/>
+  <path fill="#ffe197" stroke="#ffedb6" d="M134 28q13-2 21-9l6 2q9-16 18 0l6-2q8 7 21 9z"/>
+  <circle cx="170" cy="22" r="5" fill="#b75c37" stroke="#fff3cc" stroke-width="2"/>
+  <use href="#portal" x="130" y="35"/><use href="#portal" x="150" y="35"/>
+  <use href="#portal" x="170" y="35"/><use href="#portal" x="190" y="35"/><use href="#portal" x="210" y="35"/>
+  <path stroke="#ffe6a8" stroke-width="2" d="M113 29h114M115 34h110M115 61h110m-110 2h110"/>
+  <path stroke="#a15b3b" stroke-width="2" stroke-dasharray="2 3" d="M118 32h104"/>
+  <path fill="url(#gold)" d="M117 79h106l13 11H104z"/>
+  <path stroke="#a66340" d="M115 81h110M112 84h116M109 87h122M104 90h132"/>
+  <path fill="#fff3ba" d="M92 93h97l-9 1H69zm122-1h37l15 2h-34z"/>
+  <use href="#flag" transform="translate(58 44) rotate(-14)"/>
+  <use href="#flag" transform="translate(84 58) rotate(-7) scale(.74)"/>
+  <use href="#flag" transform="translate(253 41) rotate(8)"/>
+  <use href="#flag" transform="translate(232 61) rotate(4) scale(.7)"/>
+  <path fill="#342839" d="M16 96q10-9 18-7 11-11 23-6 9-10 19-2 17-3 27 15zm215 0q8-10 20-8 7-8 15-7 7-9 14-6v21z"/>
+</svg>

@@ -15,13 +15,8 @@
   gap: 0 12px;
   margin-block: 10px;
   padding: 0 0 0 clamp(14px, 2vw, 28px);
-  border: 1px solid color-mix(in srgb, var(--season-color) 26%, var(--line));
+  border: 1px solid var(--season-color);
   border-radius: 16px;
-  background:
-    radial-gradient(ellipse 110px 26px at 98% 110%, #fff5 98%, transparent 100%),
-    radial-gradient(ellipse 150px 33px at 103% 100%, #fff3 98%, transparent 100%),
-    linear-gradient(106deg, color-mix(in srgb, var(--season-color) 7%, var(--card)) 12%,
-      color-mix(in srgb, var(--season-color) 18%, var(--card)) 68%, var(--season-color) 100%);
 }
 .workspace-header[data-month] .module-banner:has(.merge-context:not([hidden])) {
   grid-template-columns: minmax(242px, 1fr) minmax(0, max-content) clamp(124px, 12vw, 160px);
@@ -41,14 +36,7 @@
   pointer-events: none;
   user-select: none;
 }
-.season-scene img {
-  position: absolute;
-  width: 74%;
-  height: 90%;
-  inset: 5% 13%;
-  object-fit: contain;
-}
-/* New Year. Keep the greeting and artwork out of the working controls. */
+/* January through November share a dark header. December keeps its cream card. */
 .workspace-header[data-month="1"] {
   --festival-sky: radial-gradient(ellipse at 80% 130%, #435982, transparent 60%),
                   linear-gradient(110deg, #101e3b, #1b3459 58%, #11203e);
@@ -59,46 +47,45 @@
                   linear-gradient(110deg, #85141f, #aa1c20 50%, #7b0d1b);
   --festival-edge: #ffdb86;
 }
-.workspace-header:is([data-month="1"],[data-month="2"]) .module-banner {
+.workspace-header[data-month]:where(:not([data-month="12"])) .module-banner {
   --art-width: clamp(156px, 20vw, 310px);
   background: var(--festival-sky);
-  border: 1px solid var(--season-color);
   box-shadow: inset 0 0 0 1px #ffdc942e;
   grid-template-columns: minmax(0,1fr) var(--art-width);
   min-height: 98px;
 }
-.workspace-header:is([data-month="1"],[data-month="2"]) .module-banner:has(.merge-context:not([hidden])) {
+.workspace-header[data-month]:where(:not([data-month="12"])) .module-banner:has(.merge-context:not([hidden])) {
   grid-template-columns: minmax(229px,1fr) minmax(0,max-content) var(--art-width);
 }
-:is([data-month="1"],[data-month="2"]) .banner-text {
+[data-month]:where(:not([data-month="12"])) .banner-text {
   display: flex; flex-direction: column; align-items: flex-start;
 }
-:is([data-month="1"],[data-month="2"]) .module-banner h1 {
+[data-month]:where(:not([data-month="12"])) .module-banner h1 {
   color: #fffaf2; font-size: clamp(22px,2.05vw,30px);
 }
-:is([data-month="1"],[data-month="2"]) .banner-text p { color: #fff5e6; }
-:is([data-month="1"],[data-month="2"]) .season-greeting {
+[data-month]:where(:not([data-month="12"])) .banner-text p { color: #fff5e6; }
+[data-month]:where(:not([data-month="12"])) .season-greeting {
   order: -1; display: flex; align-items: center; gap: 10px; margin-bottom: 2px;
   color: var(--festival-edge); font: italic 600 clamp(16px,1.42vw,21px)/1.25 Georgia, "Times New Roman", serif;
 }
 :is([data-month="1"],[data-month="2"]) .season-greeting::after {
   content: ""; width: 3.5rem; height: 1px; background: linear-gradient(90deg,currentColor,transparent);
 }
-:is([data-month="1"],[data-month="2"]) .session-tools {
+[data-month]:where(:not([data-month="12"])) .session-tools {
   --ink: #fffdf6; --mute: #ffebbe; --on-chip: var(--ink); --chip: #ffffff12;
   --line: #ffedc071; --card: #19090726; --hover: #ffffff20;
 }
-:is([data-month="1"],[data-month="2"]) .session-tools button { border: 1px solid var(--line); }
-:is([data-month="1"],[data-month="2"]) .session-tools :focus-visible { outline: 2px solid #ffe5a1; }
-:is([data-month="1"],[data-month="2"]) .season-scene {
+[data-month]:where(:not([data-month="12"])) .session-tools button { border: 1px solid var(--line); }
+[data-month]:where(:not([data-month="12"])) .session-tools :focus-visible { outline: 2px solid #ffe5a1; }
+[data-month]:where(:not([data-month="12"])) .season-scene {
   display: block; z-index: -1; min-height: 96px;
 }
 :is([data-month="1"],[data-month="2"]) .season-scene::before,
 :is([data-month="1"],[data-month="2"]) .season-scene::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
 }
-:is([data-month="1"],[data-month="2"]) .logo { position: relative; }
-:is([data-month="1"],[data-month="2"]) .logo::after {
+[data-month]:where(:not([data-month="12"])) .logo { position: relative; }
+[data-month]:where(:not([data-month="12"])) .logo::after {
   content: ""; position: absolute; width: 61%; height: 61%; top: -18%; right: -21%;
   background: var(--emblem) center/contain no-repeat; pointer-events: none;
   filter: drop-shadow(0 1px 1px #43271628);
@@ -164,7 +151,7 @@
 }
 
 /* Match the three workflow steps, leaving warning and success colours intact. */
-:is([data-month="1"],[data-month="2"]) #mergeSteps li {
+[data-month]:where(:not([data-month="12"])) #mergeSteps li {
   position: relative; background-image: var(--ornament,var(--emblem));
   background-repeat: no-repeat; background-position: right 13px center; background-size: auto 66%;
 }
@@ -175,11 +162,11 @@
 }
 [data-month="1"] #mergeSteps li:last-child { --ornament: url("seasons/midnight.svg"); background-size: auto 77%; background-position: right 9px bottom; }
 [data-month="2"] #mergeSteps li:nth-child(2) { --ornament: url("seasons/lantern.svg"); background-size: auto 87%; }
-:is([data-month="1"],[data-month="2"]) #mergeSteps li[aria-current] {
+[data-month]:where(:not([data-month="12"])) #mergeSteps li[aria-current] {
   border-color: color-mix(in srgb,var(--season-color) 50%,var(--outline));
   background-color: var(--card);
 }
-:is([data-month="1"],[data-month="2"]) #mergeSteps li[aria-current] span {
+[data-month]:where(:not([data-month="12"])) #mergeSteps li[aria-current] span {
   background: var(--season-color); color: #fff;
 }
 @media (prefers-color-scheme: light) {
@@ -231,7 +218,7 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
 }
 
 @media (max-width: 1080px) {
-  .workspace-header:is([data-month="1"],[data-month="2"]) .module-banner {
+  .workspace-header[data-month]:where(:not([data-month="12"])) .module-banner {
     --art-width: clamp(134px,15vw,165px);
   }
   .workspace-header[data-month="2"] .module-banner { padding-inline-start: 101px; }
@@ -239,29 +226,29 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
   [data-month="2"] .season-scene { background-size: 100% 100%, auto 33px; background-position: right center, 0 86%; }
   [data-month="2"] .season-scene::before { background-position: 11% 0, 50% 0; background-size: auto 86px, auto 54px; }
   [data-month="1"] .season-scene::before { background-position: 7% 0, 94% 15%, 0 75%; background-size: 70px, 50px, 25px; }
-  :is([data-month="1"],[data-month="2"]) .session-tools button { padding-inline: 9px; }
+  [data-month]:where(:not([data-month="12"])) .session-tools button { padding-inline: 9px; }
 }
 @media (max-width: 880px) {
-  .workspace-header:is([data-month="1"],[data-month="2"]) .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month]:where(:not([data-month="12"])) .module-banner:has(.merge-context:not([hidden])) {
     grid-template-columns: minmax(0,1fr) clamp(120px,30vw,206px);
     grid-template-areas: "title art" "tools art";
   }
   :is([data-month="1"],[data-month="2"]) .season-greeting::after { display: none; }
-  :is([data-month="1"],[data-month="2"]) .season-scene { align-self: center; width: 100%; }
+  [data-month]:where(:not([data-month="12"])) .season-scene { align-self: center; width: 100%; }
   [data-month="2"] .spring-couplet { top: 13px; transform: none; }
 }
 @media (max-width: 650px) {
-  .workspace-header:is([data-month="1"],[data-month="2"]) .module-banner,
-  .workspace-header:is([data-month="1"],[data-month="2"]) .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month]:where(:not([data-month="12"])) .module-banner,
+  .workspace-header[data-month]:where(:not([data-month="12"])) .module-banner:has(.merge-context:not([hidden])) {
     min-height: 0; grid-template-columns: minmax(0,1fr) clamp(88px,28vw,145px);
     gap: 0 4px; padding-inline-start: 12px;
   }
-  .workspace-header:is([data-month="1"],[data-month="2"]) .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month]:where(:not([data-month="12"])) .module-banner:has(.merge-context:not([hidden])) {
     grid-template-areas: "title art" "tools tools";
   }
-  :is([data-month="1"],[data-month="2"]) .module-banner h1 { font-size: 20px; }
-  :is([data-month="1"],[data-month="2"]) .season-greeting { font-size: 15px; }
-  :is([data-month="1"],[data-month="2"]) .season-scene { min-height: 72px; align-self: start; }
+  [data-month]:where(:not([data-month="12"])) .module-banner h1 { font-size: 20px; }
+  [data-month]:where(:not([data-month="12"])) .season-greeting { font-size: 15px; }
+  [data-month]:where(:not([data-month="12"])) .season-scene { min-height: 72px; align-self: start; }
   [data-month="1"] .season-scene::before { background-size: 56px, 39px, 18px; }
   [data-month="2"] .season-scene { background-size: 100% 100%, 0; }
   [data-month="2"] .season-scene::before { background-size: auto 66px, auto 40px; background-position: 1% 0, 51% 0; }
@@ -276,8 +263,8 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
     margin: 0 7px 10px 0;
   }
   .spring-couplet span { width: 34px; font-size: 12px; }
-  :is([data-month="1"],[data-month="2"]) #mergeSteps li { background-image: none; }
-  :is([data-month="1"],[data-month="2"]) #mergeSteps li::after { display: none; }
+  [data-month]:where(:not([data-month="12"])) #mergeSteps li { background-image: none; }
+  [data-month]:where(:not([data-month="12"])) #mergeSteps li::after { display: none; }
 }
 
 @media (max-width: 394px) {
@@ -316,46 +303,224 @@ body:has(.workspace-header[data-month="12"]) .slip-toolbar {
   color: var(--holiday-greeting, #f8dbab);
   font: italic 600 15px/1.25 Georgia, serif;
 }
-/* The original brand mark also opens appearance settings. */
+/* Calendar artwork, preview thumbnails and process markers. */
+[data-event="march"] {
+  --scene: url("seasons/march.svg"); --sky-color: #822b53;
+  --emblem: var(--rose); --middle: var(--butterfly); --end: var(--blossom);
+}
+[data-event="april"] {
+  --scene: url("seasons/reunification.svg"); --sky-color: #f1c478;
+  --emblem: var(--gold-star); --middle: var(--dove); --end: var(--flag);
+}
+[data-event="may"] {
+  --scene: url("seasons/labour.svg"); --sky-color: #1c4f74;
+  --emblem: var(--hard-hat); --middle: var(--gear); --end: var(--gold-star);
+}
+[data-event="june"] {
+  --scene: url("seasons/childhood.svg"); --sky-color: #45aed3;
+  --emblem: var(--kite); --middle: var(--butterfly); --end: var(--plane);
+}
+[data-event="july"] {
+  --scene: url("seasons/remembrance.svg"); --sky-color: #202751;
+  --emblem: var(--lotus); --middle: var(--candle); --end: var(--dove);
+}
+[data-event="august"] {
+  --scene: url("seasons/august.svg"); --sky-color: #ae4d32;
+  --emblem: var(--flag); --middle: var(--gold-star); --end: var(--dove);
+}
+[data-event="september"] {
+  --scene: url("seasons/independence.svg"); --sky-color: #a62433;
+  --emblem: var(--gold-star); --middle: var(--flag); --end: var(--dove);
+}
+[data-event="october"] {
+  --scene: url("seasons/vietnamese-women.svg"); --sky-color: #125954;
+  --emblem: var(--blossom); --middle: var(--conical-hat); --end: var(--lotus);
+}
+[data-event="november"] {
+  --scene: url("seasons/teachers.svg"); --sky-color: #724335;
+  --emblem: var(--book); --middle: var(--blossom); --end: var(--plane);
+}
+[data-event="hung-kings"] {
+  --scene: url("seasons/hung-kings.svg"); --sky-color: #dda754;
+  --emblem: var(--festival-flag); --middle: var(--lotus); --end: var(--gold-star);
+}
+[data-event="mid-autumn"] {
+  --scene: url("seasons/mid-autumn.svg"); --sky-color: #332760;
+  --emblem: var(--star-lantern); --middle: url("seasons/lantern.svg"); --end: var(--gold-star);
+}
+
+.workspace-header[data-event] {
+  --festival-sky: linear-gradient(109deg, color-mix(in srgb, var(--season-color) 77%, #100c18), var(--season-color) 75%);
+  --festival-edge: #fff1ca;
+  --blossom: url("seasons/emblems.svg#blossom");
+  --rose: url("seasons/emblems.svg#rose");
+  --butterfly: url("seasons/emblems.svg#butterfly");
+  --gold-star: url("seasons/emblems.svg#star");
+  --dove: url("seasons/emblems.svg#dove");
+  --flag: url("seasons/emblems.svg#flag");
+  --hard-hat: url("seasons/emblems.svg#hard-hat");
+  --gear: url("seasons/emblems.svg#gear");
+  --kite: url("seasons/emblems.svg#kite");
+  --plane: url("seasons/emblems.svg#plane");
+  --lotus: url("seasons/emblems.svg#lotus");
+  --candle: url("seasons/emblems.svg#candle");
+  --conical-hat: url("seasons/emblems.svg#conical-hat");
+  --book: url("seasons/emblems.svg#book");
+  --festival-flag: url("seasons/emblems.svg#festival-flag");
+  --star-lantern: url("seasons/emblems.svg#star-lantern");
+}
+.workspace-header[data-event] .season-scene {
+  background: var(--scene) right bottom / contain no-repeat,
+              linear-gradient(to right, transparent, var(--sky-color) 48%);
+}
+.workspace-header[data-event] .season-greeting {
+  font: 650 clamp(14px, 1.05vw, 16px)/1.4 var(--sans);
+  gap: 8px; margin-bottom: 4px; text-wrap: balance;
+}
+[data-event] .season-greeting span {
+  padding: 2px 7px; border: 1px solid #fffae964; border-radius: 7px;
+  font-size: .86em; font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums;
+  background: #fffae912; color: #fffaf5;
+}
+[data-event] #mergeSteps li:nth-child(2) { --ornament: var(--middle); }
+[data-event] #mergeSteps li:last-child { --ornament: var(--end); }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-header[data-event] .season-scene { animation: reveal-scene .55s ease-out both; }
+  @keyframes reveal-scene { from { opacity: .35; transform: translateX(9px); } }
+}
+@media (prefers-color-scheme: light) {
+  body:has(.workspace-header[data-event]) {
+    --pri: var(--season-color);
+    --bg: color-mix(in srgb, var(--pri) 4%, white);
+    --line: color-mix(in srgb, var(--pri) 20%, #f5f6f8);
+    --card: #fff;
+    --ink: color-mix(in srgb, var(--pri) 27%, #14161a);
+    --mute: color-mix(in srgb, var(--pri) 26%, #585c61);
+    --on-chip: color-mix(in srgb, var(--pri) 56%, #1f2530);
+    --surface-container-low: color-mix(in srgb, var(--pri) 5%, white);
+    --surface-container: color-mix(in srgb, var(--pri) 10%, white);
+    --surface-container-high: color-mix(in srgb, var(--pri) 15%, white);
+    --chip: var(--surface-container); --on-primary: white;
+    --primary-container: var(--surface-container-high); --on-primary-container: var(--ink);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  body:has(.workspace-header[data-event]) {
+    --bg: color-mix(in srgb, var(--season-color) 11%, #18191b);
+    --card: color-mix(in srgb, var(--season-color) 12%, #222327);
+    --surface-container-low: color-mix(in srgb, var(--season-color) 17%, #26282b);
+    --surface-container: color-mix(in srgb, var(--season-color) 23%, #2d3033);
+    --surface-container-high: color-mix(in srgb, var(--season-color) 25%, #36393c);
+    --chip: var(--surface-container); --on-primary: var(--card);
+  }
+}
+@media (max-width: 1080px) {
+  .workspace-header[data-event] .season-scene {
+    mask-image: linear-gradient(90deg, transparent, black 14%);
+    background-size: auto 78px, cover; background-position: 78% bottom, center;
+  }
+}
+@media (max-width: 880px) {
+  .workspace-header[data-event] .season-scene { align-self: stretch; background-size: auto 75px, cover; }
+}
+@media (max-width: 650px) {
+  .workspace-header[data-event] .season-scene {
+    align-self: stretch; background-size: auto 62px, cover; background-position: 77% bottom, center;
+  }
+  .workspace-header[data-event] .module-banner:has(.merge-context:not([hidden])) .season-scene {
+    align-self: center; height: 85px; background-position: 77% center, center;
+    mask-image: linear-gradient(90deg, transparent, black 16%),
+                linear-gradient(0deg, transparent, black 24%, black 76%, transparent);
+    mask-composite: intersect;
+  }
+  .workspace-header[data-event] .season-greeting { font-size: 13px; gap: 5px; flex-wrap: wrap; }
+  [data-event] .season-greeting span { padding-inline: 4px; }
+  .workspace-header[data-event] .banner-text { padding-block: 9px; }
+}
+
+/* Theme chooser. The same artwork and colours are used in the cards and banner. */
 button.logo { min-height: 0; padding: 0; }
 .theme-picker {
-  width: min(350px, calc(100% - 24px));
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: var(--lift);
+  width: min(810px, calc(100% - 20px));
+  max-width: none; max-height: calc(100dvh - 24px);
+  padding: 18px 22px 22px; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: 22px;
+  background: var(--card); color: var(--ink);
+  box-shadow: 0 22px 80px #17152338;
 }
-.theme-picker::backdrop { background: var(--scrim); }
-.theme-picker form { display: grid; gap: 6px; }
-.theme-picker-heading, .theme-choice { display: flex; align-items: center; justify-content: space-between; }
-.theme-picker-heading { margin-bottom: 6px; }
-.theme-picker-heading h2 { margin: 0; }
-.theme-picker-heading button { padding: 0; width: 32px; min-height: 32px; font-size: 20px; }
+.theme-picker::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
+.theme-picker form { display: grid; gap: 14px; }
+.theme-picker-heading, .theme-modes, .theme-modes button, .lunar-heading {
+  display: flex; align-items: center; gap: 10px;
+}
+.theme-picker-heading { justify-content: space-between; }
+.theme-picker-heading h2 { margin: 0; font-size: 21px; letter-spacing: -.02em; }
+.theme-picker-heading button { padding: 0; width: 34px; min-height: 34px; font-size: 21px; }
+.theme-modes button { flex: 1; padding: 8px; min-height: 40px; justify-content: center; }
+.theme-modes svg { margin: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.theme-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
 .theme-choice {
-  display: flex; gap: 12px; padding: 10px;
-  border-radius: 12px; border: 1px solid transparent;
-  background: var(--bg); color: var(--ink);
-  text-align: start; justify-content: flex-start;
+  min-width: 0; padding: 0; position: relative; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--bg); color: var(--ink);
+  font-size: 14px; font-weight: 750; line-height: 1.3;
+  transition: border-color .18s, transform .18s, box-shadow .18s;
 }
-.theme-choice small { display: block; color: var(--mute); font-size: 12px; }
-.theme-choice[aria-pressed="true"] { border-color: var(--outline); background: var(--chip); }
-.theme-choice[aria-pressed="true"]::after { content: "✓"; margin-inline-start: auto; font-size: 17px; }
-.theme-sample { flex: none; width: 66px; height: 42px; border-radius: 8px; box-shadow: var(--sh); }
-[value="default"] .theme-sample {
-  background: radial-gradient(circle at center,#241f1a 20%,transparent 22%),linear-gradient(125deg,#fcfaf7 50%,#e8e2da 50%);
+.theme-choice:hover { transform: translateY(-1px); box-shadow: var(--sh); border-color: var(--outline); }
+.theme-choice:active { transform: scale(.986); }
+.theme-choice:focus-visible { outline-offset: 2px; }
+.theme-choice[aria-pressed="true"] { border-color: var(--pri); box-shadow: 0 0 0 1px var(--pri); }
+.theme-modes button[aria-pressed="true"] { background-color: var(--pri); color: var(--on-primary); }
+.theme-modes button[aria-pressed="true"]:focus-visible { outline-offset: 3px; }
+.theme-grid .theme-choice { text-align: start; display: flex; flex-direction: column; }
+.theme-grid .theme-choice[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 6px; right: 6px;
+  display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%;
+  color: var(--on-primary); background: var(--pri); border: 2px solid var(--card);
 }
-[value="monthly"] .theme-sample {
-  background: linear-gradient(115deg,#264d6a 27%,#adc5c4 27% 50%,#f4ce7f 50% 73%,#a5342a 73%);
+.theme-sample {
+  width: 100%; height: 54px; border-radius: 11px 11px 0 0;
+  background: var(--scene) right bottom / contain no-repeat, var(--sky-color);
 }
+.theme-sample + span { padding: 7px 10px 9px; }
+.theme-choice small { display: block; color: var(--mute); margin-top: 2px; font-weight: 550; font-size: 12px; }
 [value="january"] .theme-sample {
-  background: url("seasons/midnight.svg") bottom/100% auto no-repeat,
-              url("seasons/firework.svg") 50% -3px/35px no-repeat, #12274a;
+  background: url("seasons/midnight.svg") right bottom/90% auto no-repeat,
+              url("seasons/firework.svg") 70% -2px/42px no-repeat,
+              url("seasons/firework.svg") 20% 4px/28px no-repeat, #12274a;
 }
 [value="february"] .theme-sample {
-  background: url("seasons/mai.svg") 85% 53%/23px no-repeat,
-              url("seasons/lantern.svg") 15% 0/auto 40px no-repeat, #a91b1e;
+  background: url("seasons/mai.svg") 81% 60%/25px no-repeat, url("seasons/mai.svg") 60% 23%/16px no-repeat,
+              url("seasons/lantern.svg") 22% 0/auto 52px no-repeat, url("seasons/spring.svg") right center/100% 100% no-repeat, #af2025;
+}
+[value="december"] .theme-sample {
+  background: url("seasons/card-tree.webp") 21% 2px / auto 54px no-repeat,
+              url("seasons/card-santa.webp") 74% 6px / auto 49px no-repeat, #fcf4d5;
+}
+.lunar-heading { margin-top: 2px; }
+.lunar-heading h3 { margin: 0; font-size: 15px; white-space: nowrap; }
+.lunar-heading p { margin: 0; font-size: 12px; color: var(--mute); }
+#lunarChoices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#lunarChoices .theme-choice { flex-direction: row; align-items: center; }
+#lunarChoices .theme-sample { width: 40%; height: auto; min-height: 61px; align-self: stretch; border-radius: 11px 0 0 11px; background-size: cover; }
+@media (max-width: 749px) {
+  .theme-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .theme-picker { padding: 14px; }
+  .lunar-heading { display: block; }
+  .lunar-heading p { margin-top: 3px; }
+  #lunarChoices .theme-choice { flex-direction: column; align-items: stretch; }
+  #lunarChoices .theme-sample { width: 100%; height: 54px; min-height: 0; border-radius: 11px 11px 0 0; background-size: contain; }
+}
+@media (max-width: 540px) {
+  .theme-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .theme-picker form { gap: 10px; }
+  .theme-modes button { gap: 5px; padding: 6px 2px; }
+  .theme-choice { font-size: 13px; }
+  .theme-sample + span { padding: 6px 7px; }
+  .theme-picker-heading {
+    position: sticky; top: -14px; z-index: 1; background: var(--card);
+    margin: -14px -2px 0; padding: 12px 2px 6px;
+  }
+  .theme-choice { scroll-margin: 56px 0 10px; }
 }
 
 /* The December scene uses the edges of a cream greeting card. */

@@ -87,24 +87,80 @@ class WorkspaceUI(unittest.TestCase):
         self.find(f'#themeDialog .theme-choice[value="{value}"]').click()
         expect(self.find('#themeDialog')).to_be_hidden()
 
+    def set_local_date(self, day):
+        noon = self.page.evaluate("day => Date.parse(day + 'T12:00:00') / 1000", day)
+        self.page.clock.set_fixed_time(noon)
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
     def test_monthly_greetings_follow_the_local_calendar(self):
-        self.page.clock.set_fixed_time('2028-01-10T12:00:00Z')
+        self.set_local_date('2028-01-10')
         self.choose_theme('monthly')
         january = self.find('.workspace-header[data-month="1"] .season-greeting')
         expect(january).to_be_visible()
         expect(january).to_contain_text('Happy New Year')
         expect(january).to_contain_text('2028')
-        self.page.clock.set_fixed_time('2028-02-10T12:00:00Z')
-        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.set_local_date('2028-02-10')
         february = self.find('.workspace-header[data-month="2"] .season-greeting')
         expect(february).to_be_visible()
         expect(february).to_contain_text('Happy Lunar New Year')
+        for month, date in enumerate(('08/03', '30/04', '01/05', '01/06', '27/07',
+                                      '19/08', '02/09', '20/10', '20/11'), start=3):
+            with self.subTest(month=month):
+                self.set_local_date(f'2026-{month:02}-10')
+                greeting = self.find(f'.workspace-header[data-month="{month}"] .season-greeting')
+                expect(greeting).to_be_visible()
+                expect(greeting).to_contain_text(date)
+        self.choose_theme('december')
+        expect(self.find('.season-scene strong')).to_have_text('25/12')
+        self.set_local_date('2026-12-18')
+        expect(self.find('.season-scene strong')).to_have_text('7')
+        self.choose_theme('november')
+        expect(self.find('.season-greeting')).to_contain_text('Nhà giáo Việt Nam')
         self.choose_theme('default')
-        expect(self.find('.workspace-header[data-month]')).to_have_count(0)
+        expect(self.find('.workspace-header:is([data-month], [data-event])')).to_have_count(0)
+        expect(self.find('.season-scene')).to_be_empty()
         expect(self.find('.season-greeting')).to_be_hidden()
 
+    def test_vietnamese_lunar_windows_include_two_days_before_and_end_after_the_holiday(self):
+        self.choose_theme('monthly')
+        for day, event in [
+            ('2026-04-23', 'april'), ('2026-04-24', 'hung-kings'),
+            ('2026-04-26', 'hung-kings'), ('2026-04-27', 'april'),
+            ('2026-09-25', 'mid-autumn'), ('2028-10-03', 'mid-autumn'),
+            ('2020-09-28', 'september'), ('2020-09-29', 'mid-autumn'),
+            ('2020-10-01', 'mid-autumn'), ('2020-10-02', 'october'),
+            # The Vietnamese and Chinese lunar calendars differ by one day in 2034.
+            ('2034-09-26', 'mid-autumn'), ('2034-09-27', 'september'),
+            ('2061-03-31', 'hung-kings'), ('2061-04-01', 'april'),
+            ('2100-04-26', 'april'), ('2100-09-25', 'september'),
+        ]:
+            with self.subTest(day=day):
+                self.set_local_date(day)
+                header = self.find('.workspace-header')
+                expect(header).to_have_attribute('data-event', event)
+                expect(header).to_have_attribute('data-month', str(int(day[5:7])))
+
+    def test_manual_themes_override_holidays_in_the_phone_picker(self):
+        self.page.set_viewport_size({'width': 320, 'height': 570})
+        self.set_local_date('2026-09-25')
+        self.find('#chooseTheme').click()
+        dialog = self.find('#themeDialog')
+        expect(dialog.locator('#monthChoices button')).to_have_count(12)
+        self.assertTrue(dialog.evaluate('e => e.scrollWidth <= e.clientWidth && e.clientWidth <= innerWidth'))
+        dialog.locator('[value=september]').click()
+        self.page.reload()
+        expect(self.find('.season-greeting')).to_contain_text('Quốc khánh')
+        self.choose_theme('monthly')
+        expect(self.find('.season-greeting')).to_contain_text('Trung thu')
+        self.choose_theme('hung-kings')
+        self.set_local_date('2026-12-10')
+        expect(self.find('.season-greeting')).to_contain_text('Giỗ Tổ Hùng Vương')
+        self.choose_theme('mid-autumn')
+        expect(self.find('.season-greeting')).to_contain_text('Trung thu')
+        self.find('#openDrugCatalog').click(trial=True)
+
     def test_manual_holidays_preserve_active_form_and_survive_reload(self):
-        self.page.clock.set_fixed_time('2028-06-10T12:00:00Z')
+        self.set_local_date('2028-06-10')
         self.find('#tabTru').click()
         self.find('#testKhoa').fill('Khoa nội')
         for theme, month in [('january', '1'), ('february', '2')]:

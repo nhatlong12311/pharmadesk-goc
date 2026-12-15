@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffec3"/><stop offset="1" stop-color="#ffb63c"/>
+    </linearGradient>
+    <linearGradient id="field" x2=".2" y2="1">
+      <stop stop-color="#fff392"/><stop offset=".6" stop-color="#a6d54d"/><stop offset="1" stop-color="#6eb33f"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#b8e7f1"/>
+    </linearGradient>
+    <g id="tree">
+      <path d="M0 0q-4-7 1-22" stroke="#50653b" stroke-width="2"/>
+      <path d="M-8-14q-5-7 1-10 0-7 7-8 9 0 8 9 7 5 0 11Z" fill="#388659"/>
+      <path d="M-9-15q-3-7 2-9 1-10 13-7-8 1-10 10Z" fill="#b8d556"/>
+      <path d="M-6-16Q4-20 6-27q10 10 2 16-8 4-14-5" fill="#186450"/>
+    </g>
+    <path id="bow" d="M-5-4 0 0 5-4 4 4 0 1-5 4Z"/>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="12" x2="76">
+      <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#fade)" d="M0 0h280v96H0Z"/></mask>
+  </defs>
+  <g mask="url(#edge)">
+    <circle fill="url(#sun)" cx="124" cy="41" r="18"/>
+    <g fill="url(#cloud)">
+      <path d="M24 46q4-5 11-5 7-16 24-10 10 2 13 12 18-4 29 4Z"/>
+      <path d="M201 27q4-6 14-8 8-18 28-9 13-7 22 6 11-6 18 0v10Z"/>
+      <path d="M78 56q4-6 13-5 5-9 19-4 9-6 17 4 6-1 11 3Z"/>
+    </g>
+    <path d="M14 76q19-3 44-20 10-8 28 3t31 4q12-4 23-4 19 0 36-10 14-9 34 0 10 3 20-3 24-15 50-13v44Z" fill="#70c5bd"/>
+    <path d="M26 77q10-4 21-3 14 2 31-6 24-11 44-3 17 7 37-2 21-9 36-10 20 1 32 5 19 3 53-13v30Z" fill="#409c91"/>
+    <!-- Paths between the rice fields. -->
+    <path d="M9 78q91-16 177-11 63 4 94-5v34H9Z" fill="url(#field)"/>
+    <path fill="#ffffbd" d="M22 89q85-12 176-17l30-2Q115 73 22 86Zm88 7q61-17 156-25-95 11-134 25Z"/>
+    <path fill="#eaaf3c" d="M118 96q59-16 121-22-35 6-69 22Z"/>
+    <path fill="#328c5c" d="M135 96q46-15 115-22-58 9-89 22Zm-53 0q19-13 58-22-30 4-67 22Z"/>
+    <path fill="#ffe570" d="M181 96q41-11 99-13v13Z"/>
+    <path stroke="#4d9c43" d="M57 91q79-8 116-2t107-2M25 81q109-10 178 12"/>
+    <path d="M31 96q13-10 35-12 11-8 28-4 12-1 28 6l21 10Z" fill="#489e52"/>
+    <path d="M53 96q33-11 81-5l16 5Zm152 0q32-8 75-10v10Z" fill="#226e54"/>
+    <use href="#tree" transform="translate(79 83) scale(.77)"/>
+    <use href="#tree" transform="translate(91 81) scale(.54)"/>
+    <use href="#tree" transform="translate(223 71) scale(.53)"/>
+    <use href="#tree" transform="translate(263 71) scale(.88)"/>
+    <use href="#tree" transform="translate(276 69) scale(.62)"/>
+    <path d="M224 71V60l10-5 21 5v11Z" fill="#fff2c2"/>
+    <path d="M235 60h20v11h-20Z" fill="#ffce78"/>
+    <path d="M220 62l10-10h19l9 10h-23l-5-8-7 8Z" fill="#bb3f31"/>
+    <path d="M230 52h19l6 7h-20Z" fill="#ff7944"/>
+    <path d="M227 71v-7h5v7m7-7h4v4h-4zm8 0h4v4h-4z" fill="#57413b"/>
+    <path d="M200 74q6-6 14-4 8-6 15 0 13-5 23-1 12-7 28-6v6Z" fill="#348b4d"/>
+    <!-- A traditional crescent kite, and two diamond kites. -->
+    <path d="M89 19q7 31 51 57m37-54q-2 36-55 54m118-54q-3 19-34 39" stroke="#fff" stroke-width=".7" opacity=".8"/>
+    <g transform="translate(85 18) rotate(-20)">
+      <path d="M-22 5Q0-16 22 5 5-1 0 6-7 0-22 5" fill="#ffd24a" stroke="#fff1ae"/>
+      <path d="M-22 5Q0-9 22 5 5-1 0 6-7 0-22 5M0 6l-7 7L0 11l7 2Z" fill="#ff803e"/>
+    </g>
+    <g transform="translate(239 23) rotate(18) scale(.63)">
+      <path d="M0 24C7 51-21 47-25 70" stroke="#fa8754" stroke-width="3"/>
+      <path d="M0-20 18 0 0 25-18 0Z" fill="#ffc432" stroke="#fff3bd" stroke-width="2"/>
+      <path d="M0-20 18 0H0v25L-18 0H0Z" fill="#17598a"/>
+      <path d="m-17 0 17-3 18 3M0-19v43" stroke="#fff9c6"/>
+      <use href="#bow" transform="translate(-5 43) rotate(27)" fill="#ffe35a"/>
+    </g>
+    <g transform="translate(177 24) rotate(21)">
+      <path d="M1 26C-5 42-30 25-39 40S-61 54-67 48" stroke="#ff7d4a" stroke-width="2.6"/>
+      <path d="M0 24C10 45-19 38-26 47S-49 58-57 55" stroke="#ffdf45" stroke-width="2.3"/>
+      <use href="#bow" transform="translate(-12 34) rotate(85)" fill="#ffef67"/>
+      <use href="#bow" transform="translate(-34 35) rotate(48) scale(.87)" fill="#ea4440"/>
+      <use href="#bow" transform="translate(-49 51) rotate(69) scale(.74)" fill="#ffe56a"/>
+      <path d="M0-20 21 0 0 28-21 0Z" fill="#fa4d36" stroke="#ffec9a" stroke-width="1.4"/>
+      <path d="M0-19 20 0 0 26Z" fill="#cc2430"/>
+      <path d="M-21 0Q0-6 21 0M0 26v-45" stroke="#fff294" opacity=".65"/>
+      <path d="M0-12 3-3h9L5 2l2 9-7-5-7 5 2-9-7-5h9Z" fill="#ffe348"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 96" preserveAspectRatio="xMaxYMax meet">
+  <defs>
+    <linearGradient id="stone" x2="0" y2="1">
+      <stop stop-color="#fff9df"/><stop offset="1" stop-color="#d7bc8d"/>
+    </linearGradient>
+    <linearGradient id="garden" x2="0" y2="1">
+      <stop stop-color="#72935a"/><stop offset="1" stop-color="#1b625a"/>
+    </linearGradient>
+    <pattern id="bamboo" width="5" height="18" x="100" y="47" patternUnits="userSpaceOnUse">
+      <path fill="#527070" d="M0 0h5v18H0z"/>
+      <path stroke="#274952" stroke-width="2" d="M0 1h5M0 10h5"/>
+      <path fill="url(#stone)" d="M0 0h2q-2 4 0 9-2 5 0 9H0zm5 0H4q1.7 4 0 9 1.7 5 0 9h1z"/>
+    </pattern>
+    <g id="palm">
+      <path fill="#825c40" d="M-1 0q2 16-3 34h3Q3 17 .5 0"/>
+      <path fill="#16544b" d="M0 0q-7-8-18 1l8-2-2 2 5-2-2 2q7-2 9 0-11-2-13 11l6-7-1 3 4-4-1 3 5-5q6 2 10 11l-1-6 3 3Q10 1 0 0"/>
+      <path fill="#32705a" d="M0 0q-4-11-14-8l6 2-2 1 6 2-3 .3L0 1q3-4 12-3l-3-2 6 1Q10-9 1-2q2-6 7-8-7-1-8 7"/>
+      <path fill="#639457" d="M0 0q-5-2-7 11l3-5v3l4-8 5 6-1-3 3 2q-2-6-7-6"/>
+    </g>
+    <g id="canopy">
+      <path fill="url(#garden)" d="M0 0v-12q0-7 7-7 2-9 13-8 6-10 18-6 12-3 16 9 9-3 13 4 12-1 13 10V0Z"/>
+      <path fill="#a7ad56" d="M7-19q2-9 13-8 6-10 18-6 12-3 16 9-7-7-16-4-11-3-16 5-10-2-15 4"/>
+    </g>
+    <linearGradient id="horizon"><stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/></linearGradient>
+    <mask id="fade"><path fill="url(#horizon)" d="M7 0h61v96H7z"/><path fill="white" d="M68 0h212v96H68z"/></mask>
+  </defs>
+  <g mask="url(#fade)">
+  <circle cx="103" cy="40" r="27" fill="#ffed9b"/>
+  <g fill="#fff6d9">
+    <path d="M12 54q9-2 21-2 7-9 17-5 13-22 28-6 8-3 12 5h20q16 0 17 8zm40 4h32l-8 2H42zM205 29h10q6-7 16-5 12-17 26-4 9-1 12 5l11 1v3z"/>
+    <path opacity=".65" d="M231 34h49v2h-68zM36 23q9-1 15-5 6-4 11 0 9-1 15 5z"/>
+  </g>
+  <path fill="#875c3e" d="M84 6q5-1 8 2 1-5 8-5-6 2-7 8-4-4-9-5m20 10q4-1 7 2 1-4 6-4-4 2-5 6-4-3-8-4M62 29q4-2 7 0 2-3 6-3-4 2-6 5-2-2-7-2"/>
+  <use href="#canopy" transform="translate(30 83) scale(1 .72)"/>
+  <use href="#canopy" transform="translate(202 83) scale(1.23 1.1)"/>
+  <path fill="#545f56" d="M176 37V6h1v31"/>
+  <path fill="#d61824" d="M177 6q5-2 10 0t11 0v14q-6 2-11 0t-10 0z"/>
+  <path fill="#ffdc35" d="m187 8.9 1.01 3.11h3.26l-2.64 1.92 1.01 3.11L187 15.12l-2.64 1.92 1.01-3.11-2.64-1.92h3.26z"/>
+  <!-- The rooftop pavilion, bamboo screens and recessed colonnade of Dinh Độc Lập. -->
+  <path fill="#496779" d="M129 46V36h95v10"/>
+  <path fill="url(#stone)" d="M126 34h101v3H126zm7 4h4v8h-4zm15 0h4v8h-4zm53 0h4v8h-4zm15 0h4v8h-4z"/>
+  <path fill="#fff3d6" d="M156 45V32h41v13"/>
+  <path fill="#c48f59" d="M160 35h33v10h-33z"/>
+  <path stroke="#fff0c5" stroke-dasharray="1 2" stroke-width="8" d="M161 40h31"/>
+  <path fill="#33565c" d="M102 64h149v17H102z"/>
+  <path fill="#1d3642" d="M104 67h145v5H104z"/>
+  <path stroke="#e0ccaa" stroke-dasharray="3.5 9" stroke-width="13" d="M107 74h140"/>
+  <path fill="url(#bamboo)" d="M92 47h169v18H92z"/>
+  <path fill="url(#stone)" d="M90 43h173v4H90zm2 21h169v4H92zm3-10h163v1H95zm43-8h4v19h-4zm73 0h4v19h-4zM98 79h157v5H98z"/>
+  <path fill="#fff5de" d="M89 43h175v1H89zm31 23h113v2H120zm21 4h71v2h-71z"/>
+  <path fill="#8f5c3e" d="M151 72h51v8h-51z"/>
+  <path stroke="#f8ca7a" stroke-width="7" stroke-dasharray="1 4" d="M154 76h47"/>
+  <path fill="#569079" d="M26 89h254v7H9z"/>
+  <path fill="#b8be69" d="M32 86q38-8 78-4h170v6H85L9 96z"/>
+  <path fill="#ead3a7" d="M145 79h63l7 7h-77zM91 96q85-17 173 0z"/>
+  <path stroke="#986f51" d="M143 81h67m-69 2h71m-73 2h75"/>
+  <ellipse cx="176" cy="94" rx="36" ry="3.5" fill="#77b5ab" stroke="#f5e8bd" stroke-width="2"/>
+  <path stroke="#fff7db" fill="none" d="M176 93v-9m-2 9q-1-8-7-5m11 5q2-8 8-5m-27 6h11m10 0h13"/>
+  <use href="#palm" x="85" y="51"/><use href="#palm" transform="translate(111 63) scale(.6)"/>
+  <use href="#palm" transform="translate(249 56) scale(-.9 .9)"/><use href="#palm" transform="translate(269 42) scale(-1.3 1.3)"/>
+  <use href="#canopy" transform="translate(44 87) scale(.93 .34)"/><use href="#canopy" transform="translate(221 88) scale(.97 .45)"/>
+  <path fill="#184c48" d="M12 96q48-2 91-9-3 5-29 9m165 0q24-10 41-10v10"/>
+  </g>
+</svg>
