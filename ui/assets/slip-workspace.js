@@ -35,11 +35,13 @@ function resetSlipView() {
 function updateInventory(data) {
   const changed = !slipInventory || slipInventory.signature !== data.signature || slipInventory.folder !== data.folder;
   const outdated = reportSignature && reportSignature !== data.signature;
-  if (outdated) resetSlipView();
+  const expired = resultExpiresAt && Date.now() >= resultExpiresAt;
+  if (outdated || expired) resetSlipView();
   if (changed) $('wardSummary').textContent = '';
   slipInventory = data;
   $('folderPath').textContent = data.folder;
   $('slipLast').hidden = catalogReportStale || !data.has_result;
+  if (expired) $('slipStatus').textContent = 'Kết quả hôm trước đã hết hạn. Bấm Tổng hợp để lập phiếu mới.';
   if (!changed) return;
   const count = renderSlipFiles();
   if (!count) {

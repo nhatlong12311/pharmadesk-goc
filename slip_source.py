@@ -6,6 +6,7 @@ import shutil
 import stat
 from pathlib import Path
 
+import merge_outputs
 from slip_metadata import OUTPUT_NAMES
 
 IGNORED = {name.casefold() for name in (*OUTPUT_NAMES.values(), "Mau tong.xlsx")}
@@ -43,6 +44,9 @@ def scan(folder, app_root, config_dir):
                             not name.lower().endswith((".rpt", ".xls", ".xlsx")) or name.rfind(".") <= 0):
                         continue
                     st = entry.stat(follow_symlinks=False)
+                    if (stat.S_ISREG(st.st_mode) and name.lower().endswith(".xlsx")
+                            and merge_outputs.is_report_copy(parent / name)):
+                        continue
                 except FileNotFoundError:
                     continue  # The producer may move a file during the scan.
                 if stat.S_ISREG(st.st_mode):
@@ -128,9 +132,11 @@ def cleanup_plan(folder, root, config, exports):
     for path in exports:
         if path.resolve() == path and path.is_file():
             files[path] = "excel"
-    for path in root.glob("pharmadesk-merge-*.xlsx"):
-        if path.resolve() == path and path.is_file():
-            files[path] = "temp"
+    for base in (root, root / merge_outputs.DIRECTORY):
+        if base.is_dir() and base.resolve() == base:
+            for path in base.glob("pharmadesk-merge-*.xlsx"):
+                if path.resolve() == path and path.is_file():
+                    files[path] = "temp"
     for path in config.glob("pharmadesk-slips-*"):
         if path.is_dir():
             collect(path, "workspace")

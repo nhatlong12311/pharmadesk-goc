@@ -61,7 +61,7 @@ for %%D in (ui ABC_VEN TUONG_TAC ADR) do (
     xcopy /e /i /y "%%D" "%OUT%\%%D"
     if errorlevel 1 goto :failed
 )
-for %%F in (Gop_va_sort_AZ.py slip_metadata.py Xuat_RPT_sang_XLS.vbs "Mau tong.xlsx" PharmaDesk_GopPhieu.ico) do (
+for %%F in (Gop_va_sort_AZ.py slip_metadata.py merge_outputs.py Xuat_RPT_sang_XLS.vbs "Mau tong.xlsx" PharmaDesk_GopPhieu.ico) do (
     copy /y "%%~F" "%OUT%\"
     if errorlevel 1 goto :failed
 )

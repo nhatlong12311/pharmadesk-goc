@@ -242,12 +242,11 @@ h1, h2, .ai-heading { text-wrap: balance; }
 @media screen {
   #legacyPreview summary { font-weight: 650; color: var(--ink); }
   #legacyPreview td:first-child { font-weight: 600; }
-  #reportFilename {
-    margin-inline-end: auto; overflow-wrap: anywhere;
-    font-size: 13px; font-weight: 600; color: var(--on-primary-container);
-  }
+  .report-file { flex: 1 1 21rem; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+  #reportFilename { font-weight: 600; color: var(--on-primary-container); }
+  #reportExpiry { display: block; color: var(--mute); font-size: 12px; margin-top: 3px; }
   #legacyResult .bar {
-    gap: 8px; padding: 8px 12px; border-radius: 12px;
+    align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px;
     background: var(--surface-container-low);
   }
 }

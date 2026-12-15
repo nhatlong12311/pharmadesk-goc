@@ -35,7 +35,7 @@ class Regressions(unittest.TestCase):
         cls.root = cls.scratch/'application'
         ignore = shutil.ignore_patterns('.git', '.venv', '.pharmadesk-build-*',
                                         '__pycache__', 'build', 'dist', 'Logs',
-                                        'Excel_xuat', 'RPT', 'Tong_hop_*.xlsx')
+                                        'Excel_xuat', 'RPT', 'Tong_hop_*.xlsx', 'Ket_qua_tong_hop')
         shutil.copytree(ROOT, cls.root, ignore=ignore)
         (cls.root/'Excel_xuat').mkdir(exist_ok=True)
         staged = cls.root/'Excel_xuat'/'prior_session.xlsx'
@@ -516,7 +516,11 @@ class Regressions(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             response=self.post('/api/run',json={'export':False,'mode':'boi'})
         self.assertTrue(response.json['ok'],response.json.get('log'))
-        wb=load_workbook(out,read_only=True);self.assertIn('In',wb.sheetnames);wb.close()
+        new_report = self.appmod.OUTS['khoa']
+        self.assertNotEqual(new_report, out)
+        self.assertEqual(out.read_bytes(), b'last good report')
+        with contextlib.closing(load_workbook(new_report, read_only=True)) as wb:
+            self.assertIn('In', wb.sheetnames)
 
 
     def test_review_new_drugs_updates_only_selected_codes_and_reuses_names(self):
@@ -534,7 +538,7 @@ class Regressions(unittest.TestCase):
             settings.mkdir()
             config = settings / 'SelectedFolder.json'
             self.common.atomic_write_json(config, {'folder': str(source)})
-            outs = {mode: root / path.name for mode, path in app.OUTS.items()}
+            outs = {mode: root / name for mode, name in app.OUTPUT_NAMES.items()}
             head = ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền']
             for i, ward in enumerate(('Nội', 'Ngoại'), 1):
                 workbook(source / f'{i}.xlsx', [['Kho nhận: ' + ward], head,
@@ -586,6 +590,8 @@ class Regressions(unittest.TestCase):
                     self.assertEqual(retry, saved)
                 immediate = saved['report']
                 self.assertNotEqual(immediate['revision'], report['report']['revision'])
+                self.assertEqual(immediate['filename'], output.name)
+                self.assertEqual(immediate['expires_on'], report['report']['expires_on'])
                 self.assertEqual(immediate['merge_summary'], report['report']['merge_summary'])
                 self.assertEqual([row['code'] for row in immediate['items']], ['ZZ-002', 'ZZ-001'])
                 item = next(row for row in immediate['items'] if row['code'] == choice['code'])
@@ -693,7 +699,7 @@ class Regressions(unittest.TestCase):
             settings = root / 'settings'
             settings.mkdir()
             template = root / 'Mau tong.xlsx'
-            outs = {mode: root / path.name for mode, path in app.OUTS.items()}
+            outs = {mode: root / name for mode, name in app.OUTPUT_NAMES.items()}
             workbook(source / 'review.xlsx', [
                 ['Kho nhận: Nội', 'Số PX: PX260007', 'Số PL: K17PL260007'],
                 ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
@@ -709,6 +715,114 @@ class Regressions(unittest.TestCase):
                 yield {'template': template, 'source': source / 'review.xlsx',
                        'output': outs[initial['mode']], 'initial': initial,
                        'body': body, 'settings': settings}
+
+    def test_quick_merge_keeps_open_workbook_and_uses_latest_numbered_copy(self):
+        from werkzeug.http import parse_options_header
+        app = self.appmod
+        with patch('merge_outputs.today', return_value=datetime.date(2026, 12, 31)), \
+             self.pending_catalog_review() as batch:
+            first = batch['output']
+            previous = batch['initial']['report']
+            self.assertEqual(first, app.ROOT / 'Ket_qua_tong_hop' / 'Phiếu lĩnh khoa Nội - 31-12-2026.xlsx')
+            self.assertEqual(previous['filename'], first.name)
+            self.assertEqual(previous['expires_on'], '2027-01-01')
+            original = first.read_bytes()
+            # Keep a real Windows file handle open so replacing the first output would fail.
+            with first.open('rb'):
+                workbook(batch['source'], [
+                    ['Kho nhận: Nội'],
+                    ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
+                    [1, '000123', 'Mẫu lần hai', 'Chai', 8, 90],
+                ])
+                result = self.post('/api/slips/run', json={'excelOnly': True}).json
+                self.assertTrue(result['ok'], result)
+            self.assertEqual(first.read_bytes(), original)
+            second = first.with_name(first.stem + ' (2).xlsx')
+            self.assertEqual(app.OUTS['khoa'], second)
+            current = result['report']
+            self.assertEqual(current['filename'], second.name)
+            self.assertNotEqual(current['revision'], previous['revision'])
+            self.assertEqual(current['items'][0]['qty'], 8)
+            self.assertEqual(self.client.get('/api/result').json, current)
+            with patch.object(app, 'IS_WIN', True), patch.object(os, 'startfile', create=True) as launch:
+                open_url = '/api/open?mode=khoa'
+                self.assertEqual(self.post(open_url, json={'revision': previous['revision']}).status_code, 409)
+                self.assertTrue(self.post(open_url, json={'revision': current['revision']}).json['ok'])
+                launch.assert_called_once_with(str(second))
+            url = '/api/download?mode=khoa&revision='
+            with self.client.get(url + previous['revision']) as stale:
+                self.assertEqual(stale.status_code, 409)
+            with self.client.get(url + current['revision']) as download:
+                self.assertEqual(download.status_code, 200)
+                _, params = parse_options_header(download.headers['Content-Disposition'])
+                self.assertEqual(params['filename'], second.name)
+                self.assertEqual(download.data, second.read_bytes())
+
+    def test_multi_ward_repeats_ignore_saved_copies_and_purge_only_managed_results(self):
+        app = self.appmod
+        with patch('merge_outputs.today', return_value=datetime.date(2027, 1, 2)), \
+             self.pending_catalog_review() as batch:
+            source = batch['source'].parent
+            workbook(source / 'other.xlsx', [
+                ['Kho nhận: Ngoại'],
+                ['STT', 'Mã', 'Tên thuốc', 'ĐVT', 'Đơn giá', 'Thành tiền'],
+                [1, '000123', 'Mẫu', 'Chai', 2, 20],
+            ])
+            reports = [batch['output']]
+            for suffix in ('', ' (2)', ' (3)'):
+                result = self.post('/api/slips/run', json={'excelOnly': True}).json
+                self.assertTrue(result['ok'], result)
+                self.assertEqual(result['mode'], 'boi')
+                self.assertEqual(result['report']['filename'], f'Bồi hoàn tủ trực - 02-01-2027{suffix}.xlsx')
+                reports.append(app.OUTS['boi'])
+            # Copies saved separately must not be treated as new slips or managed outputs.
+            copy = source / reports[-1].name
+            shutil.copyfile(reports[-1], copy)
+            extra = reports[0].parent / 'catalog.xlsx'
+            extra.touch()
+            self.assertEqual(self.client.get('/api/slips').json['xls'], ['other.xlsx', 'review.xlsx'])
+            body = {'folder': str(source)}
+            plan = self.post('/api/slips/purge', json=body).json
+            self.assertCountEqual(plan['paths'], [str(path) for path in reports])
+            done = self.post('/api/slips/purge', json={**body, 'signature': plan['signature']}).json
+            self.assertTrue(done['ok'], done)
+            self.assertFalse(any(p.exists() for p in reports))
+            self.assertFalse(self.client.get('/api/slips').json['has_result'])
+            for path in (batch['source'], source / 'other.xlsx', batch['template'], copy, extra):
+                self.assertTrue(path.is_file(), path)
+
+    def test_overnight_review_cannot_modify_template_before_first_cleanup(self):
+        with patch('merge_outputs.today', return_value=datetime.date(2026, 12, 31)) as day, \
+             self.pending_catalog_review() as batch:
+            template = batch['template'].read_bytes()
+            day.return_value = datetime.date(2027, 1, 1)
+            self.assertEqual(self.post('/api/slips/catalog', json=batch['body']).status_code, 409)
+            self.assertEqual(batch['template'].read_bytes(), template)
+
+    def test_expired_catalog_update_disappears_while_excel_delays_deletion(self):
+        app = self.appmod
+        with patch('merge_outputs.today', return_value=datetime.date(2028, 2, 29)) as today, \
+             self.pending_catalog_review() as batch:
+            saved = self.post('/api/slips/catalog', json=batch['body']).json
+            self.assertTrue(saved['ok'], saved)
+            self.assertEqual(saved['report']['expires_on'], '2028-03-01')
+            path = batch['output']
+            retained = {key: batch[key].read_bytes() for key in ('source', 'template')}
+            self.assertTrue(self.client.get('/api/slips').json['has_result'])
+            lock_file = path.with_name('~$' + path.name)
+            lock_file.touch()
+            today.return_value = datetime.date(2028, 3, 1)
+            self.assertTrue(app.cleanup_expired_reports())
+            self.assertTrue(path.is_file())
+            self.assertFalse(self.client.get('/api/slips').json['has_result'])
+            self.assertNotIn('revision', self.client.get('/api/result').json)
+            with self.client.get('/api/download?mode=khoa') as response:
+                self.assertEqual(response.status_code, 404)
+            lock_file.unlink()
+            self.assertFalse(app.cleanup_expired_reports())
+            self.assertFalse(path.exists())
+            for key, data in retained.items():
+                self.assertEqual(batch[key].read_bytes(), data)
 
     def test_catalog_review_failed_render_or_publish_preserves_both_files_and_retries(self):
         import Gop_va_sort_AZ as merger
@@ -919,7 +1033,7 @@ class Regressions(unittest.TestCase):
             self.assertEqual(self.client.get('/api/slips').json['xls'], ['first.xlsx'])
             slip(source / 'Khoa' / 'first.xlsx', 'Ngoại')
             (source / '~$open.xlsx').touch()
-            (source / app.OUTS['khoa'].name).touch()
+            (source / app.OUTPUT_NAMES['khoa']).touch()
             with patch.object(app, 'merge', side_effect=AssertionError('Inspection must not merge')):
                 info = self.post('/api/slips/inspect', json={}).json
                 self.assertEqual(sorted(info['wards']), ['Ngoại', 'Nội'])

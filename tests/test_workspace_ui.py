@@ -37,6 +37,7 @@ class WorkspaceUI(unittest.TestCase):
         self.folder = r'D:\Kho thuốc\Ca sáng'
         self.purges = []
         self.opens = []
+        self.report = {'mode': 'boi', 'revision': 'new', 'filename': 'Boi_hoan.xlsx'}
         self.page.goto('http://127.0.0.1/')
         self.find = self.page.locator
         expect(self.find('#slipFileCount')).to_have_text('12 tệp RPT')
@@ -64,7 +65,7 @@ class WorkspaceUI(unittest.TestCase):
             preview = [{'file': name, 'px': 'PX01', 'pl': 'PL01', 'kho': wards[i % 2],
                         'lines': 2, 'ngay': '10/10/2026'} for i, name in enumerate(self.files)]
             reply.update(signature=str(len(self.files)), preview={'files': preview, 'wards': wards},
-                         report={'mode': 'multi', 'revision': 'new', 'filename': 'Boi_hoan.xlsx',
+                         report={**self.report,
                                  'merge_summary': {'count': len(self.files), 'wards': wards}})
         elif path == '/api/open':
             self.opens.append(route.request.post_data_json)
@@ -221,6 +222,7 @@ class WorkspaceUI(unittest.TestCase):
         self.find('#slipRun').click()
         expect(self.find('#slipOpen')).to_be_enabled()
         expect(self.find('#legacyPreview[open]')).to_be_visible()
+        expect(self.find('#reportExpiry')).to_be_hidden()
         expect(self.find('#pv tr')).to_have_count(12)
         expect(self.find('#mergedCount')).to_have_text('12 phiếu')
         expect(self.find('#mergedWards')).to_contain_text('Nội hô hấp')
@@ -230,6 +232,42 @@ class WorkspaceUI(unittest.TestCase):
         self.page.evaluate('scanSlips(true)')
         expect(self.find('#legacyResult')).to_be_hidden()
         expect(self.find('#slipFiles li')).to_have_count(13)
+
+    def test_daily_report_download_and_midnight_expiry(self):
+        self.set_local_date('2026-12-31')
+        self.page.set_viewport_size({'width': 320, 'height': 640})
+        filename = 'Phiếu lĩnh khoa ' + 'A'*64 + ' - 31-12-2026 (2).xlsx'
+        self.report.update(filename=filename, revision='khoa-2', mode='khoa', expires_on='2027-01-01')
+        requests = []
+
+        def download(route):
+            requests.append(parse_qs(urlsplit(route.request.url).query))
+            if len(requests) == 1:
+                return route.fulfill(body=b'Excel', content_type='application/octet-stream')
+            return route.fulfill(status=409, json={'msg': 'Phiếu đã thay đổi.'})
+
+        self.page.route('**/api/download?*', download)
+        self.find('#slipRun').click()
+        expect(self.find('#slipOpen')).to_be_enabled()
+        self.assertEqual(self.opens, [{'revision': 'khoa-2'}])
+        expect(self.find('#reportFilename')).to_have_text(filename)
+        expect(self.find('#reportExpiry')).to_contain_text('Tải Excel')
+        expect(self.find('#reportExpiry')).to_contain_text('2027')
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 320)
+        button = self.find('#legacyResult').get_by_role('button', name='Tải Excel')
+        with self.page.expect_download() as saved:
+            button.click()
+        self.assertEqual(saved.value.suggested_filename, filename)
+        self.assertEqual(requests, [{'mode': ['khoa'], 'revision': ['khoa-2']}])
+        button.click()
+        expect(self.find('#toast')).to_contain_text('Phiếu đã thay đổi.')
+        self.set_local_date('2027-01-01')
+        self.page.evaluate('scanSlips(true)')
+        expect(self.find('#legacyResult')).to_be_hidden()
+        expect(self.find('#slipOpen')).to_be_hidden()
+        expect(self.find('#slipStatus')).to_contain_text('hết hạn')
+        expect(self.find('#slipRun')).to_be_enabled()
+        expect(self.find('#slipFiles li')).to_have_count(12)
 
     def test_compact_navigation_labels_and_small_screen_keyboard(self):
         page = self.page
