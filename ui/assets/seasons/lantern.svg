@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 112" fill="none">
+  <defs>
+    <radialGradient id="silk" cx=".42" cy=".56" r=".57">
+      <stop stop-color="#ffe096"/><stop offset=".35" stop-color="#ff9735"/>
+      <stop offset=".7" stop-color="#f23d20"/><stop offset="1" stop-color="#a40b1c"/>
+    </radialGradient>
+    <linearGradient id="metal">
+      <stop stop-color="#bd641b"/><stop offset=".32" stop-color="#fff3ad"/>
+      <stop offset=".7" stop-color="#ffce64"/><stop offset="1" stop-color="#ad5217"/>
+    </linearGradient>
+    <g id="ribs" stroke="#ffdf88" stroke-width="1">
+      <path d="M35 11c-31 8-36 46 0 55M36 11c-17 7-17 47 0 55M38 11v55"/>
+    </g>
+  </defs>
+  <path d="M38 0v10m0 58v17" stroke="#ffde7f" stroke-width="1.8"/>
+  <path d="M38 9C-9 9-9 68 38 68S85 9 38 9" fill="url(#silk)" stroke="#ffcc59" stroke-width="1.6"/>
+  <use href="#ribs"/><use href="#ribs" transform="translate(76) scale(-1 1)"/>
+  <path d="M15 16q23 6 46 0M15 61q23-6 46 0" stroke="#ffce65" stroke-width="1.25"/>
+  <path fill="url(#metal)" d="M25 5h26l2 7H23ZM24 64h28l-2 7H26Z"/>
+  <path stroke="#923419" stroke-width="2" d="M25 9h26M25 67h26"/>
+  <path fill="url(#metal)" d="m38 72 4 5-4 5-4-5z"/>
+  <path d="M38 81c-5 1-3 17-8 25q8 6 16 0c-5-9-3-24-8-25" fill="#ed3e23" stroke="#ffbd47"/>
+  <path d="m37 85-3 22m4-22v23m1-23 3 22" stroke="#ffb340"/>
+  <rect x="34" y="82" width="8" height="5" rx="1.5" fill="url(#metal)"/>
+</svg>

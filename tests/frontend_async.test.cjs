@@ -248,3 +248,153 @@ test('switching to TDM reference view invalidates an in-flight calculation', asy
   assert.equal(env.$('tdmOut').innerHTML, 'Mục tiêu TDM');
   assert.equal(env.$('tdmOut').getAttribute('aria-busy'), undefined);
 });
+
+function interactions() {
+  const env = environment({FormData, escapeHtml: String, f: String});
+  const {context, $} = env;
+  context.fetch = async (url, {body}) => {
+    const result = await context.api(url, Object.fromEntries(body));
+    return {json: async () => result};
+  };
+  vm.runInContext([
+    section('function initModuleOnce(', 'function pnum('),
+    section('const TTT=', '// ================= TDM'),
+  ].join('\n'), context);
+  $('tttFile').files = ['source.xlsx'];
+  $('tttM').value = '5';
+  $('tttY').value = '2026';
+  return env;
+}
+
+test('interaction previews honor the latest options and manual reporting period', async () => {
+  const {context, $, requests} = interactions();
+  $('tttOut').innerHTML = 'old.docx';
+  const first = context.tttInspect();
+  assert.equal($('tttOut').innerHTML, '');
+  $('tttDmy').checked = true;
+  const second = context.tttInspect();
+  assert.equal($('tttGo').disabled, true);
+  assert.equal(requests[1].body.dmy, '1');
+  assert.equal(requests[1].body.by_name, '0');
+  $('tttM').value = '2';
+  context.tttPeriodChanged();
+  requests[1].resolve({ok: true, sheet: 'Latest', events: 3, month: 7, year: 2025});
+  await second;
+  requests[0].resolve({ok: false, msg: 'Stale'});
+  await first;
+  assert.equal($('tttM').value, '2');
+  assert.equal($('tttY').value, '2026');
+  assert.match($('tttInfo').innerHTML, /Latest/);
+  assert.equal($('tttGo').disabled, false);
+});
+
+test('changing a reporting period discards a late Word report', async () => {
+  const {context, $, requests} = interactions();
+  const run = context.tttRun();
+  assert.equal($('tttSql').disabled, true);
+  $('tttY').value = '2027';
+  context.tttPeriodChanged();
+  requests[0].resolve({ok: true, name: 'old.docx', summary: {pairs: []}});
+  await run;
+  assert.equal($('tttOut').innerHTML, '');
+  assert.equal($('tttGo').disabled, false);
+  assert.equal($('tttSql').disabled, false);
+});
+
+test('replacing SQL rules refreshes the current prescription file without resetting the month', async () => {
+  const {context, $, requests} = interactions();
+  $('tttSql').files = ['rules.sql'];
+  context.tttPeriodChanged();
+  const upload = context.tttRulesUpload();
+  $('tttByName').checked = true;
+  await context.tttInspect();
+  assert.equal($('tttGo').disabled, true);
+  assert.equal(requests[0].url, '/api/ttt/rules');
+  requests[0].resolve({ok: true, pairs: 4, drugs: 2});
+  await new Promise(setImmediate);
+  assert.equal(requests[1].url, '/api/ttt/state');
+  requests[1].resolve({month: 3, year: 2026, template: true, rules: {pairs: 4, drugs: 2}});
+  await new Promise(setImmediate);
+  assert.equal(requests[2].url, '/api/ttt/inspect');
+  assert.equal(requests[2].body.by_name, '1');
+  requests[2].resolve({ok: true, sheet: 'Current', events: 2, month: 8, year: 2025});
+  await upload;
+  assert.equal($('tttM').value, '5');
+  assert.equal($('tttY').value, '2026');
+  assert.match($('tttInfo').innerHTML, /Current/);
+  assert.equal($('tttGo').disabled, false);
+});
+
+function adrHarness() {
+  const requests = [];
+  const request = () => new Promise((resolve, reject) => requests.push({resolve, reject}));
+  const help = {textContent: 'Help'};
+  const out = {
+    firstElementChild: help,
+    set textContent(text) { this.firstElementChild = null; this.content = text; },
+    set innerHTML(html) { this.firstElementChild = {}; this.content = html; },
+    replaceChildren(node) { this.firstElementChild = node; this.content = node.textContent; },
+    setAttribute() {}, removeAttribute() {},
+    querySelectorAll: () => [], querySelector: () => ({}),
+    getClientRects: () => [], // Hidden ADR tab must never scroll the current view.
+  };
+  const go = {textContent: 'Generate'}, select = {value: 'draft'};
+  const elements = {adrOut: out, adrGo: go, adrDraftSel: select, adrForm: {querySelectorAll: () => []}};
+  const ctx = vm.createContext({$: id => elements[id], escapeHtml: String, toast() {},
+    api: request, post: request, confirm: () => true});
+  vm.runInContext(section('const ADR=', 'let offeredVersion') + '\nADR.d=adrBlank();', ctx);
+  return {ctx, requests, out, go, select};
+}
+const adrSuccess = {ok: true, pdf: 'original.pdf', docx: 'original.docx'};
+
+test('editing an ADR field or changing a choice clears both downloads and preview', async () => {
+  const {ctx, requests, out} = adrHarness();
+  for (const [field, value] of [['ten_bn', 'test'], ['gioi', 'F'], ['muc_do', ['3']]]) {
+    const pending = ctx.adrRun();
+    requests.shift().resolve(adrSuccess);
+    await pending;
+    assert.match(out.content, /original\.pdf/);
+    ctx.aset(field, value);
+    assert.equal(out.content, 'Help');
+  }
+});
+
+test('a delayed ADR report cannot replace a newer edit, opened draft or blank form', async () => {
+  const {ctx, requests, out, go} = adrHarness();
+  for (const action of ['edit', 'draft', 'new']) {
+    const pending = ctx.adrRun();
+    await ctx.adrRun();
+    assert.equal(requests.length, 1);
+    const report = requests.shift();
+    if (action === 'edit') ctx.aset('thuoc.0.ten', 'changed');
+    if (action === 'draft') {
+      const loading = ctx.adrLoad();
+      requests.shift().resolve({ok: true, data: {ten_bn: 'from draft'}});
+      await loading;
+      assert.equal(ctx.aget('ten_bn'), 'from draft');
+    }
+    if (action === 'new') ctx.adrNew();
+    report.resolve(adrSuccess);
+    await pending;
+    assert.equal(out.content, 'Help');
+    assert.equal(go.disabled, false);
+    assert.equal(go.textContent, 'Generate');
+  }
+});
+
+test('an ADR draft arriving late cannot overwrite a different draft or a local edit', async () => {
+  const {ctx, requests, select} = adrHarness();
+  const first = ctx.adrLoad();
+  select.value = 'other';
+  const second = ctx.adrLoad();
+  requests[1].resolve({ok: true, data: {ten_bn: 'latest'}});
+  await second;
+  requests[0].resolve({ok: true, data: {ten_bn: 'older'}});
+  await first;
+  assert.equal(ctx.aget('ten_bn'), 'latest');
+  const pending = ctx.adrLoad();
+  ctx.aset('ten_bn', 'edited');
+  requests[2].resolve({ok: true, data: {ten_bn: 'older'}});
+  await pending;
+  assert.equal(ctx.aget('ten_bn'), 'edited');
+});

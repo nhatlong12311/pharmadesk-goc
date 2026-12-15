@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 114" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#809bcb"/><stop offset="1" stop-color="#384e77"/>
+    </linearGradient>
+    <linearGradient id="tower" x2="0.18" y2="1">
+      <stop stop-color="#4367a0"/><stop offset="1" stop-color="#0a1732"/>
+    </linearGradient>
+    <linearGradient id="reflection" x2="0" y2="1">
+      <stop stop-color="#ffe4a1"/><stop offset="1" stop-color="#f5aa51" stop-opacity=".05"/>
+    </linearGradient>
+    <pattern id="windows" width="9" height="7" patternUnits="userSpaceOnUse">
+      <path stroke="#ffd389" d="M1 2h2M6 5h1.5"/><path stroke="#84b8df" d="M6 2h1M1 5h1"/>
+    </pattern>
+    <path id="front" d="M9 99v-6h11v-5h8v-8h11v10h4V74h13v15h5V78h13v7h9V66h10v25h6v-9h12v-5h7V65h17v13h7v6h9V71h15v16h13V72h12v5h6v9h9v-8h11v7h7V65h13v13h6V66h11v21h9V72h12v11h5V62h16v26h8V75h7v24Z"/>
+    <g id="trail" stroke="url(#reflection)" stroke-linecap="round">
+      <path d="M-6 0H5m-8 2h12M-4 4H4M-2 6h9M-8 8H3m-5 2h9M-4 12H1"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" opacity=".67" d="M0 98v-9h16v-8h7v4h8V74h6v7h12V66h9v6h9v-6h9v10h7V62h7v6h7v-8h5v-7h4v7h5v13h8V55h6v13h7v-8h9v14h5V56h8v13h11v-9h9v8h14V55h7v-3h7v16h9v5h8V55h7v12h9v-8h8v12h8v-3h11V57h8v12h7V55h5v9h11V46h9v18h10v34Z"/>
+  <use href="#front" fill="#102443" stroke="#7294b4" stroke-width=".6"/>
+  <use href="#front" fill="url(#windows)" opacity=".72"/>
+  <!-- Terraced tower and a flared observation deck along the river. -->
+  <path fill="url(#tower)" stroke="#f8d48d" stroke-width="1" d="M157 98V58h4V47h4V36h4V24h4v14h4v14h4v11h4v35"/>
+  <path stroke="#b7d6ff" stroke-width="1.3" d="M171 24V9m-1 17v66m-4-55v58m-4-46v35m12-42v52m4-40v41m4-29v25"/>
+  <path stroke="#ffcc6e" stroke-width="1.4" stroke-dasharray="2 4" d="M168 40v56m4-68v59m4-40v46"/>
+  <path fill="url(#tower)" stroke="#ffda89" d="M72 96c1-14-7-34 1-49l10-5c-5 17 3 32-1 54Z"/>
+  <path stroke="#a8d8ff" stroke-dasharray="1 2" stroke-width="1.8" d="M74 50q-2 9 3 40M79 50q-1 9 1 39"/>
+  <path d="m70 60 16-3 5 1-11 4" fill="#ffe1a0"/>
+  <path d="M11 99H310" stroke="#feda89" stroke-width="1.3"/>
+  <path stroke="#819ec9" opacity=".72" d="M8 103h22m16 3h21m15 2h28m8-5h23m46 7h16m-9-6h40m32 4h31m-15-6h23M23 111h21m100-1h14"/>
+  <use href="#trail" x="51" y="101"/><use href="#trail" x="78" y="101"/>
+  <use href="#trail" x="126" y="101"/><use href="#trail" x="166" y="101"/>
+  <use href="#trail" x="178" y="101"/><use href="#trail" x="231" y="101"/>
+  <use href="#trail" x="257" y="101"/><use href="#trail" x="288" y="101"/>
+</svg>

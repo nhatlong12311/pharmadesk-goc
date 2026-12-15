@@ -1,0 +1,222 @@
+"""Exercise the shipped workspace in Chromium without touching any real pharmacy data."""
+import shutil
+import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+try:
+    from playwright.sync_api import expect, sync_playwright
+except ImportError:
+    sync_playwright = None
+
+UI = Path(__file__).resolve().parents[1] / 'ui'
+
+
+@unittest.skipUnless(sync_playwright, "Browser tests require Playwright and Chromium")
+class WorkspaceUI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        driver = sync_playwright().start()
+        cls.addClassCleanup(driver.stop)
+        executable = shutil.which('chromium') or driver.chromium.executable_path
+        if not Path(executable).is_file():
+            raise unittest.SkipTest("Chromium is not installed")
+        cls.browser = driver.chromium.launch(executable_path=executable)
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.page = self.browser.new_page(viewport={'width': 1366, 'height': 768})
+        self.addCleanup(self.page.close)
+        self.page.set_default_timeout(5000)
+        self.page.add_init_script("""
+            if (window === top && !localStorage.getItem('pharmadesk.themeMode'))
+                localStorage.setItem('pharmadesk.themeMode', 'default')
+        """)
+        self.page.route('**/*', self.serve)
+        self.files = [f'Phieu_{i:03}.rpt' for i in range(1, 13)]
+        self.folder = r'D:\Kho thuốc\Ca sáng'
+        self.purges = []
+        self.opens = []
+        self.page.goto('http://127.0.0.1/')
+        self.find = self.page.locator
+        expect(self.find('#slipFileCount')).to_have_text('12 tệp RPT')
+
+    def serve(self, route):
+        url = urlsplit(route.request.url)
+        path = url.path
+        if path == '/':
+            return route.fulfill(path=UI / 'index.html')
+        if path.startswith('/ui/assets/'):
+            return route.fulfill(path=UI / path.removeprefix('/ui/'))
+        reply = {'ok': True}
+        if path == '/api/slips':
+            reply.update(rpt=self.files, xls=[], signature=str(len(self.files)), folder=self.folder)
+        elif path == '/api/slips/purge':
+            self.purges.append(route.request.post_data_json)
+            if 'signature' in self.purges[-1]:
+                reply.update(removed=len(self.files), msg='Đã làm sạch.')
+                self.files.clear()
+            else:
+                reply.update(signature='checked', paths=self.files,
+                             counts={'rpt': len(self.files), 'excel': 0, 'temp': 0})
+        elif path == '/api/slips/run':
+            wards = ['Nội tổng hợp', 'Nội hô hấp']
+            preview = [{'file': name, 'px': 'PX01', 'pl': 'PL01', 'kho': wards[i % 2],
+                        'lines': 2, 'ngay': '10/10/2026'} for i, name in enumerate(self.files)]
+            reply.update(signature=str(len(self.files)), preview={'files': preview, 'wards': wards},
+                         report={'mode': 'multi', 'revision': 'new', 'filename': 'Boi_hoan.xlsx',
+                                 'merge_summary': {'count': len(self.files), 'wards': wards}})
+        elif path == '/api/open':
+            self.opens.append(route.request.post_data_json)
+        elif path == '/api/test/compare':
+            reply.update(rows=[], token='example')
+        elif path == '/api/abc/state':
+            reply.update(month=3, year=2026, fields=[{'key': 'test', 'label': 'Nội trú'}],
+                         watch=[], template=True)
+        elif path == '/api/abc/history':
+            month = int(parse_qs(url.query)['month'][0])
+            reply.update(pm=month-1, py=2026, cur_stats={'test': month * 10}, prev_stats={})
+        elif path == '/api/ttt/state':
+            reply.update(template=True, rules={'drugs': 3, 'pairs': 1}, month=3, year=2026)
+        elif path == '/api/version':
+            reply.update(v='V4.2.28', windows_updates=True)
+        return route.fulfill(json=reply)
+
+    def choose_theme(self, value):
+        self.find('#chooseTheme').click()
+        self.find(f'#themeDialog .theme-choice[value="{value}"]').click()
+        expect(self.find('#themeDialog')).to_be_hidden()
+
+    def test_monthly_greetings_follow_the_local_calendar(self):
+        self.page.clock.set_fixed_time('2028-01-10T12:00:00Z')
+        self.choose_theme('monthly')
+        january = self.find('.workspace-header[data-month="1"] .season-greeting')
+        expect(january).to_be_visible()
+        expect(january).to_contain_text('Happy New Year')
+        expect(january).to_contain_text('2028')
+        self.page.clock.set_fixed_time('2028-02-10T12:00:00Z')
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        february = self.find('.workspace-header[data-month="2"] .season-greeting')
+        expect(february).to_be_visible()
+        expect(february).to_contain_text('Happy Lunar New Year')
+        self.choose_theme('default')
+        expect(self.find('.workspace-header[data-month]')).to_have_count(0)
+        expect(self.find('.season-greeting')).to_be_hidden()
+
+    def test_manual_holidays_preserve_active_form_and_survive_reload(self):
+        self.page.clock.set_fixed_time('2028-06-10T12:00:00Z')
+        self.find('#tabTru').click()
+        self.find('#testKhoa').fill('Khoa nội')
+        for theme, month in [('january', '1'), ('february', '2')]:
+            self.choose_theme(theme)
+            expect(self.find('.workspace-header')).to_have_attribute('data-month', month)
+            expect(self.find('#testKhoa')).to_be_visible()
+            expect(self.find('#testKhoa')).to_have_value('Khoa nội')
+            expect(self.find('#mergeContext')).to_be_hidden()
+        self.page.reload()
+        expect(self.find('.workspace-header')).to_have_attribute('data-month', '2')
+        self.choose_theme('monthly')
+        expect(self.find('.workspace-header')).to_have_attribute('data-month', '6')
+
+    def test_holiday_heading_and_controls_fit_narrow_windows(self):
+        self.page.evaluate('document.fonts.ready')
+        for theme in ('january', 'february'):
+            self.choose_theme(theme)
+            for width in (1093, 390, 320):
+                with self.subTest(theme=theme, width=width):
+                    self.page.set_viewport_size({'width': width, 'height': 640})
+                    self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), width)
+                    title = self.find('.banner-text').bounding_box()
+                    tools = self.find('.session-tools').bounding_box()
+                    self.assertTrue(title['y'] + title['height'] <= tools['y'] + 1 or
+                                    title['x'] + title['width'] <= tools['x'] + 1)
+                    self.find('#openDrugCatalog').click(trial=True)
+                    self.find('#openSlipDemo').click(trial=True)
+
+    def test_cleanup_cancel_and_escape_never_confirm_a_previous_deletion(self):
+        page = self.page
+        self.find('#slipClean').click()
+        expect(self.find('#cleanupFiles li')).to_have_count(12)
+        expect(self.find('#cleanupDialog [value=cancel]')).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(self.find('#slipClean')).to_be_enabled()
+        self.assertEqual(self.purges, [{'folder': self.folder}])
+        self.find('#slipClean').click()
+        self.find('#cleanupConfirm').click()
+        expect(self.find('#slipFileCount')).to_have_text('0 tệp')
+        expect(self.find('#slipRun')).to_be_disabled()
+        self.assertEqual(self.purges[-1], {'folder': self.folder, 'signature': 'checked'})
+        self.files.append('new.rpt')
+        self.find('#slipRefresh').click()
+        expect(self.find('#slipFileCount')).to_have_text('1 tệp RPT')
+        self.find('#slipClean').click()
+        expect(self.find('#cleanupDialog')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(self.find('#slipClean')).to_be_enabled()
+        self.assertEqual(len(self.purges), 4)
+        self.assertEqual(self.files, ['new.rpt'])
+
+    def test_folder_states_and_merge_preview(self):
+        self.find('#slipOptions summary').click()
+        self.find('#only').check()
+        expect(self.find('#slipStatus')).to_contain_text('Bỏ chọn')
+        expect(self.find('#slipRun')).to_be_disabled()
+        self.find('#only').uncheck()
+        self.find('#slipRun').click()
+        expect(self.find('#slipOpen')).to_be_enabled()
+        expect(self.find('#legacyPreview[open]')).to_be_visible()
+        expect(self.find('#pv tr')).to_have_count(12)
+        expect(self.find('#mergedCount')).to_have_text('12 phiếu')
+        expect(self.find('#mergedWards')).to_contain_text('Nội hô hấp')
+        expect(self.find('#slipFiles')).to_be_hidden()
+        self.assertEqual(self.opens, [{'revision': 'new'}])
+        self.files.append('new.rpt')
+        self.page.evaluate('scanSlips(true)')
+        expect(self.find('#legacyResult')).to_be_hidden()
+        expect(self.find('#slipFiles li')).to_have_count(13)
+
+    def test_compact_navigation_labels_and_small_screen_keyboard(self):
+        page = self.page
+        for width in (1366, 1093, 960, 390, 320):
+            page.set_viewport_size({'width': width, 'height': 650})
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+        self.find('#mobileNav').click()
+        page.keyboard.press('Tab')
+        expect(self.find('#tabGop')).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(self.find('#mobileNav')).to_be_focused()
+        self.find('#mobileNav').click()
+        self.find('#tabAdr').focus()
+        page.keyboard.press('Tab')
+        expect(self.find('#sidebarNav')).to_be_hidden()
+        page.set_viewport_size({'width': 1093, 'height': 614})
+        self.find('#tabTtt').click()
+        expect(self.find('#tabTtt span')).to_be_visible()
+        expect(self.find('#tabGop span')).to_be_hidden()
+        self.find('label:has(#tttDmy) span').click()
+        expect(self.find('#tttDmy')).to_be_checked()
+        expect(self.find('#tttByName')).not_to_be_checked()
+
+    def test_classification_and_stats_for_each_period(self):
+        self.find('#tabAbc').click()
+        expect(self.find('#sc_test')).to_have_value('30')
+        self.find('label:has([name=abcMode][value=file]) span').click()
+        self.find('label:has([name=abcMode][value=calc]) span').click()
+        expect(self.find('[name=abcMode][value=calc]')).to_be_checked()
+        self.find('#sc_test').fill('123')
+        self.find('#abcM').fill('4')
+        self.find('#abcM').press('Tab')
+        expect(self.find('#sc_test')).to_have_value('40')
+        self.find('#abcM').fill('3')
+        self.find('#abcM').press('Tab')
+        expect(self.find('#sc_test')).to_have_value('123')
+
+    def test_comparison_results_disappear_on_ward_input(self):
+        self.find('#tabTru').click()
+        self.find('#testAfter').set_input_files({'name': 'test.rpt', 'mimeType': 'application/octet-stream',
+                                                 'buffer': b'test'})
+        self.find('#testRun').click()
+        expect(self.find('#testLinks')).to_be_visible()
+        self.find('#testKhoa').fill('Khoa khác')
+        expect(self.find('#testLinks')).to_be_hidden()
+        expect(self.find('#testPreview')).to_be_empty()

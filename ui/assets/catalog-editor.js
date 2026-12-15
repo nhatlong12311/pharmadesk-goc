@@ -49,6 +49,15 @@ function readDrugName(editor) {
   const group = $('drugCatalogGroup');
   const bold = $('drugCatalogBold');
   const save = $('drugCatalogSave');
+  const groupHint = $('drugCatalogGroupHint');
+  const defaultGroupHint = groupHint.textContent;
+  const nameError = $('drugCatalogNameError');
+  const nameCounter = document.createElement('span');
+  nameCounter.className = 'drug-name-counter';
+  nameCounter.setAttribute('aria-hidden', 'true');
+  bold.before(nameCounter);
+  save.setAttribute('aria-keyshortcuts', 'Control+S Meta+S');
+  save.title = 'Lưu thay đổi (Ctrl+S)';
   let selected = null;
   let saving = false;
   let reloading = false;
@@ -77,22 +86,35 @@ function readDrugName(editor) {
     name.contentEditable = String(!locked);
     name.setAttribute('aria-disabled', String(locked));
     const length = Array.from(name.textContent.trim()).length;
-    $('drugCatalogNameError').hidden = length <= 255;
-    name.setAttribute('aria-invalid', String(length > 255));
+    const invalidName = !!selected && (!length || length > 255);
+    const invalidGroup = !!selected && !group.value.trim();
+    nameCounter.textContent = length + '/255';
+    nameError.hidden = !invalidName;
+    if (invalidName) nameError.textContent = length ? 'Tên hiển thị tối đa 255 ký tự.' : 'Hãy nhập tên hiển thị.';
+    name.setAttribute('aria-invalid', String(invalidName));
+    group.setAttribute('aria-invalid', String(invalidGroup));
+    groupHint.textContent = invalidGroup ? 'Hãy chọn hoặc nhập phân nhóm.' : defaultGroupHint;
     $('drugCatalogClose').disabled = saving;
     $('drugCatalogRetry').disabled = locked || loading;
     $('drugCatalogReload').disabled = locked || loading;
     $('drugCatalogRevert').disabled = locked || !changed;
     $('drugCatalogDirty').hidden = !changed;
-    save.disabled = locked || !changed || !length || length > 255 || !group.value.trim();
+    save.disabled = locked || !changed || invalidName || invalidGroup;
     save.textContent = saving ? 'Đang lưu…' : 'Lưu thay đổi';
     form.setAttribute('aria-busy', String(locked));
     results.setAttribute('aria-busy', String(loading));
-    for (const button of results.querySelectorAll('button')) button.disabled = locked;
+    // A pending search still displays the previous rows. Keep them out of keyboard and pointer navigation.
+    results.inert = locked || loading;
   }
 
   function mayDiscard() {
     return !dirty() || confirm('Bạn có thay đổi chưa lưu cho mã ' + selected.item.code + '. Bỏ những thay đổi này?');
+  }
+
+  function focusEditor() {
+    name.focus({preventScroll: true});
+    form.scrollIntoView({block: 'start'});
+    name.scrollIntoView({block: 'nearest'});
   }
 
   function selectItem(item, revision, focus = true) {
@@ -111,14 +133,25 @@ function readDrugName(editor) {
     notice();
     markSelection();
     updateControls();
-    if (focus) name.focus({preventScroll: true});
+    if (focus) focusEditor();
   }
 
   function markSelection() {
-    for (const button of results.querySelectorAll('button')) {
+    const buttons = results.querySelectorAll('button');
+    let tabStop = buttons[0];
+    for (const button of buttons) {
+      button.tabIndex = -1;
       const active = button.dataset.code === selected?.item.code;
+      if (active) tabStop = button;
       button.setAttribute('aria-pressed', String(active));
       button.querySelector('.drug-catalog-selected-mark').hidden = !active;
+    }
+    if (tabStop) {
+      tabStop.tabIndex = 0;
+      // The list shrinks when the editor opens in a narrow window.
+      if (tabStop.offsetTop < results.scrollTop || tabStop.offsetTop + tabStop.offsetHeight > results.scrollTop + results.clientHeight) {
+        results.scrollTop = tabStop.offsetTop - 4;
+      }
     }
   }
 
@@ -146,7 +179,9 @@ function readDrugName(editor) {
       subtitle.textContent = item.group || 'Chưa phân nhóm';
       button.append(code, title, subtitle);
       button.addEventListener('click', () => {
-        if (saving || reloading || item.code === selected?.item.code || !mayDiscard()) return;
+        if (saving || reloading || loading) return;
+        if (item.code === selected?.item.code) return focusEditor();
+        if (!mayDiscard()) return;
         // Keep the revision from this result with the selection, even if another search completes later.
         selectItem(item, data.revision);
       });
@@ -154,6 +189,7 @@ function readDrugName(editor) {
       fragment.append(row);
     }
     results.replaceChildren(fragment);
+    results.scrollTop = 0;
     markSelection();
     $('drugCatalogEmpty').hidden = !!data.items.length;
     $('drugCatalogEmpty').textContent = data.total
@@ -168,6 +204,14 @@ function readDrugName(editor) {
     $('drugCatalogGroups').replaceChildren(suggestions);
   }
 
+  function beginSearch() {
+    loading = true;
+    $('drugCatalogCount').textContent = 'Đang tìm trong danh mục…';
+    $('drugCatalogRetry').hidden = true;
+    $('drugCatalogEmpty').hidden = true;
+    updateControls();
+  }
+
   async function searchDrugs() {
     if (!dialog.open || saving || reloading) return;
     clearTimeout(debounce);
@@ -175,10 +219,7 @@ function readDrugName(editor) {
     const controller = new AbortController();
     searching = controller;
     const id = ++sequence;
-    loading = true;
-    $('drugCatalogCount').textContent = 'Đang tìm trong danh mục…';
-    $('drugCatalogRetry').hidden = true;
-    updateControls();
+    if (!loading) beginSearch();
     try {
       const data = await api('/api/catalog/drugs?q=' + encodeURIComponent(search.value.trim()), {signal: controller.signal});
       if (id !== sequence || !dialog.open) return;
@@ -247,7 +288,7 @@ function readDrugName(editor) {
     clearTimeout(debounce);
     sequence++;
     if (searching) searching.abort();
-    loading = false;
+    beginSearch();
     // Search never replaces the editable selection or its unsaved values.
     debounce = setTimeout(searchDrugs, 220);
   });
@@ -255,14 +296,21 @@ function readDrugName(editor) {
     if (event.key === 'Enter') {
       event.preventDefault();
       searchDrugs();
-    } else if (event.key === 'ArrowDown') {
-      const first = results.querySelector('button:not(:disabled)');
+    } else if (event.key === 'ArrowDown' && !results.inert) {
+      const first = results.querySelector('button');
       if (first) { event.preventDefault(); first.focus(); }
     }
   });
+  // Tab leaves the list in one step. Arrow keys move the tab stop within it.
+  results.addEventListener('focusin', event => {
+    if (!event.target.matches('button')) return;
+    const previous = results.querySelector('button[tabindex="0"]');
+    if (previous) previous.tabIndex = -1;
+    event.target.tabIndex = 0;
+  });
   results.addEventListener('keydown', event => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    const buttons = [...results.querySelectorAll('button:not(:disabled)')];
+    const buttons = [...results.querySelectorAll('button')];
     const index = buttons.indexOf(event.target);
     if (index < 0) return;
     event.preventDefault();
@@ -330,7 +378,7 @@ function readDrugName(editor) {
       if (!item) throw new Error('Mã thuốc này không còn trong danh mục. Hãy tìm và chọn thuốc khác.');
       search.value = code;
       drawResults(data);
-      selectItem(item, data.revision);
+      selectItem(item, data.revision, false);
       notice('Đã tải thông tin mới nhất. Bạn có thể chỉnh sửa và lưu lại.');
     } catch (error) {
       if (id !== sequence || !dialog.open || error.name === 'AbortError') return;
@@ -341,7 +389,14 @@ function readDrugName(editor) {
         reloading = false;
         searching = null;
         updateControls();
+        $('drugCatalogNotice').scrollIntoView({block: 'nearest'});
       }
+    }
+  });
+  form.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      if (!save.disabled && !event.repeat && !event.isComposing) form.requestSubmit(save);
     }
   });
   form.addEventListener('submit', async event => {
@@ -356,6 +411,7 @@ function readDrugName(editor) {
       (!values.name ? name : group).focus();
       return;
     }
+    const resumeSearch = loading;
     clearTimeout(debounce);
     sequence++;
     if (searching) searching.abort();
@@ -371,7 +427,7 @@ function readDrugName(editor) {
       selectItem(result.item, result.revision, false);
       if (result.changed) document.dispatchEvent(new CustomEvent('pharmadesk:catalog-updated', {detail: {code: result.item.code}}));
       notice(result.changed
-        ? 'Đã lưu mã ' + result.item.code + '. Bấm Tổng hợp lại ở Tổng hợp phiếu hoặc Trừ tổng để cập nhật kết quả.'
+        ? 'Đã lưu mã ' + result.item.code + '. Bấm Tổng hợp lại để cập nhật kết quả.'
         : 'Thông tin của mã ' + result.item.code + ' đã khớp với danh mục hiện tại.', 'success');
       saved = true;
     } catch (error) {
@@ -380,7 +436,8 @@ function readDrugName(editor) {
     } finally {
       saving = false;
       updateControls();
-      if (saved) searchDrugs();
+      if (saved || resumeSearch) searchDrugs();
+      $('drugCatalogNotice').scrollIntoView({block: 'nearest'});
     }
   });
   window.addEventListener('beforeunload', event => {

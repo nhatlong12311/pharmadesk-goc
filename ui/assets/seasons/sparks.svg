@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <defs>
+    <linearGradient id="gold" x1=".2" y1="0" x2=".6" y2="1">
+      <stop stop-color="#facc62"/><stop offset=".47" stop-color="#fff1a8"/><stop offset="1" stop-color="#ed9626"/>
+    </linearGradient>
+    <path id="star" d="M0-14Q2-2 11 0Q2 2 0 14Q-2 2-11 0Q-2-2 0-14Z" fill="url(#gold)" stroke="#de9227" stroke-width=".75"/>
+  </defs>
+  <use href="#star" transform="translate(15 22) rotate(8)"/>
+  <use href="#star" transform="translate(29 10) scale(.62)"/>
+  <use href="#star" transform="translate(31 29) scale(.45)"/>
+</svg>
