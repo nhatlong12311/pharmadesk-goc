@@ -375,7 +375,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div class="merge-context" id="mergeContext">
         <div class="session-tools" role="group" aria-label="Dữ liệu phiên làm việc">
           <button class="ghost catalog-launch" id="openDrugCatalog" type="button" aria-haspopup="dialog" aria-controls="drugCatalogDialog"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg>Danh mục thuốc</button>
-          <button class="ghost" id="openSlipDemo" type="button" aria-haspopup="dialog" aria-controls="slipDemo">Xem demo</button>
+          <button class="ghost" id="openSlipDemo" type="button" aria-haspopup="dialog" aria-controls="slipDemo"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>Xem demo</button>
           <dl class="session-metrics">
             <div><dt>Đã gộp</dt><dd id="mergedCount">0 phiếu</dd></div>
             <div><dt>Khoa</dt><dd id="mergedWards">—</dd></div>
@@ -415,7 +415,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 </div>
 <p class="compare-note">Khi chọn hai phiếu, hãy dùng cùng phạm vi khoa/kho và đơn vị tính.</p>
 <label class="compare-ward">Tên khoa trên phiếu in
-  <input id="testKhoa" type="text" placeholder="Tự lấy từ Kho nhập / Kho nhận" onchange="resetTestResult()">
+  <input id="testKhoa" type="text" placeholder="Tự lấy từ Kho nhập / Kho nhận" oninput="resetTestResult()">
 </label>
 <button class="go" id="testRun" style="width:auto" onclick="runTestCompare()">Tổng hợp</button>
 <p id="testMessage" role="status" style="white-space:pre-wrap"></p>
@@ -489,6 +489,20 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
     </section>
   </div>
 </dialog>
+<dialog id="cleanupDialog" aria-labelledby="cleanupTitle" aria-describedby="cleanupWarning cleanupCounts">
+  <form method="dialog">
+    <h2 id="cleanupTitle">Làm sạch thư mục</h2>
+    <p id="cleanupWarning">Thao tác này xóa vĩnh viễn các tệp bên dưới, kể cả phiếu gốc. Bạn không thể hoàn tác.</p>
+    <p id="cleanupCounts"></p>
+    <p class="cleanup-source">Thư mục nguồn và các thư mục con <bdi id="cleanupFolder"></bdi></p>
+    <p class="cleanup-note">Danh sách có thể bao gồm Excel trùng tên phiếu RPT, tệp trong Excel_xuat, báo cáo và tệp tạm của PharmaDesk.</p>
+    <ul id="cleanupFiles" tabindex="0" aria-label="Các tệp sẽ bị xóa"></ul>
+    <footer>
+      <button class="ghost" value="cancel" autofocus>Hủy</button>
+      <button id="cleanupConfirm" value="delete"></button>
+    </footer>
+  </form>
+</dialog>
 <main id="gopMain" aria-labelledby="screenTitle">
 
 
@@ -496,20 +510,20 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
   <div class="slip-list-heading">
     <h2 id="slipHeading">Phiếu trong thư mục</h2>
-    <span id="slipFileCount"></span>
+    <span id="slipFileCount" role="status"></span>
   </div>
   <div class="slip-toolbar">
     <div class="slip-source">
       <div class="source-picker">
-        <button class="ghost" type="button" id="slipChoose">Chọn thư mục</button>
+        <button class="ghost" type="button" id="slipChoose"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 8v10a2 2 0 0 0 2 2h14l3-10H6L3 19"/></svg>Chọn thư mục</button>
         <div id="folderPath"></div>
       </div>
       <div id="wardSummary" role="status"></div>
     </div>
     <div class="slip-actions">
       <button class="ghost" type="button" id="slipRefresh" title="Bắt đầu phiên mới và đếm tệp RPT, Excel trong thư mục"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5 M19.2 12a7.2 7.2 0 1 0-2 5 M20 12l-3-4"/></svg>Làm mới</button>
-      <button class="ghost" type="button" id="slipClean" title="Xóa các tệp RPT, Excel và bản tạm sau khi xác nhận."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M9 6V4h6v2 M6 6l1 14h10l1-14 M10 10v6 M14 10v6"/></svg>Làm sạch</button>
-      <button class="go" type="button" id="slipRun"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v5H4z M14 4h6v5h-6z M7 9v3l5 3 5-3V9 M12 15v5 M9 18l3 3 3-3"/></svg><span id="slipRunLabel">Tổng hợp</span></button>
+      <button class="ghost" type="button" id="slipClean" aria-haspopup="dialog" aria-controls="cleanupDialog" title="Xóa các tệp RPT, Excel và bản tạm sau khi xác nhận."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M9 6V4h6v2 M6 6l1 14h10l1-14 M10 10v6 M14 10v6"/></svg>Làm sạch</button>
+      <button class="go" type="button" id="slipRun" disabled><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v5H4z M14 4h6v5h-6z M7 9v3l5 3 5-3V9 M12 15v5 M9 18l3 3 3-3"/></svg><span id="slipRunLabel">Tổng hợp</span></button>
       <button class="ghost" type="button" id="slipOpen" data-report-action hidden disabled onclick="openXl()"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h10v5h6v11H4z M14 4l6 5 M7 12h10 M7 16h10 M11 12v5"/></svg>Mở Excel</button>
     </div>
   </div>
@@ -529,7 +543,7 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 <section class="card wide res" id="legacyResult" hidden>
 <details id="legacyPreview" hidden>
   <summary>Phiếu đã tổng hợp <span id="psub"></span></summary>
-  <div class="tw" style="max-height:300px"><table><thead><tr><th>File</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
+  <div class="tw" tabindex="0" role="region" aria-label="Danh sách phiếu đã tổng hợp"><table><thead><tr><th>Tệp nguồn</th><th>Số PX</th><th>Số PL</th><th>Kho nhận</th><th>Ngày</th><th class="n">Số dòng</th><th>Trạng thái</th></tr></thead><tbody id="pv"></tbody></table></div>
 </details>
   <div class="bar">
     <span id="reportFilename"></span>
@@ -586,9 +600,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div class="abc-hint">Chọn file <b>Du_lieu_ABC_VEN_thang_...xlsx</b> do PharmaDesk xuất từ tháng trước. Dùng được cả khi nhập 4 file của tháng này.</div>
       <div class="abc-hint" id="abcPrevHint"></div><div id="abcPrevStatus"></div></div>
   </div>
-  <div class="abc-row" style="margin-bottom:0">
-    <label style="gap:8px"><span><input type="radio" name="abcMode" value="file"> Dùng cột <b>Phân hạng</b> có sẵn trong file (nếu có)</span>
-      <span><input type="radio" name="abcMode" value="calc" checked> Tự phân hạng: A đến <input type="number" id="abcA" value="78" min="50" max="95" style="width:70px"> % · B đến <input type="number" id="abcB" value="95" min="60" max="99" style="width:70px"> % giá trị lũy kế. <small>Quy tắc: A 75–80% kinh phí, B 15–20% kinh phí; kiểm tra mỗi nhóm 10–20% số mặt hàng. Nếu không đạt sẽ cảnh báo, không ép sai.</small></span></label>
+  <div class="abc-row report-options" role="group" aria-label="Cách phân hạng ABC">
+    <label><input type="radio" name="abcMode" value="file"><span>Dùng cột <b>Phân hạng</b> có sẵn trong tệp (nếu có)</span></label>
+    <label><input type="radio" name="abcMode" value="calc" checked><span>Tự phân hạng theo giá trị lũy kế</span></label>
+    <div class="abc-thresholds">
+      <label>A đến <input type="number" id="abcA" aria-label="A đến bao nhiêu phần trăm giá trị lũy kế" value="78" min="50" max="95" style="width:70px"> %</label>
+      <label>B đến <input type="number" id="abcB" aria-label="B đến bao nhiêu phần trăm giá trị lũy kế" value="95" min="60" max="99" style="width:70px"> %</label>
+    </div>
+    <small>Mức kiểm tra kinh phí của nhóm A là 75–80%, nhóm B là 15–20%. Phần mềm cảnh báo nếu tỷ lệ kinh phí hoặc số mặt hàng của từng nhóm (10–20%) ngoài mức kiểm tra.</small>
   </div>
 </section>
 
@@ -644,14 +663,14 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   <h2><b>1</b>Nguồn dữ liệu: file kê thuốc (.xls / .xlsx) <span style="color:var(--mute);font-weight:400;font-size:14px">· chạy tương tác thuốc chống chỉ định theo mã hoạt chất</span></h2>
   <div id="tttNoTpl" class="msg er" style="display:none;margin:0 0 12px">Không thấy file mẫu TUONG_TAC\Mau_tuong_tac_thuoc.docx cạnh phần mềm.</div>
   <div class="abc-row">
-    <label>Tháng báo cáo<input type="number" id="tttM" min="1" max="12"></label>
-    <label>Năm<input type="number" id="tttY" min="2000" max="2100"></label>
+    <label>Tháng báo cáo<input type="number" id="tttM" oninput="tttPeriodChanged()" min="1" max="12"></label>
+    <label>Năm<input type="number" id="tttY" oninput="tttPeriodChanged()" min="2000" max="2100"></label>
     <div class="abc-file"><label>File xuất phần mềm (.xls/.xlsx): Mã y tế, Ngày Y Lệnh, Mã dược, Tên khoa/trại<input type="file" id="tttFile" accept=".xlsx,.xlsm,.xls" onchange="tttInspect()"></label>
-      <div class="abc-hint">Tự gán mã hoạt chất từ mahoatchat.xlsx theo Mã dược. MaBN = Mã y tế; ngày dò tương tác = Ngày Y Lệnh.</div><div id="tttInfo"></div></div>
+      <div class="abc-hint">Tự gán mã hoạt chất từ mahoatchat.xlsx theo Mã dược. MaBN = Mã y tế; ngày dò tương tác = Ngày Y Lệnh.</div><div id="tttInfo" aria-live="polite"></div></div>
   </div>
-  <div class="abc-row" style="margin-bottom:0">
-    <label style="gap:8px"><span><input type="checkbox" id="tttByName"> Dòng chưa có mã hoạt chất (#N/A) thì so khớp theo <b>tên hoạt chất</b> (ngoài quy tắc SQL; có thể sinh thêm kết quả cần kiểm tra)</span>
-      <span><input type="checkbox" id="tttDmy"> Ngày chỉ định dạng <b>ngày/tháng/năm</b> (chỉ cần khi mọi ngày trong file đều ≤ 12; thường tự nhận ra)</span></label>
+  <div class="abc-row report-options" role="group" aria-label="Tùy chọn dò tương tác">
+    <label><input type="checkbox" id="tttByName" onchange="tttInspect()"><span>So khớp theo <b>tên hoạt chất</b> khi thiếu mã (#N/A). Cách dò ngoài quy tắc SQL này có thể thêm kết quả cần kiểm tra.</span></label>
+    <label><input type="checkbox" id="tttDmy" onchange="tttInspect()"><span>Ngày chỉ định theo dạng <b>ngày/tháng/năm</b>. Chỉ cần chọn khi mọi ngày trong tệp đều ≤ 12 và phần mềm chưa nhận đúng.</span></label>
   </div>
 </section>
 
@@ -663,13 +682,13 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <div class="abc-hint">Dùng khi sửa/bổ sung hoạt chất hoặc cặp trong code SQL.</div></div>
     <button class="ghost" onclick="post('/api/ttt/open-kb',{}).then(x=>{if(!x.ok)toast(x.msg)})">Mở bảng cơ chế / hậu quả / xử trí (Excel)</button>
   </div>
-  <div id="tttRulesMsg"></div>
+  <div id="tttRulesMsg" aria-live="polite"></div>
 </section>
 
 <section class="card wide res abc-res">
   <h2><b>3</b>Tạo báo cáo Word</h2>
   <button class="go" id="tttGo" onclick="tttRun()">Chạy tương tác thuốc &amp; tạo báo cáo (.docx)</button>
-  <div id="tttOut"></div>
+  <div id="tttOut" aria-live="polite"></div>
 </section>
 </main>
 
@@ -740,10 +759,17 @@ sidebarToggle.addEventListener('click',()=>{
 mobileNav.addEventListener('click',()=>{
  mobileNav.setAttribute('aria-expanded',String(mobileNav.getAttribute('aria-expanded')!=='true'));
 });
-document.addEventListener('pointerdown',event=>{
+function closeOutsideNav(event){
  if(mobileNav.getAttribute('aria-expanded')==='true'&&!event.target.closest('#mobileNav,.nav-capsule')){
    mobileNav.setAttribute('aria-expanded','false');
  }
+}
+document.addEventListener('pointerdown',closeOutsideNav);
+document.addEventListener('focusin',closeOutsideNav);
+matchMedia('(max-width: 959px)').addEventListener('change',event=>{
+ mobileNav.setAttribute('aria-expanded','false');
+ if(event.matches && $('sidebarNav').contains(document.activeElement)) mobileNav.focus();
+ if(!event.matches && document.activeElement===mobileNav) $('sidebarNav').querySelector('.on').focus();
 });
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&mobileNav.offsetWidth&&mobileNav.getAttribute('aria-expanded')==='true'){
@@ -937,10 +963,10 @@ function draw(){const L=items;
   if(!L.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='empty';cell.textContent='Chưa có dòng thuốc phù hợp.';row.append(cell);body.append(row);}
 }
 function showPreview(r){const F=r.files;
-  $('psub').textContent=F.length?`· ${F.length} file · ${r.wards.length} khoa nhận`:'';
+  $('psub').textContent=F.length?`· ${F.length} tệp · ${r.wards.length} khoa nhận`:'';
   $('pv').innerHTML=F.map(x=>{const bad=x.error||!x.px||!x.pl||!x.kho;
     return `<tr><td>${escapeHtml(x.file)}</td><td>${escapeHtml(x.px||'-')}</td><td>${escapeHtml(x.pl||'-')}</td><td>${escapeHtml(x.kho||'-')}</td><td>${escapeHtml(x.ngay||'-')}</td><td class="n">${escapeHtml(x.lines||'-')}</td><td><span class="bd ${bad?'er':'ok'}">${x.error?'Không đọc được':bad?'Thiếu thông tin':'Đủ'}</span></td></tr>`}).join('')
-    ||'<tr><td colspan="7" class="empty">Chưa có file Excel. Chạy bước xuất RPT hoặc kéo thả file .xls vào.</td></tr>'}
+    ||'<tr><td colspan="7" class="empty">Chưa có thông tin chi tiết cho các phiếu này.</td></tr>'}
 const setS=(text,style)=>{$('status').textContent=text;$('status').className='status '+(style||'')};
 function escapeHtml(value){return escDiag(value)}
 function abcToggleSource(){const four=$('abcUseFour').checked;$('abcFourInputs').style.display=four?'':'none';$('abcSingleInputs').style.display=four?'none':'';}
@@ -963,7 +989,7 @@ async function abcInspectFour(){
  $('abcFourResult').innerHTML=abcReviewHtml(r);document.querySelector('input[name=abcMode][value=calc]').checked=true;
 }
 // ================= Bao cao ABC/VEN (V2.6) =================
-const ABC={fields:[],watch:[],loaded:false};
+const ABC={fields:[],watch:[],loaded:false,historySeq:0,period:null,statsDrafts:new Map()};
 const moduleDescriptions={
  macro:'Lập phiếu trong FPT.eHospital và chuyển báo cáo RPT về thư mục Tổng hợp phiếu.',
  gop:'Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.',
@@ -1017,12 +1043,63 @@ function pnum(v){v=String(v==null?'':v).trim().replace(/\s/g,'');if(!v)return nu
 function abcInit(){return initModuleOnce(ABC,'abcMain',async()=>{
  const s=await api('/api/abc/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu ABC/VEN.');ABC.fields=s.fields;ABC.watch=s.watch;
  $('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();
- abcHist().catch(()=>toast('Chưa tải được lịch sử ABC/VEN. Chọn lại tháng để thử lại.','er'));
+ abcHist();
 })}
-function renderStats(){$('abcStats').querySelector('tbody').innerHTML=ABC.fields.map(f=>`<tr><td>${escapeHtml(f.label)}</td><td><input class="abc-in" id="sp_${f.key}" inputmode="decimal"></td><td><input class="abc-in" id="sc_${f.key}" inputmode="decimal"></td></tr>`).join('')}
-function fillStats(prefix,obj,force){ABC.fields.forEach(f=>{const e=$(prefix+f.key);if(!e)return;if(obj&&obj[f.key]!=null&&(force||!e.value))e.value=Math.round(obj[f.key]).toLocaleString('vi-VN')})}
+function renderStats(){
+ $('abcStats').querySelector('tbody').innerHTML=ABC.fields.map((field,i)=>`
+  <tr>
+   <td id="abcStatLabel${i}">${escapeHtml(field.label)}</td>
+   <td><input class="abc-in" id="sp_${escapeHtml(field.key)}" aria-labelledby="abcStatLabel${i} abcPrevH" inputmode="decimal"></td>
+   <td><input class="abc-in" id="sc_${escapeHtml(field.key)}" aria-labelledby="abcStatLabel${i} abcCurH" inputmode="decimal"></td>
+  </tr>`).join('');
+}
+// Keep manual edits and imported amounts with their reporting period in this session.
+function rememberStat(input){
+ if(!ABC.period)return;
+ if(!ABC.statsDrafts.has(ABC.period))ABC.statsDrafts.set(ABC.period,new Map());
+ ABC.statsDrafts.get(ABC.period).set(input.id,input.value);
+}
+$('abcStats').addEventListener('input',event=>rememberStat(event.target));
+function fillStats(prefix,obj,imported){
+ const draft=ABC.statsDrafts.get(ABC.period);
+ for(const field of ABC.fields){
+  const input=$(prefix+field.key);
+  if(!input || obj?.[field.key]==null || (!imported && draft?.has(input.id)))continue;
+  input.value=Math.round(obj[field.key]).toLocaleString('vi-VN');
+  if(imported)rememberStat(input);
+ }
+}
 function readStats(prefix){const o={};ABC.fields.forEach(f=>{const n=pnum($(prefix+f.key).value);if(n!=null)o[f.key]=n});return o}
-async function abcHist(){const m=+$('abcM').value,y=+$('abcY').value;if(!m||!y)return;const r=await api(`/api/abc/history?month=${m}&year=${y}`);$('abcPrevH').textContent=`Tháng ${r.pm}/${r.py}`;$('abcCurH').textContent=`Tháng ${m}/${y}`;
+async function abcHist(){
+ const month=+$('abcM').value, year=+$('abcY').value;
+ const seq=++ABC.historySeq;
+ const valid=Number.isInteger(month)&&month>=1&&month<=12&&Number.isInteger(year)&&year>=2000&&year<=2100;
+ const period=valid?year+'-'+month:null;
+ if(ABC.period!==period){
+  ABC.period=period;
+  const draft=ABC.statsDrafts.get(period);
+  for(const input of $('abcStats').querySelectorAll('input')){
+   input.value=draft?.get(input.id)??'';
+   input.disabled=!valid;
+  }
+  for(const id of ['abcOut','abcExcelOut','abcCompareOut','abcStatsImportStatus'])$(id).replaceChildren();
+  $('abcStatsFile').value='';
+  $('abcStatsFile').disabled=!valid;
+  $('abcPrevH').textContent='Tháng trước';
+  $('abcCurH').textContent=valid?'Tháng '+month+'/'+year:'Tháng này';
+  $('abcPrevHint').textContent=valid?'Đang tải lịch sử…':'Hãy chọn tháng và năm báo cáo.';
+ }
+ if(!valid)return;
+ let r;
+ try{
+  r=await api('/api/abc/history?month='+month+'&year='+year);
+  if(r.ok===false)throw new Error();
+ }catch{
+  if(seq===ABC.historySeq)$('abcPrevHint').textContent='Chưa tải được lịch sử. Kiểm tra số liệu trước khi tạo báo cáo.';
+  return;
+ }
+ if(seq!==ABC.historySeq)return;
+ $('abcPrevH').textContent='Tháng '+r.pm+'/'+r.py;
  $('abcPrevHint').innerHTML=r.prev_has_rows?`<span style="color:var(--ok)">✓ Đã có dữ liệu tháng ${r.pm}/${r.py} trong lịch sử, không cần chọn lại.</span>`:`Chưa có dữ liệu tháng ${r.pm}/${r.py}. Hãy chọn file ABC/VEN tháng ${r.pm} để có câu so sánh.`;
  fillStats('sp_',r.prev_stats,false);fillStats('sc_',r.cur_stats,false)}
 async function abcInspect(){const fl=$('abcCur').files[0];$('abcInfo').innerHTML='';if(!fl)return;const fd=new FormData();fd.append('file',fl);$('abcInfo').innerHTML='<div class="abc-hint">Đang đọc file...</div>';
@@ -1032,14 +1109,28 @@ async function abcInspect(){const fl=$('abcCur').files[0];$('abcInfo').innerHTML
  (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
  if(r.reviews?.length)h+=abcReviewHtml({reviews:r.reviews,raw_rows:r.raw_rows??r.rows,rows:r.rows,total:r.total});$('abcInfo').innerHTML=h;
  if(!r.has_class)document.querySelector('input[name=abcMode][value=calc]').checked=true}
-async function abcParseStats(){const fl=$('abcStatsFile').files[0],status=$('abcStatsImportStatus');if(!fl){status.textContent='';return;}const fd=new FormData();fd.append('file',fl);fd.append('month',$('abcM').value);
+async function abcParseStats(){const period=ABC.period,fl=$('abcStatsFile').files[0],status=$('abcStatsImportStatus');if(!fl){status.textContent='';return;}const fd=new FormData();fd.append('file',fl);fd.append('month',$('abcM').value);
  status.textContent='Đang đọc bảng kinh phí...';
  const r=await fetch('/api/abc/parse-stats',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
+ if(period!==ABC.period || fl!==$('abcStatsFile').files[0])return;
  if(!r.ok){status.innerHTML=`<span style="color:var(--err)">Không import được: ${escapeHtml(r.msg||'Lỗi đọc Excel')}</span>`;return toast(r.msg||'Không đọc được bảng kinh phí');}
  fillStats('sc_',r.cur,true);fillStats('sp_',r.prev,true);
  status.innerHTML=`<span style="color:var(--ok)">✓ Đã import: ${escapeHtml(fl.name)} · các tháng có trong file: ${r.months.join(', ')}.</span> Kiểm tra các số liệu đã điền tại mục 2.`;
  toast('Đã nạp bảng so sánh kinh phí thuốc.','ok')}
-function renderWatch(){$('abcWatch').querySelector('tbody').innerHTML=ABC.watch.map((w,i)=>`<tr data-i="${i}"><td><input type="checkbox" ${w.on!==false?'checked':''}></td><td><input class="abc-in" type="text" value="${escapeHtml(w.title)}"></td><td><input class="abc-in" type="text" value="${escapeHtml((w.kw||[]).join(', '))}"></td><td><select class="abc-in"><option value="detail" ${w.mode!=='total'?'selected':''}>Liệt kê từng thuốc</option><option value="total" ${w.mode==='total'?'selected':''}>Chỉ nêu tổng kinh phí</option></select></td><td><input class="abc-in" type="text" value="${escapeHtml(w.summary||'')}"></td><td><button class="ghost dng" style="padding:6px 10px" aria-label="Xóa hoạt chất ${i+1}" onclick="watchDel(${i})">×</button></td></tr>`).join('')}
+function renderWatch(){
+ $('abcWatch').querySelector('tbody').innerHTML=ABC.watch.map((w,i)=>`
+  <tr data-i="${i}">
+   <td><input type="checkbox" aria-label="Bật theo dõi hoạt chất dòng ${i+1}" ${w.on!==false?'checked':''}></td>
+   <td><input class="abc-in" type="text" aria-label="Tiêu đề mục dòng ${i+1}" value="${escapeHtml(w.title)}"></td>
+   <td><input class="abc-in" type="text" aria-label="Từ khóa hoạt chất dòng ${i+1}" value="${escapeHtml((w.kw||[]).join(', '))}"></td>
+   <td><select class="abc-in" aria-label="Kiểu báo cáo dòng ${i+1}">
+     <option value="detail" ${w.mode!=='total'?'selected':''}>Liệt kê từng thuốc</option>
+     <option value="total" ${w.mode==='total'?'selected':''}>Chỉ nêu tổng kinh phí</option>
+   </select></td>
+   <td><input class="abc-in" type="text" aria-label="Câu tổng kết dòng ${i+1}" value="${escapeHtml(w.summary||'')}"></td>
+   <td><button class="ghost dng" style="padding:6px 10px" aria-label="Xóa hoạt chất ${i+1}" onclick="watchDel(${i})">×</button></td>
+  </tr>`).join('');
+}
 function readWatch(){return [...$('abcWatch').querySelectorAll('tbody tr')].map(tr=>{const c=tr.querySelectorAll('input,select'),base=ABC.watch[+tr.dataset.i]||{};return {id:base.id,on:c[0].checked,title:c[1].value,kw:c[2].value.split(',').map(x=>x.trim()).filter(Boolean),mode:c[3].value,summary:c[4].value}})}
 function watchAdd(){ABC.watch=readWatch();ABC.watch.push({on:true,title:'Tình hình sử dụng ...:',kw:[],mode:'detail',summary:'Tình hình sử dụng thuốc hoạt chất ...'});renderWatch()}
 function watchDel(i){ABC.watch=readWatch();ABC.watch.splice(i,1);renderWatch()}
@@ -1048,7 +1139,7 @@ async function watchReset(){if(!confirm('Khôi phục danh sách hoạt chất m
 async function abcExportMonth(){
  const four=$('abcUseFour').checked;
  const m=+$('abcM').value,y=+$('abcY').value;
- if(!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng và năm báo cáo.');
+ if(!Number.isInteger(m)||!Number.isInteger(y)||!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng và năm báo cáo.');
  const fd=four?abcFourFD():new FormData();
  if(!fd)return toast('Vui lòng chọn đủ 4 file xuất và danh mục.');
  if(!four){const cur=$('abcCur').files[0];if(!cur)return toast('Chưa chọn file ABC/VEN của tháng.');fd.append('cur',cur);}
@@ -1057,6 +1148,7 @@ async function abcExportMonth(){
  const btn=$('abcExcelGo');btn.disabled=true;btn.textContent='Đang tạo Excel...';$('abcExcelOut').textContent='';
  const r=await fetch('/api/abc/export-month',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
  btn.disabled=false;btn.textContent='Xuất dữ liệu ABC/VEN tháng (.xlsx)';
+ if(m!==+$('abcM').value||y!==+$('abcY').value)return;
  if(!r.ok){$('abcExcelOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Lỗi xuất Excel')}</div>`;return;}
  let h=`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${f(r.rows)} mặt hàng.</div>`;
  h+=`<div class="bar" style="margin:10px 0"><button class="go" onclick="location='/api/abc/download?name='+encodeURIComponent('${r.name}')">Tải Excel tháng ${m}/${y} (.xlsx)</button></div>`;
@@ -1071,7 +1163,7 @@ function abcPrevChanged(){
 async function abcCompareMonth(){
  const file=$('abcPrev').files[0];if(!file)return toast('Chọn Excel tháng trước do PharmaDesk xuất.');
  const four=$('abcUseFour').checked,m=+$('abcM').value,y=+$('abcY').value;
- if(!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng/năm báo cáo.');
+ if(!Number.isInteger(m)||!Number.isInteger(y)||!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng/năm báo cáo.');
  const fd=four?abcFourFD():new FormData();if(!fd)return toast('Hãy chọn đủ 4 file tháng hiện tại.');
  if(!four){const cur=$('abcCur').files[0];if(!cur)return toast('Chưa có Excel tháng hiện tại.');fd.append('cur',cur);}
  fd.append('prev',file);fd.append('four',four?'1':'0');
@@ -1079,6 +1171,7 @@ async function abcCompareMonth(){
  const btn=$('abcCompareGo');btn.disabled=true;btn.textContent='Đang đối chiếu...';$('abcCompareOut').textContent='';
  const r=await fetch('/api/abc/compare-month',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
  btn.disabled=false;btn.textContent='So sánh với tháng trước (.xlsx)';
+ if(m!==+$('abcM').value||y!==+$('abcY').value)return;
  if(!r.ok){$('abcCompareOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Không đọc được hai tháng')}</div>`;return;}
  const s=r.summary,delta=(s.delta>=0?'+':'')+f(s.delta),pct=s.delta_pct==null?'—':s.delta_pct.toFixed(2).replace('.',',')+'%';
  let h=`<div class="msg ok">Đã so sánh tháng trước với tháng ${m}/${y}: <b>${f(s.prev_n)} → ${f(s.cur_n)}</b> mặt hàng · Chênh lệch chi phí <b>${delta} đồng (${pct})</b>.</div>`;
@@ -1090,12 +1183,13 @@ async function abcCompareMonth(){
  $('abcCompareOut').innerHTML=h;
 }
 async function abcRun(){const four=$('abcUseFour').checked;const cur=four?null:$('abcCur').files[0];if(!four&&!cur)return toast('Chưa chọn file Excel ABC/VEN của tháng báo cáo.');
- const m=+$('abcM').value,y=+$('abcY').value;if(!(m>=1&&m<=12)||!y)return toast('Nhập tháng (1-12) và năm báo cáo.');
+ const m=+$('abcM').value,y=+$('abcY').value;if(!Number.isInteger(m)||m<1||m>12||!Number.isInteger(y)||y<2000||y>2100)return toast('Nhập tháng (1–12) và năm báo cáo (2000–2100).');
  const fd=four?abcFourFD():new FormData();if(!fd)return toast('Vui lòng chọn đủ 4 file xuất và danh mục.');if(!four)fd.append('cur',cur);const pv=$('abcPrev').files[0];if(pv)fd.append('prev',pv);
  fd.append('opts',JSON.stringify({month:m,year:y,mode:document.querySelector('input[name=abcMode]:checked').value,a:+$('abcA').value,b:+$('abcB').value,stats:readStats('sc_'),pstats:readStats('sp_'),watch:readWatch()}));
  $('abcGo').disabled=true;$('abcGo').textContent='Đang tạo báo cáo...';$('abcOut').innerHTML='';
  const r=await fetch(four?'/api/abc/generate-four':'/api/abc/generate',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
  $('abcGo').disabled=false;$('abcGo').textContent='Tạo báo cáo ABC/VEN (.docx)';
+ if(m!==+$('abcM').value||y!==+$('abcY').value)return;
  if(!r.ok){$('abcOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
  const S=r.summary,row=(k,o,u)=>`<tr><td>${k}</td><td class="n">${f(o.n)}</td><td class="n">${o.pv.toFixed(2).replace('.',',')}%</td><td class="n">${f(o.v)}</td></tr>`;
  let h=`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${S.method}${S.prev_src?' · so sánh với '+escapeHtml(S.prev_src):' · chưa có dữ liệu tháng trước'}</div>`;
@@ -1107,38 +1201,116 @@ async function abcRun(){const four=$('abcUseFour').checked;const cur=four?null:$
  $('abcOut').innerHTML=h;abcHist()}
 
 // ================= Tuong tac thuoc (V2.7) =================
-const TTT={loaded:false};
+const TTT={loaded:false,inspectSeq:0,reportSeq:0,periodEdited:false};
 function tttInit(){return initModuleOnce(TTT,'tttMain',async()=>{
- const s=await api('/api/ttt/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu tương tác thuốc.');$('tttM').value=s.month;$('tttY').value=s.year;$('tttNoTpl').style.display=s.template?'none':'block';tttShowRules(s);
+ const s=await api('/api/ttt/state');
+ if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu tương tác thuốc.');
+ if(!TTT.periodEdited && !$('tttM').value && !$('tttY').value){
+  $('tttM').value=s.month;
+  $('tttY').value=s.year;
+ }
+ $('tttNoTpl').style.display=s.template?'none':'block';
+ tttShowRules(s);
 })}
 function tttShowRules(s){const r=s.rules||{};if(r.error){$('tttRules').innerHTML=`<span style="color:var(--err)">${escapeHtml(r.error)}</span>`;return}
  $('tttRules').innerHTML=`Quy tắc đang dùng: <b>${f(r.drugs)}</b> hoạt chất · <b>${f(r.pairs)}</b> cặp tương tác · nguồn <b>${escapeHtml(r.source||'')}</b>${r.updated?' ('+escapeHtml(r.updated.slice(0,10))+')':''} · bảng cơ chế/hậu quả/xử trí: <b>${f(s.kb)}</b> dòng. Khớp đủ nội dung: <b>${f(s.kb_covered||0)}</b> cặp quy tắc.`+(r.warnings&&r.warnings.length?`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--on-warning)">${r.warnings.length} cảnh báo mã hoạt chất cần kiểm tra</summary>${r.warnings.map(w=>'<div class="abc-hint">'+escapeHtml(w)+'</div>').join('')}</details>`:'')
  if(s.kb_error)$('tttRules').innerHTML+=`<div class="abc-warn">${escapeHtml(s.kb_error)}</div>`;
  if((s.kb_missing||[]).length)$('tttRules').innerHTML+=`<details style="margin-top:8px"><summary>${f(s.kb_missing.length)} cặp chưa có đủ cơ chế, hậu quả, xử trí trong Excel</summary>${s.kb_missing.map(x=>'<div class="abc-hint">'+escapeHtml(x)+'</div>').join('')}</details>`;
 }
-async function tttInspect(){const fl=$('tttFile').files[0];$('tttInfo').innerHTML='';if(!fl)return;const fd=new FormData();fd.append('file',fl);fd.append('by_name',$('tttByName').checked?'1':'0');fd.append('dmy',$('tttDmy').checked?'1':'0');$('tttInfo').innerHTML='<div class="abc-hint">Đang đọc file...</div>';
- const r=await fetch('/api/ttt/inspect',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- if(!r.ok){$('tttInfo').innerHTML=`<div class="msg er" style="margin-top:8px">${escapeHtml(r.msg)}</div>`;return}
- if(r.month){$('tttM').value=r.month;$('tttY').value=r.year}
- let h=`<div class="msg ok" style="margin-top:8px">Sheet “${escapeHtml(r.sheet)}”: <b>${f(r.rows)}</b> dòng thuốc · <b>${f(r.matched)}</b> dòng thuộc hoạt chất có trong quy tắc · phát hiện <b>${f(r.events)}</b> lượt tương tác (mọi tháng trong file). Tháng báo cáo đã đặt theo ngày nhiều nhất trong file.</div>`;
+function tttClearResult(){
+ TTT.reportSeq++;
+ $('tttOut').replaceChildren();
+}
+function tttPeriodChanged(){
+ TTT.periodEdited=true;
+ tttClearResult();
+}
+function tttSyncActions(){
+ $('tttSql').disabled=!!(TTT.uploading||TTT.running);
+ $('tttGo').disabled=$('tttSql').disabled||!!TTT.inspecting;
+ $('tttGo').textContent=TTT.running?'Đang tạo báo cáo…':'Chạy tương tác thuốc & tạo báo cáo (.docx)';
+}
+async function tttSubmit(route,fd){
+ try{
+  const response=await fetch('/api/ttt/'+route,{method:'POST',body:fd});
+  return await response.json();
+ }catch(error){
+  return {ok:false,msg:String(error)};
+ }
+}
+async function tttInspect(){
+ tttClearResult();
+ const seq=++TTT.inspectSeq;
+ const fl=$('tttFile').files[0], info=$('tttInfo');
+ info.replaceChildren();
+ TTT.inspecting=!!fl&&!TTT.uploading;
+ tttSyncActions();
+ if(!TTT.inspecting)return;
+ const fd=new FormData();
+ fd.append('file',fl);
+ fd.append('by_name',$('tttByName').checked?'1':'0');
+ fd.append('dmy',$('tttDmy').checked?'1':'0');
+ info.innerHTML='<div class="abc-hint">Đang đọc tệp…</div>';
+ const r=await tttSubmit('inspect',fd);
+ if(seq!==TTT.inspectSeq)return;
+ TTT.inspecting=false;
+ tttSyncActions();
+ if(!r.ok){info.innerHTML=`<div class="msg er" style="margin-top:8px">${escapeHtml(r.msg)}</div>`;return}
+ if(r.month&&!TTT.periodEdited){$('tttM').value=r.month;$('tttY').value=r.year}
+ let h=`<div class="msg ok" style="margin-top:8px">Sheet “${escapeHtml(r.sheet)}” · <b>${f(r.rows)}</b> dòng thuốc · <b>${f(r.matched)}</b> dòng có hoạt chất trong quy tắc · <b>${f(r.events)}</b> lượt tương tác trong toàn bộ tệp.${r.month?' Tháng phổ biến nhất là '+escapeHtml(r.month)+'/'+escapeHtml(r.year)+'.':''}</div>`;
  if(r.code_mapping)h+=`<div class="abc-hint">Đã gán mã hoạt chất: <b>${f(r.code_mapping.assigned)}</b>/${f(r.rows)} dòng theo Mã dược.</div>`;
  (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);$('tttInfo').innerHTML=h}
-async function tttRulesUpload(){const fl=$('tttSql').files[0];if(!fl)return;const fd=new FormData();fd.append('file',fl);
- const r=await fetch('/api/ttt/rules',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- if(!r.ok){$('tttRulesMsg').innerHTML=`<div class="msg er">${escapeHtml(r.msg)}</div>`;return}
- $('tttRulesMsg').innerHTML=`<div class="msg ok">Đã nạp quy tắc: ${f(r.drugs)} hoạt chất, ${f(r.pairs)} cặp.</div>`+(r.warnings||[]).slice(0,8).map(w=>`<div class="abc-warn">${escapeHtml(w)}</div>`).join('');TTT.loaded=false;tttInit()}
-async function tttRun(){const fl=$('tttFile').files[0];if(!fl)return toast('Chưa chọn file xls/xlsx.');const m=+$('tttM').value,y=+$('tttY').value;if(!(m>=1&&m<=12)||!y)return toast('Nhập tháng (1-12) và năm báo cáo.');
- const fd=new FormData();fd.append('file',fl);fd.append('opts',JSON.stringify({month:m,year:y,by_name:$('tttByName').checked,dmy:$('tttDmy').checked}));
- $('tttGo').disabled=true;$('tttGo').textContent='Đang chạy...';$('tttOut').innerHTML='';
- const r=await fetch('/api/ttt/generate',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- $('tttGo').disabled=false;$('tttGo').textContent='Chạy tương tác thuốc & tạo báo cáo (.docx)';
+async function tttRulesUpload(){
+ const fl=$('tttSql').files[0];
+ if(!fl||TTT.uploading||TTT.running)return;
+ TTT.uploading=true;
+ tttSyncActions();
+ tttClearResult();
+ ++TTT.inspectSeq;
+ $('tttInfo').replaceChildren();
+ $('tttRulesMsg').textContent='Đang nạp quy tắc…';
+ const fd=new FormData();
+ fd.append('file',fl);
+ try{
+  await TTT.loading;
+  const r=await tttSubmit('rules',fd);
+  if(!r.ok){$('tttRulesMsg').innerHTML=`<div class="msg er">${escapeHtml(r.msg)}</div>`;return}
+  $('tttRulesMsg').innerHTML=`<div class="msg ok">Đã nạp ${f(r.drugs)} hoạt chất và ${f(r.pairs)} cặp tương tác.</div>`+(r.warnings||[]).slice(0,8).map(w=>`<div class="abc-warn">${escapeHtml(w)}</div>`).join('');
+  $('tttRules').replaceChildren();
+  TTT.loaded=false;
+  await tttInit();
+ }finally{
+  TTT.uploading=false;
+  await tttInspect();
+ }
+}
+async function tttRun(){
+ if($('tttGo').disabled)return;
+ const fl=$('tttFile').files[0];
+ if(!fl)return toast('Chưa chọn tệp .xls hoặc .xlsx.');
+ const m=+$('tttM').value,y=+$('tttY').value;
+ if(!Number.isInteger(m)||m<1||m>12||!Number.isInteger(y)||y<2000||y>2100)return toast('Nhập tháng (1–12) và năm báo cáo (2000–2100).');
+ const fd=new FormData();
+ fd.append('file',fl);
+ fd.append('opts',JSON.stringify({month:m,year:y,by_name:$('tttByName').checked,dmy:$('tttDmy').checked}));
+ tttClearResult();
+ const seq=TTT.reportSeq;
+ TTT.running=true;
+ tttSyncActions();
+ const r=await tttSubmit('generate',fd);
+ TTT.running=false;
+ tttSyncActions();
+ if(seq!==TTT.reportSeq)return;
  if(!r.ok){$('tttOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
  const S=r.summary;let h=S.pairs.length?`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${S.pairs.length} cặp tương tác · ${S.n_noi} bệnh án nội trú · ${S.n_ngoai} bệnh nhân ngoại trú.</div>`:`<div class="msg ok">Không phát hiện tương tác chống chỉ định trong tháng ${m}/${y}. Đã tạo <b>${escapeHtml(r.name)}</b> (các bảng ghi “Không có”).</div>`;
  (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
- h+=`<div class="bar" style="margin:14px 0"><button class="ghost" onclick="location='/api/ttt/download?name='+encodeURIComponent('${r.name}')">Tải file Word</button><button class="ghost" onclick="post('/api/ttt/open',{name:'${r.name}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở bằng Word / thư mục</button></div>`;
+ h+='<div class="bar" style="margin:14px 0"><button class="ghost" id="tttDownload">Tải tệp Word</button><button class="ghost" id="tttOpen">Mở bằng Word / thư mục</button></div>';
  if(S.pairs.length)h+=`<div class="tw" style="max-height:none"><table><thead><tr><th>Cặp tương tác</th><th class="n">Số bệnh nhân</th></tr></thead><tbody>`+S.pairs.map(p=>`<tr><td>${escapeHtml(p.pair)}</td><td class="n">${p.n}</td></tr>`).join('')+`</tbody></table></div>`;
  h+=`<div class="abc-hint" style="margin-top:10px">Hãy mở file Word, đối chiếu y lệnh thực tế và bổ sung nhận xét trước khi trình ký. Phụ lục II: ${S.n_noi_rows} dòng · Phụ lục III: ${S.n_ngoai_rows} dòng.</div>`;
- $('tttOut').innerHTML=h}
+ $('tttOut').innerHTML=h;
+ $('tttDownload').onclick=()=>{location='/api/ttt/download?name='+encodeURIComponent(r.name)};
+ $('tttOpen').onclick=()=>post('/api/ttt/open',{name:r.name}).then(x=>{if(!x.ok)toast(x.msg)});
+}
 
 // ================= TDM (V2.8): thu vien ve bieu do SVG =================
 let _tdmUid=0;
@@ -1172,10 +1344,14 @@ function tdmChart(host,spec){
  const placed=[];(spec.hlines||[]).forEach(l=>{if(l.y>yt.top)return;s+=`<line x1="${M.l}" x2="${W-M.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${l.color}" stroke-width="1.6" stroke-dasharray="7 5" opacity=".95"/>`;if(l.label){const w=l.label.length*6.3+14;let off=0;placed.forEach(p=>{if(Math.abs(p.y-Y(l.y))<22)off=Math.max(off,p.off+p.w+6)});placed.push({y:Y(l.y),off,w});const x0=W-M.r-w-4-off;s+=`<rect x="${x0}" y="${Y(l.y)-11}" width="${w}" height="19" rx="9" fill="${C.card}" stroke="${l.color}" stroke-width="1" opacity=".96"/><text x="${x0+w/2}" y="${Y(l.y)+3}" text-anchor="middle" font-size="11" font-weight="700" fill="${l.color}">${escapeHtml(l.label)}</text>`}});
  (spec.marks||[]).forEach(m=>{if(m.x>xmax)return;s+=`<circle cx="${X(m.x)}" cy="${Y(m.y)}" r="${m.r||6}" fill="${m.color}" stroke="${C.card}" stroke-width="2.5"/>`;if(m.label){const w=m.label.length*6.4+14,tx=Math.min(Math.max(X(m.x),M.l+w/2),W-M.r-w/2),ty=Y(m.y)-(m.below?-20:14);s+=`<rect x="${tx-w/2}" y="${ty-13}" width="${w}" height="20" rx="10" fill="${m.color}"/><text x="${tx}" y="${ty+1}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${C.card}">${escapeHtml(m.label)}</text>`}});
  s+=`<line id="cx${uid}" y1="${M.t}" y2="${M.t+ih}" stroke="${C.mute}" stroke-width="1" stroke-dasharray="4 4" style="display:none"/><g id="cd${uid}"></g><rect id="ov${uid}" x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
- const lg=spec.series.map((se,i)=>`<button data-i="${i}" class="${hidden.has(i)?'off':''}"><i class="${se.dash?'d':''}" style="border-color:${se.color}"></i>${escapeHtml(se.name)}</button>`).join('')+(spec.hlines||[]).filter(l=>l.legend).map(l=>`<button style="cursor:default"><i class="d" style="border-color:${l.color}"></i>${escapeHtml(l.legend)}</button>`).join('');
+ const lg=spec.series.map((se,i)=>`<button type="button" aria-pressed="${!hidden.has(i)}" data-i="${i}" class="${hidden.has(i)?'off':''}"><i class="${se.dash?'d':''}" style="border-color:${se.color}"></i>${escapeHtml(se.name)}</button>`).join('')+(spec.hlines||[]).filter(l=>l.legend).map(l=>`<button style="cursor:default"><i class="d" style="border-color:${l.color}"></i>${escapeHtml(l.legend)}</button>`).join('');
  host.innerHTML=`<h3>${escapeHtml(spec.title)}</h3>${spec.sub?`<div class="sub">${escapeHtml(spec.sub)}</div>`:''}<button class="dl ghost" type="button">⬇ Tải PNG</button><div class="legend">${lg}</div>${s}<div class="ctip"></div>`;
  host.classList.add('cbox');
- host.querySelectorAll('.legend button[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;hidden.has(i)?hidden.delete(i):hidden.add(i);tdmChart(host,spec)});
+ host.querySelectorAll('.legend button[data-i]').forEach(b=>b.onclick=()=>{
+  const i=+b.dataset.i,focused=document.activeElement===b;
+  hidden.has(i)?hidden.delete(i):hidden.add(i);tdmChart(host,spec);
+  if(focused)host.querySelector(`.legend button[data-i="${i}"]`)?.focus({preventScroll:true});
+ });
  const svg=host.querySelector('svg'),ov=svg.querySelector('#ov'+uid),cx=svg.querySelector('#cx'+uid),cd=svg.querySelector('#cd'+uid),tip=host.querySelector('.ctip');
  const move=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W;let x=(px-M.l)/iw*xmax;if(x<0||x>xmax){leave();return}
   const rows=vis.map(se=>({se,y:tdmInterp(se.pts,x)})).filter(o=>o.y!=null);if(!rows.length){leave();return}
@@ -1252,11 +1428,21 @@ function presetHtml(d){const P=[['1 lần/ngày 30/1',30,1],['1 lần/ngày 60/1
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
  if (TDM.loaded && $('tdmMain').getClientRects().length) tdmCalc();
 });
-function tdmPreset(d,a,b){const v=TDM.vals['a-start'];v[d+'_cmax']=a;v[d+'_cmin']=b;tdmForm();tdmCalc()}
+function tdmPreset(d,a,b){
+ const values=TDM.vals['a-start'];
+ for(const [key,value] of [[d+'_cmax',a],[d+'_cmin',b]]){
+  values[key]=value;
+  $('tdmForm').querySelector(`[data-k="${key}"]`).value=value;
+ }
+ tdmCalc();
+}
 const NAV={vanco:[['v-emp','Liều khởi đầu'],['v-2','Chỉnh liều (2 nồng độ)']],amg:[['a-start','Liều khởi đầu'],['a-once','1 lần/ngày – 2 nồng độ'],['a-trad','Truyền thống – 2 nồng độ'],['a-ref','Mục tiêu TDM']]};
 function tdmInit(){TDM.loaded=true;tdmNav()}
-function tdmNav(){$('tdmDrugSeg').innerHTML=[['vanco','Vancomycin'],['amg','Aminoglycosid']].map(d=>`<button aria-pressed="${TDM.drug===d[0]}" class="${TDM.drug===d[0]?'on':''}" onclick="tdmSetDrug('${d[0]}')">${d[1]}</button>`).join('');
+function tdmNav(){
+ const focusedGroup=[$('tdmDrugSeg'),$('tdmModeSeg')].find(group=>group.contains(document.activeElement));
+ $('tdmDrugSeg').innerHTML=[['vanco','Vancomycin'],['amg','Aminoglycosid']].map(d=>`<button aria-pressed="${TDM.drug===d[0]}" class="${TDM.drug===d[0]?'on':''}" onclick="tdmSetDrug('${d[0]}')">${d[1]}</button>`).join('');
  $('tdmModeSeg').innerHTML=NAV[TDM.drug].map(m=>`<button aria-pressed="${TDM.mode===m[0]}" class="${TDM.mode===m[0]?'on':''}" onclick="tdmSetMode('${m[0]}')">${m[1]}</button>`).join('');
+ focusedGroup?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
  const m=TM[TDM.mode];$('tdmResultTitle').textContent=m.ref?'Mục tiêu TDM':'Kết quả & biểu đồ';$('tdmTitle').textContent=m.t;$('tdmFormCard').style.display=m.ref?'none':'';tdmForm();tdmCalc()}
 function tdmSetDrug(d){TDM.drug=d;TDM.mode=NAV[d][0][0];tdmNav()}
 function tdmSetMode(m){TDM.mode=m;tdmNav()}
@@ -1277,7 +1463,12 @@ function tdmForm(){const m=TM[TDM.mode];if(m.ref){$('tdmForm').innerHTML='';retu
   v.intervening_dose='';const q=$('tdmForm').querySelector('[data-k="intervening_dose"]');if(q)q.value='';
   updateDoseQuestion();
  }
- if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){tdmForm()}invalidateTdmResult();TDM.timer=setTimeout(tdmCalc,320)})})}
+ if(e.tagName==='SELECT'&&(m.re||[]).includes(e.dataset.k)){
+  const focused=document.activeElement===e;
+  tdmForm();
+  if(focused)$('tdmForm').querySelector(`[data-k="${e.dataset.k}"]`)?.focus({preventScroll:true});
+ }
+ invalidateTdmResult();TDM.timer=setTimeout(tdmCalc,320)})})}
 function invalidateTdmResult(){
  clearTimeout(TDM.timer);
  // Invalidate on input, including the debounce window before the next request starts.
@@ -1377,7 +1568,13 @@ function refHtml(){const T=(t,head,rows)=>`<div class="reft"><h3>${t}</h3><div s
  +'<div class="tdm-hint">Nguồn: sheet “Mục tiêu TDM” trong file Aminoglycosid_BvTN. Vancomycin: AUC24h 400–600 mg·h/L, đáy 5–20 mg/L, đỉnh < 40–50 mg/L.</div>'}
 
 // ================= Bao cao ADR (V2.9) =================
-const ADR={draftId:null,saving:false,d:null,loaded:false,defaults:{}};
+const ADR={draftId:null,saving:false,d:null,loaded:false,defaults:{},revision:0,loadSeq:0};
+const adrHelp=$('adrOut').firstElementChild;
+function invalidateAdrResult(){
+ ++ADR.revision;
+ const out=$('adrOut');
+ if(out.firstElementChild!==adrHelp)out.replaceChildren(adrHelp);
+}
 const AOPT={gioi:[['M','Nam'],['F','Nữ']],
  muc_do:[['1','Tử vong'],['2','Đe dọa tính mạng'],['3','Nhập viện/Kéo dài thời gian nằm viện'],['4','Tàn tật vĩnh viễn/nặng nề'],['5','Dị tật thai nhi'],['6','Không nghiêm trọng']],
  ket_qua:[['1','Tử vong do ADR'],['2','Tử vong không liên quan đến thuốc'],['3','Chưa hồi phục'],['4','Đang hồi phục'],['5','Hồi phục có di chứng'],['6','Hồi phục không có di chứng'],['7','Không rõ']],
@@ -1387,20 +1584,20 @@ const AOPT={gioi:[['M','Nam'],['F','Nữ']],
  q18:[['1','Thang WHO'],['2','Thang Naranjo'],['3','Thang khác']],dang_bc:[['1','Lần đầu'],['2','Bổ sung']]};
 function adrBlank(){const d={thuoc:[0,1,2,3].map(()=>({})),con:Array.from({length:10},()=>({})),muc_do:[]};Object.assign(d,ADR.defaults||{});d.ngay_bc=ADR.today||'';d.dang_bc=d.dang_bc||'1';return d}
 function aget(p){return p.split('.').reduce((o,k)=>o==null?o:o[k],ADR.d)}
-function aset(p,v){const ks=p.split('.');let o=ADR.d;ks.slice(0,-1).forEach(k=>o=o[k]);o[ks[ks.length-1]]=v}
+function aset(p,v){const ks=p.split('.');let o=ADR.d;ks.slice(0,-1).forEach(k=>o=o[k]);o[ks[ks.length-1]]=v;invalidateAdrResult()}
 const ei=s=>escapeHtml(s==null?'':String(s));
 function aIn(p,l,o={}){return `<label class="adr-q ${o.full?'adr-full':''}"><span>${l}</span><input data-ap="${p}" type="text" value="${ei(aget(p))}" placeholder="${o.ph||''}"></label>`}
 function aArea(p,l,rows){return `<label class="adr-q adr-full"><span>${l}</span><textarea data-ap="${p}" rows="${rows||4}">${ei(aget(p))}</textarea></label>`}
-function aChips(p,l,key,multi,full){const cur=aget(p),on=v=>multi?(cur||[]).includes(v):String(cur)===v;return `<div class="adr-q ${full?'adr-full':''}"><span>${l}</span><div class="adr-chips">${AOPT[key].map(o=>`<button type="button" aria-pressed="${on(o[0])}" class="adr-chip ${on(o[0])?'on':''}" data-ac="${p}" data-v="${o[0]}" data-m="${multi?1:0}">${o[1]}</button>`).join('')}</div></div>`}
+function aChips(p,l,key,multi,full){const cur=aget(p),on=v=>multi?(cur||[]).includes(v):String(cur)===v;return `<div class="adr-q ${full?'adr-full':''}"><span id="adr-question-${p}">${l}</span><div class="adr-chips" role="group" aria-labelledby="adr-question-${p}">${AOPT[key].map(o=>`<button type="button" aria-pressed="${on(o[0])}" class="adr-chip ${on(o[0])?'on':''}" data-ac="${p}" data-v="${o[0]}" data-m="${multi?1:0}">${o[1]}</button>`).join('')}</div></div>`}
 function adrForm(){const D=ADR.d,sec=(n,t,b)=>`<section class="card wide"><h2><b>${n}</b>${t}</h2>${b}</section>`;
  let h=sec('','Thông tin đơn vị báo cáo',`<div class="tdm-grid">${aIn('noi_bc','Nơi báo cáo')}${aIn('ma_donvi','Mã số báo cáo của đơn vị')}</div>`).replace('<b></b>','');
- h+=sec('A','Thông tin về bệnh nhân',`<div class="tdm-grid">${aIn('ten_bn','1. Họ và tên')}${aIn('ngay_sinh','2. Ngày sinh','dd/mm/yyyy'?{ph:'dd/mm/yyyy'}:{})}${aIn('tuoi','Hoặc tuổi')}${aIn('can_nang','4. Cân nặng (kg)')}${aChips('gioi','3. Giới tính','gioi',false,true)}</div>`);
+ h+=sec('A','Thông tin về bệnh nhân',`<div class="tdm-grid">${aIn('ten_bn','1. Họ và tên')}${aIn('ngay_sinh','2. Ngày sinh',{ph:'dd/mm/yyyy'})}${aIn('tuoi','Hoặc tuổi')}${aIn('can_nang','4. Cân nặng (kg)')}${aChips('gioi','3. Giới tính','gioi',false,true)}</div>`);
  h+=sec('B','Thông tin về phản ứng có hại (ADR)',`<div class="tdm-grid">${aIn('ngay_pu','5. Ngày xuất hiện phản ứng',{ph:'dd/mm/yyyy'})}${aIn('thoi_gian','6. Phản ứng xuất hiện sau bao lâu (tính từ lần dùng cuối cùng của thuốc nghi ngờ)')}${aArea('mo_ta','7. Mô tả biểu hiện ADR',6)}${aArea('xet_nghiem','8. Các xét nghiệm liên quan đến phản ứng',3)}${aArea('tien_su','9. Tiền sử (dị ứng, thai nghén, nghiện thuốc lá, nghiện rượu, bệnh gan, bệnh thận…)',3)}${aArea('xu_tri','10. Cách xử trí phản ứng',3)}${aChips('muc_do','11. Mức độ nghiêm trọng của phản ứng (chọn được nhiều)','muc_do',true,true)}${aChips('ket_qua','12. Kết quả sau khi xử trí phản ứng','ket_qua',false,true)}</div>`);
  let dr='';for(let i=0;i<4;i++){const P=`thuoc.${i}.`;const populated=Object.values(D.thuoc?.[i]||{}).some(v=>String(v??'').trim());
  dr+=`<details class="adr-drug" ${i===0||populated?'open':''}><summary>Thuốc nghi ngờ ${i+1}${i?' (tuỳ chọn)':''}</summary><div class="tdm-grid">${aIn(P+'ten','13. Tên gốc và tên thương mại')}${aIn(P+'dang','Dạng bào chế, hàm lượng')}${aIn(P+'nsx','Nhà sản xuất')}${aIn(P+'lo','Số lô')}${aIn(P+'lieu','Liều dùng một lần')}${aIn(P+'solan','Số lần dùng trong ngày/tuần/tháng')}${aIn(P+'duong','Đường dùng')}${aIn(P+'bd','Ngày bắt đầu',{ph:'dd/mm/yyyy'})}${aIn(P+'kt','Ngày kết thúc',{ph:'dd/mm/yyyy'})}${aIn(P+'lydo','Lý do dùng thuốc')}${aChips(P+'q14','14. Sau khi ngừng/giảm liều, phản ứng có được cải thiện không?','q14',false,true)}${aChips(P+'q15','15. Tái sử dụng thuốc nghi ngờ có xuất hiện lại phản ứng không?','q15',false,true)}</div></details>`}
  h+=sec('C','Thông tin về thuốc nghi ngờ gây ADR',dr);
  let cn='<div class="adr-hint tdm-hint" style="margin:0 0 10px">Tối đa 10 thuốc (mỗi hàng của mẫu có 2 thuốc: dòng 1 vào cột trái, dòng 2 vào cột phải…). Ngoại trừ thuốc dùng để điều trị/khắc phục hậu quả của ADR.</div>';
- for(let i=0;i<10;i++){const P=`con.${i}.`;cn+=`<div class="adr-con"><span class="n">${i+1}</span><input data-ap="${P}ten" placeholder="Tên thuốc" value="${ei(aget(P+'ten'))}"><input data-ap="${P}dang" placeholder="Dạng bào chế, hàm lượng" value="${ei(aget(P+'dang'))}"><input data-ap="${P}bd" placeholder="Bắt đầu" value="${ei(aget(P+'bd'))}"><input data-ap="${P}kt" placeholder="Kết thúc" value="${ei(aget(P+'kt'))}"></div>`}
+ for(let i=0;i<10;i++){const P=`con.${i}.`;cn+=`<div class="adr-con"><span class="n">${i+1}</span><input data-ap="${P}ten" aria-label="Tên thuốc, thuốc dùng đồng thời số ${i+1}" placeholder="Tên thuốc" value="${ei(aget(P+'ten'))}"><input data-ap="${P}dang" aria-label="Dạng bào chế, hàm lượng, thuốc dùng đồng thời số ${i+1}" placeholder="Dạng bào chế, hàm lượng" value="${ei(aget(P+'dang'))}"><input data-ap="${P}bd" aria-label="Bắt đầu, thuốc dùng đồng thời số ${i+1}" placeholder="Bắt đầu" value="${ei(aget(P+'bd'))}"><input data-ap="${P}kt" aria-label="Kết thúc, thuốc dùng đồng thời số ${i+1}" placeholder="Kết thúc" value="${ei(aget(P+'kt'))}"></div>`}
  h+=sec('16','Các thuốc dùng đồng thời',cn);
  h+=sec('D','Phần thẩm định ADR của đơn vị',`<div class="tdm-grid">${aChips('q17','17. Đánh giá mối liên quan giữa thuốc và ADR','q17',false,true)}${aIn('q17_khac','Khác (ghi rõ)')}${aChips('q18','18. Đơn vị thẩm định ADR theo thang nào?','q18',false,true)}${aIn('q18_khac','Thang khác (ghi rõ)')}${aArea('binh_luan','19. Phần bình luận của cán bộ y tế (nếu có)',3)}</div>`);
  h+=sec('E','Thông tin về người báo cáo',`<div class="tdm-grid">${aIn('nguoi_ten','20. Họ và tên')}${aIn('nghe','Nghề nghiệp/Chức vụ')}${aIn('dt','Điện thoại liên lạc')}${aIn('email','Email')}${aIn('chu_ky','21. Chữ ký (họ tên người ký)')}${aIn('ngay_bc','23. Ngày báo cáo')}${aChips('dang_bc','22. Dạng báo cáo','dang_bc',false,true)}</div>`);
@@ -1431,7 +1628,11 @@ async function adrSave(){
 }
 async function adrLoad(){
  const name=$('adrDraftSel').value;if(!name)return toast('Chọn một bản nháp để mở.');
- const r=await api('/api/adr/draft?name='+encodeURIComponent(name));if(!r.ok)return toast(r.msg,'er');
+ const request=++ADR.loadSeq,revision=ADR.revision;
+ const r=await api('/api/adr/draft?name='+encodeURIComponent(name)).catch(()=>({ok:false,msg:'Không mở được bản nháp.'}));
+ if(request!==ADR.loadSeq||revision!==ADR.revision||$('adrDraftSel').value!==name)return;
+ if(!r.ok)return toast(r.msg,'er');
+ invalidateAdrResult();
  ADR.d=Object.assign(adrBlank(),r.data);ADR.draftId=name;adrForm();toast('Đã mở bản nháp','ok');
 }
 async function adrDel(){
@@ -1443,14 +1644,33 @@ async function adrDel(){
 }
 function adrNew(){
  if(!confirm('Làm mới toàn bộ form? (thông tin người báo cáo giữ lại)'))return;
- ADR.draftId=null;ADR.d=adrBlank();$('adrDraftSel').value='';adrForm();$('adrOut').innerHTML='';
+ invalidateAdrResult();
+ ADR.draftId=null;ADR.d=adrBlank();$('adrDraftSel').value='';adrForm();
 }
-async function adrRun(){$('adrGo').disabled=true;$('adrGo').textContent='Đang tạo báo cáo...';$('adrOut').innerHTML='';
- const r=await post('/api/adr/generate',ADR.d).catch(e=>({ok:false,msg:String(e)}));$('adrGo').disabled=false;$('adrGo').textContent='Tạo báo cáo ADR (PDF + Word)';
- if(!r.ok){$('adrOut').innerHTML=`<div class="tdm-err">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
+async function adrRun(){
+ const go=$('adrGo'),out=$('adrOut');
+ if(go.disabled||!ADR.d)return;
+ const revision=++ADR.revision,label=go.textContent;
+ go.disabled=true;go.textContent='Đang tạo báo cáo…';
+ out.setAttribute('aria-busy','true');out.textContent=go.textContent;
+ let r;
+ try{r=await post('/api/adr/generate',ADR.d)}
+ catch(e){r={ok:false,msg:String(e)}}
+ finally{go.disabled=false;go.textContent=label;out.removeAttribute('aria-busy')}
+ // Only the form revision sent for generation may display its report.
+ if(revision!==ADR.revision)return;
+ if(!r.ok){out.innerHTML=`<div class="tdm-err" role="alert">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
  let h=`<div class="msg ok">Đã tạo báo cáo: <b>${ei(r.pdf)}</b> và bản Word. Lần sau thông tin đơn vị/người báo cáo được điền sẵn.</div>`+(r.warnings||[]).map(w=>`<div class="tdm-warn">${ei(w)}</div>`).join('');
- h+=`<div class="bar" style="margin:14px 0"><button class="go" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.pdf}')">Tải PDF</button><button class="ghost" onclick="location='/api/adr/download?name='+encodeURIComponent('${r.docx}')">Tải Word (.docx)</button><button class="ghost" onclick="post('/api/adr/open',{name:'${r.pdf}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở thư mục</button></div><iframe title="Bản xem trước báo cáo ADR" class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
- $('adrOut').innerHTML=h;$('adrOut').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
+ h+=`<div class="bar" style="margin:14px 0"><button class="go" data-download="pdf">Tải PDF</button><button class="ghost" data-download="docx">Tải Word (.docx)</button><button class="ghost" data-open-folder>Mở thư mục</button></div><iframe title="Bản xem trước báo cáo ADR" class="adr-prev" src="/api/adr/view?name=${encodeURIComponent(r.pdf)}#view=FitH"></iframe>`;
+ out.innerHTML=h;
+ out.querySelectorAll('[data-download]').forEach(button=>{
+  button.onclick=()=>{location='/api/adr/download?name='+encodeURIComponent(r[button.dataset.download])};
+ });
+ out.querySelector('[data-open-folder]').onclick=async()=>{
+  const x=await post('/api/adr/open',{name:r.pdf}).catch(()=>({ok:false,msg:'Không mở được thư mục.'}));
+  if(!x.ok)toast(x.msg,'er');
+ };
+ if(out.getClientRects().length)out.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
 let offeredVersion = '', notifiedVersion = '', updateBusy = false;
 async function checkWindowsUpdate() {
   if (updateBusy) return;
@@ -1510,28 +1730,36 @@ api('/api/version').then(result => {
   }
 });
 
-// Không tự nạp lại thư mục nguồn khi mở app; người dùng chủ động bấm Chọn thư mục/Làm mới.
 </script>
 
 <script>
-let testResultToken = null;
+let testResultToken = null, compareRevision = 0;
 async function openTestExcel(){
  if(!testResultToken)return;
- const btn=document.getElementById("testOpen");btn.disabled=true;
+ const btn=document.getElementById("testOpen"),revision=compareRevision;btn.disabled=true;
  try{const response=await fetch("/api/test/"+testResultToken+"/open",{method:"POST"});const r=await response.json();if(!r.ok)throw new Error(r.msg||"Không mở được Excel.");}
- catch(e){document.getElementById("testMessage").textContent=e.message;}
+ catch(e){if(revision===compareRevision)document.getElementById("testMessage").textContent=e.message;}
  finally{btn.disabled=false;}
 }
-function resetTestResult(){testResultToken=null;document.getElementById('testDiagnostics').hidden=true;document.getElementById('testLinks').hidden=true;document.getElementById('testPreview').replaceChildren();document.getElementById('testMessage').textContent='';}
+function resetTestResult(){
+ compareRevision++;
+ testResultToken=null;
+ $('testDiagnostics').hidden=true;
+ $('testLinks').hidden=true;
+ $('testPreview').replaceChildren();
+ $('testMessage').textContent='';
+}
 async function runTestCompare(){
  const before=document.getElementById('testBefore'),after=document.getElementById('testAfter'),btn=document.getElementById('testRun'),msg=document.getElementById('testMessage');
  resetTestResult();
  if(!after.files.length){msg.textContent='Hãy chọn file RPT sau.';return;}
- const data=new FormData();if(before.files.length)data.append('before',before.files[0]);data.append('after',after.files[0]);data.append('khoa',document.getElementById('testKhoa').value.trim());
- btn.disabled=true;before.disabled=true;after.disabled=true;msg.textContent='Đang chuyển phiếu RPT và tính chênh lệch…';
+ const revision=compareRevision, ward=document.getElementById('testKhoa');
+ const data=new FormData();if(before.files.length)data.append('before',before.files[0]);data.append('after',after.files[0]);data.append('khoa',ward.value.trim());
+ btn.disabled=before.disabled=after.disabled=ward.disabled=true;msg.textContent='Đang chuyển phiếu RPT và tính chênh lệch…';
  try{
   const response=await fetch('/api/test/compare',{method:'POST',body:data});if(!response.ok)throw new Error('Máy chủ trả lỗi '+response.status);
   const r=await response.json();
+  if(revision!==compareRevision)return;
   if(!r.ok){
    if(r.diagnostic_token){
     document.getElementById('testDiagBefore').hidden=!before.files.length;
@@ -1555,8 +1783,8 @@ async function runTestCompare(){
    }
   }
   document.getElementById('testPreview').appendChild(table);
- }catch(e){msg.textContent='Không tạo kết quả: '+e.message;}
- finally{btn.disabled=false;before.disabled=false;after.disabled=false;}
+ }catch(e){if(revision===compareRevision)msg.textContent='Không tạo kết quả: '+e.message;}
+ finally{btn.disabled=before.disabled=after.disabled=ward.disabled=false;}
 }
 </script>
 <script src="/ui/assets/slip-workspace.js"></script>

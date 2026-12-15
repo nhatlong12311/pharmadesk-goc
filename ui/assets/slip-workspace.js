@@ -33,7 +33,7 @@ function resetSlipView() {
 }
 
 function updateInventory(data) {
-  const changed = !slipInventory || slipInventory.signature !== data.signature;
+  const changed = !slipInventory || slipInventory.signature !== data.signature || slipInventory.folder !== data.folder;
   const outdated = reportSignature && reportSignature !== data.signature;
   if (outdated) resetSlipView();
   if (changed) $('wardSummary').textContent = '';
@@ -41,11 +41,24 @@ function updateInventory(data) {
   $('folderPath').textContent = data.folder;
   $('slipLast').hidden = catalogReportStale || !data.has_result;
   if (!changed) return;
-  renderSlipFiles();
-  $('slipStatus').textContent = !data.rpt.length && !data.xls.length ? 'Chưa có phiếu. Thêm RPT vào thư mục trên hoặc bấm Chọn thư mục.'
-    : data.rpt.length && !$('only').checked ? 'Đã nhận diện ' + f(data.rpt.length) + ' phiếu RPT.'
-    : 'Đã nhận diện ' + f(data.xls.length) + ' tệp Excel.';
-  if (outdated) $('slipStatus').textContent = 'Danh sách phiếu đã thay đổi. Bấm Tổng hợp để lập phiếu mới.';
+  const count = renderSlipFiles();
+  if (!count) {
+    $('slipStatus').textContent = data.rpt.length
+      ? 'Chỉ có phiếu RPT. Bỏ chọn “Chỉ gộp Excel có sẵn” trong Tùy chọn xử lý để tổng hợp.'
+      : 'Chưa có phiếu. Thêm tệp RPT hoặc Excel vào thư mục trên, hoặc chọn thư mục khác.';
+  } else if (outdated) {
+    $('slipStatus').textContent = 'Danh sách phiếu đã thay đổi. Bấm Tổng hợp để lập phiếu mới.';
+  } else {
+    $('slipStatus').textContent = data.rpt.length && data.xls.length
+      ? ($('only').checked ? 'Chỉ gộp Excel có sẵn. Phiếu RPT sẽ được bỏ qua.' : 'Ưu tiên phiếu RPT. Các tệp Excel có sẵn sẽ không được gộp thêm.')
+      : '';
+  }
+}
+
+function syncRunButton() {
+  const hasInput = slipInventory && (slipInventory.xls.length || (!$('only').checked && slipInventory.rpt.length));
+  $('slipRun').disabled = slipBusy || !hasInput;
+  $('slipPanel').toggleAttribute('data-empty', !!slipInventory && !hasInput);
 }
 
 function renderSlipFiles() {
@@ -53,6 +66,7 @@ function renderSlipFiles() {
   const useRpt = !$('only').checked && slipInventory.rpt.length > 0;
   const names = useRpt ? slipInventory.rpt : slipInventory.xls;
   $('slipFileCount').textContent = f(names.length) + (useRpt ? ' tệp RPT' : names.length ? ' tệp Excel' : ' tệp');
+  syncRunButton();
   for (const name of names) {
     const item = document.createElement('li');
     const type = document.createElement('span');
@@ -64,10 +78,15 @@ function renderSlipFiles() {
     list.append(item);
   }
   $('slipFiles').replaceChildren(list);
+  $('slipFiles').scrollTop = 0;
+  return names.length;
 }
 
 function clearInventory() {
   slipInventory = null;
+  $('slipLast').hidden = true;
+  $('folderPath').textContent = '';
+  syncRunButton();
   $('slipFiles').replaceChildren();
   $('slipFileCount').textContent = '';
 }
@@ -118,6 +137,7 @@ async function slipAction(label, operation) {
     slipBusy = false;
     $('slipPanel').removeAttribute('aria-busy');
     controls.forEach(button => button.disabled = button.hasAttribute('data-report-action') && !resultMode);
+    syncRunButton();
   }
 }
 
@@ -134,7 +154,8 @@ $('slipRefresh').onclick = () => slipAction('ĐANG LÀM MỚI', async () => {
   const data = await api('/api/slips');
   if (!data.ok) throw new Error(data.msg);
   updateInventory(data);
-  $('slipStatus').textContent = 'Đã bắt đầu phiên mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.';
+  const hint = $('slipStatus').textContent;
+  $('slipStatus').textContent = 'Đã bắt đầu phiên mới · ' + f(data.rpt.length) + ' RPT · ' + f(data.xls.length) + ' Excel.' + (hint ? ' ' + hint : '');
 });
 $('slipChoose').onclick = () => slipAction('ĐANG CHỌN THƯ MỤC', async () => {
   const data = await post('/api/select-folder', {quick: true});
@@ -337,25 +358,48 @@ $('only').onchange = () => {
   clearGuideError();
   setS('SẴN SÀNG', '');
   resetSlipView();
-  slipInventory = null;
+  clearInventory();
+  $('slipStatus').textContent = 'Đang nhận diện phiếu…';
   scanSlips(true);
 };
-$('slipClean').onclick = () => {
+async function confirmCleanup(folder, plan) {
+  const dialog = $('cleanupDialog');
+  const {rpt, excel, temp} = plan.counts;
+  $('cleanupFolder').textContent = folder;
+  $('cleanupCounts').textContent = f(rpt) + ' RPT · ' + f(excel) + ' Excel · ' + f(temp) + ' tệp tạm';
+  $('cleanupConfirm').textContent = 'Xóa ' + f(plan.paths.length) + ' tệp';
+  const paths = document.createDocumentFragment();
+  for (const path of plan.paths) {
+    const item = document.createElement('li');
+    item.textContent = path;
+    paths.append(item);
+  }
+  $('cleanupFiles').replaceChildren(paths);
+  // Escape does not reset a dialog's previous returnValue.
+  dialog.returnValue = 'cancel';
+  dialog.showModal();
+  $('cleanupFiles').scrollTop = 0;
+  await new Promise(resolve => dialog.addEventListener('close', resolve, {once: true}));
+  $('cleanupFiles').replaceChildren();
+  return dialog.returnValue === 'delete';
+}
+
+$('slipClean').onclick = async () => {
   const folder = slipInventory?.folder;
   if (!folder) { toast('Hãy làm mới để kiểm tra thư mục nguồn.', 'er'); return; }
-  slipAction('ĐANG LÀM SẠCH', async () => {
+  await slipAction('ĐANG KIỂM TRA', async () => {
     const plan = await post('/api/slips/purge', {folder});
     if (!plan.ok) throw new Error(plan.msg);
-    const {rpt, excel, temp} = plan.counts;
-    const shown = plan.paths.slice(0, 8).join('\n');
-    const more = plan.paths.length > 8 ? '\n… và ' + (plan.paths.length - 8) + ' tệp khác.' : '';
-    if (!confirm('Xóa vĩnh viễn ' + rpt + ' RPT, ' + excel + ' Excel và ' + temp + ' tệp tạm?\n\n'
-      + 'Thư mục nguồn (gồm thư mục con): ' + folder
-      + '\nBao gồm Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và bản tạm của PharmaDesk.\n\n'
-      + shown + more)) return;
+    if (!plan.paths.length) {
+      $('slipStatus').textContent = 'Không có tệp cần xóa.';
+      return;
+    }
+    if (!await confirmCleanup(folder, plan)) return;
+    setS('ĐANG LÀM SẠCH', 'busy');
     const result = await post('/api/slips/purge', {folder, signature: plan.signature});
     if (!result.ok && result.removed === undefined) throw new Error(result.msg);
     resetSlipView();
+    clearInventory();
     const data = await api('/api/slips');
     if (!data.ok) throw new Error(data.msg);
     updateInventory(data);
@@ -363,6 +407,7 @@ $('slipClean').onclick = () => {
     setLog(result.msg);
     $('slipStatus').textContent = result.msg;
   });
+  if (document.activeElement === document.body) $('slipClean').focus({preventScroll: true});
 };
 
 function scanVisibleSlips() {
