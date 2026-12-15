@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 112" fill="none">
+  <defs>
+    <linearGradient id="wood" x1="0" y1="1" x2="1" y2=".5">
+      <stop stop-color="#edac4b"/><stop offset=".65" stop-color="#9b441f"/><stop offset="1" stop-color="#472128"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2="1" y2=".9">
+      <stop stop-color="#faeb89"/><stop offset=".55" stop-color="#b9aa42"/><stop offset="1" stop-color="#728544"/>
+    </linearGradient>
+    <g id="buds">
+      <path d="M0 0q1-11 17-13Q14-2 0 0" fill="url(#leaf)"/>
+      <path d="M0 0Q-1-4-13-7Q-10 4 0 0" fill="#adad54"/>
+      <ellipse cy="-5" rx="3.5" ry="6" fill="#ffd03d" stroke="#fff2a5" stroke-width=".65"/>
+    </g>
+    <path id="cloud" d="M0 2h51c9 0 13-9 4-11-3-14-15-11-17-6-8-14-25-9-26 2C5-15 0-8 8-6h19c5-1 5-9 0-9-3 0-5 4-2 5"/>
+  </defs>
+  <g stroke="#fecb67" opacity=".52">
+    <use href="#cloud" x="10" y="92"/><use href="#cloud" transform="translate(34 98) scale(.65)"/>
+    <use href="#cloud" transform="translate(202 70) scale(.68)"/>
+    <path d="M208 75h25M7 96h17m6-12h18"/>
+  </g>
+  <g fill="url(#wood)" stroke="#ffb54f" stroke-width=".55">
+    <path d="M310 110c-26-3-43-25-65-23-19 1-31 12-57 7 27 3 34-11 55-12 17-10 20-22 26-42-4 21-4 32-18 43 29-3 34 15 59 17Z"/>
+    <path d="M300-8C246 4 227 18 211 35 162 27 128 5 110 9c29 2 45 22 95 30-14 16-21 21-43 26 28-3 34-10 50-23 18-15 38-17 55-11-16-9-25-8-38-6 19-8 31-15 71-21Z"/>
+  </g>
+  <g stroke="#b16a33" stroke-width="1.5">
+    <path d="M150 21q-13-2-32 16m83 2q-14 4-21 16m-3-25L149 3m112 8 27 13M256 84c17-11 20-11 41-14m-47 14c-21 4-33-8-42-6m-11 17-17-14"/>
+  </g>
+  <use href="#buds" transform="translate(259 19) rotate(55)"/><use href="#buds" transform="translate(176 58) rotate(-88) scale(.65)"/>
+  <use href="#buds" transform="translate(149 18) rotate(-32) scale(.78)"/><use href="#buds" transform="translate(193 38) rotate(125) scale(.6)"/>
+  <use href="#buds" transform="translate(270 49) rotate(24) scale(.85)"/><use href="#buds" transform="translate(285 78) rotate(85)"/>
+  <use href="#buds" transform="translate(228 88) rotate(-53) scale(.9)"/><use href="#buds" transform="translate(190 93) rotate(-41) scale(.57)"/>
+  <g fill="#ffd460">
+    <path d="M130 58q8 6 15-4-13-3-15 4m31 20q-12-1-11 9 9-1 11-9m118-26q10 3 10-7-9-1-10 7M249 45q-10 0-10 8 9-1 10-8"/>
+    <circle cx="49" cy="48" r="1"/><circle cx="151" cy="47" r="1.6"/><circle cx="202" cy="7" r="1.2"/>
+    <circle cx="170" cy="14" r="1.4"/><circle cx="289" cy="35" r="1.3"/><circle cx="136" cy="80" r="1.2"/>
+  </g>
+</svg>

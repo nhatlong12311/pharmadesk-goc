@@ -28,7 +28,10 @@ class WorkspaceUI(unittest.TestCase):
         self.page = self.browser.new_page(viewport={'width': 1366, 'height': 768})
         self.addCleanup(self.page.close)
         self.page.set_default_timeout(5000)
-        self.page.add_init_script("if(window===top)localStorage.setItem('pharmadesk.themeMode','default')")
+        self.page.add_init_script("""
+            if (window === top && !localStorage.getItem('pharmadesk.themeMode'))
+                localStorage.setItem('pharmadesk.themeMode', 'default')
+        """)
         self.page.route('**/*', self.serve)
         self.files = [f'Phieu_{i:03}.rpt' for i in range(1, 13)]
         self.folder = r'D:\Kho thuốc\Ca sáng'
@@ -78,6 +81,57 @@ class WorkspaceUI(unittest.TestCase):
         elif path == '/api/version':
             reply.update(v='V4.2.28', windows_updates=True)
         return route.fulfill(json=reply)
+
+    def choose_theme(self, value):
+        self.find('#chooseTheme').click()
+        self.find(f'#themeDialog .theme-choice[value="{value}"]').click()
+        expect(self.find('#themeDialog')).to_be_hidden()
+
+    def test_monthly_greetings_follow_the_local_calendar(self):
+        self.page.clock.set_fixed_time('2028-01-10T12:00:00Z')
+        self.choose_theme('monthly')
+        january = self.find('.workspace-header[data-month="1"] .season-greeting')
+        expect(january).to_be_visible()
+        expect(january).to_contain_text('Happy New Year')
+        expect(january).to_contain_text('2028')
+        self.page.clock.set_fixed_time('2028-02-10T12:00:00Z')
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        february = self.find('.workspace-header[data-month="2"] .season-greeting')
+        expect(february).to_be_visible()
+        expect(february).to_contain_text('Happy Lunar New Year')
+        self.choose_theme('default')
+        expect(self.find('.workspace-header[data-month]')).to_have_count(0)
+        expect(self.find('.season-greeting')).to_be_hidden()
+
+    def test_manual_holidays_preserve_active_form_and_survive_reload(self):
+        self.page.clock.set_fixed_time('2028-06-10T12:00:00Z')
+        self.find('#tabTru').click()
+        self.find('#testKhoa').fill('Khoa nội')
+        for theme, month in [('january', '1'), ('february', '2')]:
+            self.choose_theme(theme)
+            expect(self.find('.workspace-header')).to_have_attribute('data-month', month)
+            expect(self.find('#testKhoa')).to_be_visible()
+            expect(self.find('#testKhoa')).to_have_value('Khoa nội')
+            expect(self.find('#mergeContext')).to_be_hidden()
+        self.page.reload()
+        expect(self.find('.workspace-header')).to_have_attribute('data-month', '2')
+        self.choose_theme('monthly')
+        expect(self.find('.workspace-header')).to_have_attribute('data-month', '6')
+
+    def test_holiday_heading_and_controls_fit_narrow_windows(self):
+        self.page.evaluate('document.fonts.ready')
+        for theme in ('january', 'february'):
+            self.choose_theme(theme)
+            for width in (1093, 390, 320):
+                with self.subTest(theme=theme, width=width):
+                    self.page.set_viewport_size({'width': width, 'height': 640})
+                    self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), width)
+                    title = self.find('.banner-text').bounding_box()
+                    tools = self.find('.session-tools').bounding_box()
+                    self.assertTrue(title['y'] + title['height'] <= tools['y'] + 1 or
+                                    title['x'] + title['width'] <= tools['x'] + 1)
+                    self.find('#openDrugCatalog').click(trial=True)
+                    self.find('#openSlipDemo').click(trial=True)
 
     def test_cleanup_cancel_and_escape_never_confirm_a_previous_deletion(self):
         page = self.page

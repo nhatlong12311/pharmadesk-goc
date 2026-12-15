@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" fill="none">
+  <defs>
+    <radialGradient id="light">
+      <stop stop-color="#fff8ca" stop-opacity=".98"/>
+      <stop offset=".16" stop-color="#ffca64" stop-opacity=".55"/>
+      <stop offset=".58" stop-color="#ffbc5b" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#f59532" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tail" x2="0" y2="1">
+      <stop stop-color="#fff7c8"/><stop offset=".4" stop-color="#ffcb69"/>
+      <stop offset="1" stop-color="#ffb051" stop-opacity=".05"/>
+    </linearGradient>
+    <g id="rays">
+      <path d="M0-8Q2-39-1-49L1-48Q3-37 0-8M2-4Q6-31 7-35L8.6-36Q5-24 2-4" fill="url(#tail)"/>
+      <path d="M4-9 15-43 16.4-44Z" fill="#ffd17b"/>
+      <path d="M3-22 5-37M-2-50-3-55M9-23 14-36" stroke="#ffdc7f" stroke-linecap="round" stroke-dasharray=".4 3"/>
+      <circle cy="-49" cx="-1" r="1.55" fill="#fff7c8"/>
+      <circle cy="-35" cx="8" r="1" fill="#fff9db"/>
+      <circle cy="-46" cx="16" r="1.15" fill="#ffcd61"/>
+    </g>
+    <g id="quarter">
+      <use href="#rays"/><use href="#rays" transform="rotate(24) scale(.86)"/>
+      <use href="#rays" transform="rotate(44) scale(1.04)"/>
+      <use href="#rays" transform="rotate(68) scale(.77)"/>
+    </g>
+  </defs>
+  <circle r="56" fill="url(#light)"/>
+  <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/>
+  <use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+  <path d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11" fill="#fffce4"/>
+</svg>

@@ -4,9 +4,12 @@
   const greeting = header.querySelector('.season-greeting');
   const picker = document.querySelector('#themeDialog');
   const modeKey = 'pharmadesk.themeMode';
+  const choices = picker.querySelectorAll('.theme-choice');
+  const modes = new Set(Array.from(choices, choice => choice.value));
+  const fixedMonths = {january: 1, february: 2};
   const themes = [
-    { color: '#755021', art: 'new-year-champagne', greeting: 'Happy New Year 2027' },
-    { color: '#87282d', art: 'lunar-new-year', greeting: 'Happy Lunar New Year' },
+    { color: '#1c3963', greeting: 'Happy New Year' },
+    { color: '#90232a', greeting: 'Happy Lunar New Year' },
     { color: '#39674c', art: 'seedling' },
     { color: '#964655', art: 'tulip' },
     { color: '#886319', art: 'sunflower' },
@@ -27,7 +30,7 @@
     try { localStorage.setItem(key, value); } catch { /* Apply in this session. */ }
   }
 
-  let mode = readPreference(modeKey) === 'default' ? 'default' : 'monthly';
+  let mode;
 
   function applyMonth() {
     clearTimeout(midnightTimer);
@@ -41,9 +44,9 @@
       return;
     }
     const now = new Date();
-    const month = now.getMonth() + 1;
+    const month = fixedMonths[mode] || now.getMonth() + 1;
+    const theme = themes[month - 1];
     if (header.dataset.month !== String(month)) {
-      const theme = themes[month - 1];
       header.dataset.month = String(month);
       header.style.setProperty('--season-color', theme.color);
       scene.setAttribute('aria-hidden', String(month !== 12));
@@ -52,15 +55,22 @@
         image.alt = '';
         image.src = '/ui/assets/seasons/' + theme.art + '.webp';
         scene.replaceChildren(image);
-      } else {
+      } else if (month === 12) {
         const value = document.createElement('strong');
         const label = document.createElement('span');
         scene.replaceChildren(value, label);
+      } else {
+        scene.replaceChildren();
       }
       greeting.textContent = theme.greeting || '';
       greeting.hidden = !theme.greeting;
     }
 
+    if (month === 1) {
+      // In December the January shortcut previews the coming New Year.
+      const year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+      greeting.textContent = theme.greeting + ' ' + year;
+    }
     if (month === 12) {
       const days = 25 - now.getDate();
       scene.firstElementChild.textContent = days > 0 ? String(days) : '25/12';
@@ -73,8 +83,8 @@
   }
 
   function selectMode(value) {
-    mode = value === 'default' ? 'default' : 'monthly';
-    for (const choice of picker.querySelectorAll('.theme-choice')) {
+    mode = modes.has(value) ? value : 'monthly';
+    for (const choice of choices) {
       choice.setAttribute('aria-pressed', String(choice.value === mode));
     }
     applyMonth();
@@ -83,7 +93,7 @@
   document.querySelector('#chooseTheme').addEventListener('click', () => picker.showModal());
   picker.querySelector('form').addEventListener('submit', event => {
     const value = event.submitter?.value;
-    if (value === 'default' || value === 'monthly') {
+    if (modes.has(value)) {
       selectMode(value);
       savePreference(modeKey, mode);
     }
@@ -95,5 +105,5 @@
     if (!document.hidden) applyMonth();
   });
   window.addEventListener('pageshow', applyMonth);
-  selectMode(mode);
+  selectMode(readPreference(modeKey));
 })();

@@ -383,6 +383,10 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
         </div>
       </div>
       <div class="season-scene" aria-hidden="true"></div>
+      <div class="spring-couplet" aria-hidden="true">
+        <span>Xuân<br>sang<br>phúc<br>đến</span>
+        <span>Tết<br>tới<br>lộc<br>về</span>
+      </div>
     </div>
   </div>
   <ol id="mergeSteps" class="slip-steps" aria-label="Tiến trình tổng hợp phiếu">
@@ -707,8 +711,18 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       <h2 id="themeTitle">Giao diện</h2>
       <button type="submit" class="ghost" value="close" aria-label="Đóng">×</button>
     </div>
-    <button type="submit" class="theme-choice" value="default" aria-pressed="false">Mặc định</button>
-    <button type="submit" class="theme-choice" value="monthly" aria-pressed="true">Theo tháng</button>
+    <button type="submit" class="theme-choice" value="default" aria-pressed="false">
+      <span class="theme-sample" aria-hidden="true"></span>Mặc định
+    </button>
+    <button type="submit" class="theme-choice" value="monthly" aria-pressed="true">
+      <span class="theme-sample" aria-hidden="true"></span>Theo tháng
+    </button>
+    <button type="submit" class="theme-choice" value="january" aria-pressed="false">
+      <span class="theme-sample" aria-hidden="true"></span><span>Tháng 1 <small lang="en">Happy New Year</small></span>
+    </button>
+    <button type="submit" class="theme-choice" value="february" aria-pressed="false">
+      <span class="theme-sample" aria-hidden="true"></span><span>Tháng 2 <small lang="en">Happy Lunar New Year</small></span>
+    </button>
   </form>
 </dialog>
 
