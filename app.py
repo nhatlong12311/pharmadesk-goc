@@ -26,6 +26,7 @@ def _proc_age():
 _AGE0 = _proc_age()
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
+import merge_outputs
 import slip_source
 import windows_updates
 from common import atomic_write_json
@@ -34,6 +35,19 @@ from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
 RPT, XLS = ROOT / "RPT", ROOT / "Excel_xuat"
 OUTS = {mode: ROOT / name for mode, name in OUTPUT_NAMES.items()}
+OUTS.update(merge_outputs.latest(ROOT))
+
+
+def available_report(path):
+    expires = merge_outputs.expiry(path)
+    if expires and (merge_outputs.today() >= expires or path.resolve() != path):
+        return False
+    return path.is_file()
+
+
+def expiry_info(path):
+    expires = merge_outputs.expiry(path)
+    return {"expires_on": expires.isoformat()} if expires else {}
 
 
 def result_mode():
@@ -41,8 +55,16 @@ def result_mode():
     if requested in OUTS:
         return requested
     # A new window can reopen the latest successful report, including pre-upgrade files.
-    available = [mode for mode, path in OUTS.items() if path.is_file()]
-    return max(available, key=lambda mode: OUTS[mode].stat().st_mtime_ns, default="khoa")
+    available = {}
+    for mode, path in OUTS.copy().items():
+        try:
+            if available_report(path):
+                available[mode] = path.stat().st_mtime_ns
+        except FileNotFoundError:
+            continue
+    return max(available, key=available.get, default="khoa")
+
+
 for d in (RPT, XLS):
     d.mkdir(exist_ok=True)
 
@@ -177,12 +199,15 @@ def merge(source_dir=None, source_labels=None, catalog_review=None, preview_meta
     from Gop_va_sort_AZ import DuplicateSlipError, write_merge_report
     buf = io.StringIO()
     try:
-        job = {"root": ROOT, "source_labels": source_labels or {}, "catalog_review": catalog_review}
+        info = {}
+        job = {"root": ROOT, "source_labels": source_labels or {}, "catalog_review": catalog_review,
+               "report_info": info}
         if source_dir is not None:
             job["source_dir"] = source_dir
         if preview_metadata is not None:
             job.update(preview_reader=meta, preview_metadata=preview_metadata)
         mode, _ = write_merge_report(job, log=lambda message: print(message, file=buf))
+        OUTS[mode] = info["output"]
         return mode, buf.getvalue()
     except DuplicateSlipError as exc:
         if source_labels is not None:
@@ -415,7 +440,7 @@ def state():
     except Exception:
         folder = ""
     return jsonify(rpt=listing(RPT, {".rpt"}), xls=listing(XLS, {".xls", ".xlsx"}),
-                   folder=folder, has_result=any(x.exists() for x in OUTS.values()),
+                   folder=folder, has_result=any(available_report(path) for path in OUTS.values()),
                    windows=IS_WIN,
                    template=(ROOT / "Mau tong.xlsx").exists())
 
@@ -473,7 +498,8 @@ def sync_selected_folder(folder):
                 src = parent / name
                 if src.suffix.lower() in (".rpt", ".xls", ".xlsx"):
                     resolved = src.resolve()
-                    if app_root not in resolved.parents and resolved != app_root:
+                    if (app_root not in resolved.parents and resolved != app_root
+                            and not merge_outputs.is_report_copy(src)):
                         files.append(src)
     except OSError as exc:
         return {"ok": False, "msg": f"Không đọc được thư mục nguồn: {exc}"}
@@ -627,7 +653,7 @@ def slip_folder():
 
 def slip_inventory(folder, known_signature=None):
     rows, signature = slip_source.scan(folder, ROOT.resolve(), CONFIG_DIR.resolve())
-    has_result = any(path.is_file() for path in OUTS.values())
+    has_result = any(available_report(path) for path in OUTS.values())
     if signature == known_signature:
         return {"ok": True, "unchanged": True, "has_result": has_result}
     names = [row[0] for row in rows]
@@ -662,6 +688,8 @@ def _review_report_identity(mode):
 
 def _validate_catalog_review(review, expected=None):
     from catalog_store import CatalogConflictError
+    if not available_report(OUTS[review["mode"]]):
+        raise CatalogConflictError("Phiếu không còn khả dụng. Hãy tổng hợp lại trước khi lưu danh mục.")
     expected = expected or {"revision": review["revision"], "report_digest": review["report_digest"],
                             "template_digest": review["catalog"]["digest"]}
     try:
@@ -749,6 +777,8 @@ def run_slips(inspect_only=False):
             if not mode:
                 return jsonify(ok=False, log=log + "\n" + merge_log)
             report = read_result(mode)
+            if not report.get("revision"):
+                raise ValueError("Phiếu vừa tạo không còn khả dụng. Hãy tổng hợp lại.")
             preview = preview_rows(excel, mapping, preview_metadata)
             summary = catalog["summary"]
             report["merge_summary"] = summary
@@ -801,13 +831,14 @@ def update_slip_catalog():
         def render_report(new_template, new_report):
             rendered_mode, _ = render_prepared_report(
                 {"root": ROOT, "template": new_template, "output": new_report,
-                 "catalog_review": new_catalog}, prepared, log=lambda _: None)
+                 "managed_review": True, "catalog_review": new_catalog}, prepared, log=lambda _: None)
             if rendered_mode != mode:
                 raise ValueError("Loại phiếu đã thay đổi trong lúc cập nhật danh mục.")
             stat = new_report.stat()
             staged["report"] = {"mode": mode, "filename": path.name,
                                 "revision": report_revision(mode, stat), "mtime": stat.st_mtime,
-                                **_read_report_data(new_report), "merge_summary": review["summary"]}
+                                **_read_report_data(new_report), **expiry_info(path),
+                                "merge_summary": review["summary"]}
 
         identities = save_catalog_with_report(
             ROOT / "Mau tong.xlsx", catalog["digest"], rows, path,
@@ -896,7 +927,9 @@ def purge_slips():
     folder = slip_folder()
     if body.get("folder") != str(folder):
         return jsonify(ok=False, msg="Thư mục đã thay đổi. Hãy làm mới rồi thử lại."), 409
-    files, directories, signature = slip_source.cleanup_plan(folder, ROOT.resolve(), CONFIG_DIR.resolve(), OUTS.values())
+    exports = [ROOT / name for name in OUTPUT_NAMES.values()]
+    exports.extend(merge_outputs.managed_reports(ROOT))
+    files, directories, signature = slip_source.cleanup_plan(folder, ROOT.resolve(), CONFIG_DIR.resolve(), exports)
     if "signature" not in body:
         counts = {kind: list(files.values()).count(kind) for kind in ("rpt", "excel", "temp")}
         return jsonify(ok=True, signature=signature, counts=counts, paths=[str(p) for p in sorted(files)])
@@ -1064,13 +1097,15 @@ def _cached_report(path, revision):
 
 def read_result(mode):
     fp = OUTS[mode]
+    if not available_report(fp):
+        return {"items": []}
     try:
         st = fp.stat()
         revision = report_revision(mode, st)
         report = _cached_report(fp, revision)
     except FileNotFoundError:
         return {"items": []}
-    return {"mode": mode, "filename": fp.name, "revision": revision, "mtime": st.st_mtime, **report}
+    return {"mode": mode, "filename": fp.name, "revision": revision, "mtime": st.st_mtime, **expiry_info(fp), **report}
 
 
 @app.get("/api/result")
@@ -1093,9 +1128,13 @@ def result():
 
 @app.get("/api/download")
 def download():
-    fp = OUTS[result_mode()]
-    if not fp.is_file():
+    mode = result_mode()
+    fp = OUTS[mode]
+    if not available_report(fp):
         return jsonify(ok=False, msg="Chưa có file kết quả."), 404
+    expected = request.args.get("revision")
+    if expected and expected != report_revision(mode, fp.stat()):
+        return jsonify(ok=False, msg="Kết quả đã thay đổi. Hãy xem lại phiếu mới nhất rồi tải Excel."), 409
     return send_file(fp, as_attachment=True)
 
 
@@ -1137,7 +1176,7 @@ def quit_app():
 def open_excel():
     mode = result_mode()
     fp = OUTS[mode]
-    if not fp.is_file():
+    if not available_report(fp):
         return jsonify(ok=False, msg="Chưa có tệp kết quả. Hãy bấm Tổng hợp trước.")
     expected = (request.get_json(silent=True) or {}).get("revision")
     if expected and expected != report_revision(mode, fp.stat()):
@@ -1149,6 +1188,31 @@ def open_excel():
     except OSError:
         return jsonify(ok=False, msg="Windows chưa mở được tệp. Hãy kiểm tra ứng dụng mở tệp .xlsx hoặc chọn Tải Excel.")
     return jsonify(ok=True)
+
+
+def cleanup_expired_reports():
+    """Run under the same lock as merges, catalog reviews and manual purges."""
+    global _slip_review
+    retry = merge_outputs.cleanup(ROOT)
+    if _slip_review and not available_report(OUTS[_slip_review["mode"]]):
+        _slip_review = None
+        _cached_report.cache_clear()
+    return retry
+
+
+def daily_report_cleanup():
+    # Local calendar days, including machines that resume after midnight.
+    last_cleaned = None
+    while True:
+        current = merge_outputs.today()
+        if current != last_cleaned:
+            with LOCK:
+                try:
+                    if not cleanup_expired_reports():
+                        last_cleaned = current
+                except Exception:
+                    app.logger.exception("Không dọn được phiếu tổng hợp cũ.")
+        time.sleep(60)
 
 
 if __name__ == "__main__":
@@ -1202,6 +1266,7 @@ if __name__ == "__main__":
     srv = make_server("127.0.0.1", port, app, threaded=True)  # đã lắng nghe: trình duyệt mở được ngay
     # Nạp thư viện nặng khi phần mềm đang rảnh, không tranh tài nguyên với Crystal Reports ở bước 3.
     threading.Timer(1.5, lambda: threading.Thread(target=_warm, daemon=True).start()).start()
+    threading.Thread(target=daily_report_cleanup, name="PharmaDesk-ReportCleanup", daemon=True).start()
     threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     age = _proc_age()
     extra = (f" | TU LUC MO EXE: {age:.2f}s (Python/exe khoi dong truoc app.py: {_AGE0:.2f}s)"

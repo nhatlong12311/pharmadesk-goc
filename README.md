@@ -50,10 +50,21 @@ Trong **Tổng hợp phiếu thuốc**, PharmaDesk tự quét thư mục đã ch
 
 - **Tổng hợp** quét lại ngay và đọc toàn bộ RPT hiện có. Nếu thư mục chỉ có Excel, phần mềm tự dùng Excel. Khi có cả hai loại, bạn có thể bật **Chỉ gộp Excel có sẵn** để dùng riêng các tệp Excel.
 - **Làm mới** bắt đầu phiên mới và hiển thị số tệp RPT, Excel trong thư mục. Phần mềm đọc nội dung phiếu khi bạn bấm **Tổng hợp**.
-- Sau khi tổng hợp, nếu có mã chưa nằm trong Sheet2, chọn tên từ phiếu nguồn hoặc nhập tên hiển thị và phân nhóm. Bỏ dấu chọn cho mã muốn để lại. **Lưu vào mẫu và mở Excel** ghi các mã đã chọn vào `Mau tong.xlsx`, áp dụng ngay vào kết quả vừa gộp rồi mở Excel. Bước này dùng lại dữ liệu đã tổng hợp, không xuất lại RPT hoặc đọc lại các phiếu nguồn. Nếu file kết quả đang mở trong Excel, đóng file rồi bấm **Lưu** lại ngay trong cửa sổ rà soát. **Dùng phiếu hiện tại** mở kết quả theo quy tắc cũ. Bản mẫu trước lần lưu gần nhất nằm cạnh mẫu chính với tên `Mau tong.xlsx.bak`.
+- Sau khi tổng hợp, nếu có mã chưa nằm trong Sheet2, chọn tên từ phiếu nguồn hoặc nhập tên hiển thị và phân nhóm. Bỏ dấu chọn cho mã muốn để lại. **Lưu vào mẫu và mở Excel** ghi các mã đã chọn vào `Mau tong.xlsx`, áp dụng ngay vào kết quả vừa gộp rồi mở Excel. Bước này dùng lại dữ liệu đã tổng hợp, không xuất lại RPT hoặc đọc lại các phiếu nguồn. Khi lưu danh mục, nếu bạn đã mở thủ công chính phiếu đang rà soát thì đóng phiếu đó rồi bấm **Lưu** lại. Các phiếu của lần gộp trước có thể để mở. **Dùng phiếu hiện tại** mở kết quả theo quy tắc cũ. Bản mẫu trước lần lưu gần nhất nằm cạnh mẫu chính với tên `Mau tong.xlsx.bak`.
 - **Làm sạch** đóng kết quả đang xem và xóa vĩnh viễn các tệp RPT gốc trong thư mục nguồn, kể cả thư mục con, sau khi bạn xác nhận. Phần mềm cũng xóa Excel trùng tên phiếu RPT trong cùng thư mục, Excel trong Excel_xuat, báo cáo tổng hợp và các bản tạm của phiên.
 
-Khi gộp xong, bấm **Mở Excel** ngay cạnh **Tổng hợp** để mở tệp vừa tạo. Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
+### Lưu và dọn phiếu tổng hợp
+
+Mỗi lần gộp thành công, PharmaDesk tạo một tệp Excel riêng trong thư mục `Ket_qua_tong_hop` cạnh phần mềm. Ngày trong tên tệp là ngày gộp trên máy. Bạn có thể để mở các tệp trước và tiếp tục bấm **Tổng hợp**. Nút **Mở Excel** mở lại kết quả mới nhất.
+
+- Một khoa nhận sẽ có tệp như `Phiếu lĩnh khoa Nội - 16-12-2026.xlsx`. Gộp lại cho khoa đó trong ngày sẽ thêm ` (2)`, ` (3)`… trước đuôi `.xlsx`.
+- Nhiều khoa nhận sẽ có tệp như `Bồi hoàn tủ trực - 16-12-2026.xlsx`, với số thứ tự riêng.
+
+**Để giữ kết quả lâu hơn, chọn Tải Excel và lưu ở thư mục khác trước khi qua ngày.** Nếu đã sửa nội dung trực tiếp trong Excel, dùng **Lưu thành** để giữ bản đã sửa.
+
+PharmaDesk tự dọn kết quả từ các ngày trước khi khởi động và khi qua nửa đêm. Nếu Excel đang khóa một tệp, phần mềm thử lại mỗi phút. Chỉ các tệp do phiên bản này tạo trong `Ket_qua_tong_hop` có đúng tên và dấu nhận diện mới được dọn. Phiếu nguồn, mẫu tổng, báo cáo của phân hệ khác và tệp tên cố định của phiên bản cũ được giữ nguyên. Nút **Làm sạch** vẫn yêu cầu xác nhận riêng.
+
+Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
 
 Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu có mã thuốc cần rà soát. Bạn có thể sửa tệp nguồn rồi nhập lại, hoặc xác nhận các gợi ý và các dòng tạm tính VEN E trước khi xuất.
 

@@ -19,7 +19,8 @@ import tempfile
 from PIL import ImageFont
 from datetime import datetime
 from catalog_store import catalog_layout, catalog_name_column, catalog_name_override
-from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
+import merge_outputs
+from slip_metadata import receiving_ward, ward_names
 from merge_template import ReportTemplate, read_template
 
 
@@ -328,7 +329,8 @@ def write_merge_report(job, log=print):
     source_dir = Path(job.get("source_dir", root / "Excel_xuat"))
 
     # Tim file Excel vua duoc xuat tu cac phieu RPT
-    files = sorted([p for p in source_dir.glob("*") if p.is_file() and p.suffix.lower() in (".xls", ".xlsx") and not p.name.startswith("~$")])
+    files = sorted([p for p in source_dir.glob("*") if p.is_file() and p.suffix.lower() in (".xls", ".xlsx") and not p.name.startswith("~$")
+                    and not merge_outputs.is_report_copy(p)])
     profile_event("BAT_DAU_DOC_EXCEL", f"So file={len(files)}")
     if not files:
         raise RuntimeError(f"Khong tim thay file Excel trong thu muc: {source_dir}")
@@ -513,8 +515,6 @@ def write_merge_report(job, log=print):
             raise ValueError("Chưa xác định được khoa nhận. Kiểm tra Kho nhận / Kho nhập trong: " + ", ".join(missing))
     mode = "boi" if not is_test and len(khos) > 1 else "khoa"
     profile_event("TAC_VU", "BOI_HOAN_TU_TRUC" if mode == "boi" else "GOP_PHIEU_NGAY_THUONG")
-    output_path = Path(job.get("output", root / OUTPUT_NAMES[mode]))
-    _check_output_path(output_path)
     stage_t0 = time.perf_counter()
     merged = pd.concat(group_data, ignore_index=True)
     profile_event("CONCAT_XONG", f"{len(merged)} dong | {time.perf_counter()-stage_t0:.2f}s")
@@ -623,8 +623,9 @@ def _render_prepared_report(job, prepared, log, profile_event):
     group_meta, khos = prepared["group_meta"], prepared["khos"]
     mode, is_test = prepared["mode"], prepared["is_test"]
     file_count = prepared["file_count"]
-    output_path = Path(job.get("output", root / OUTPUT_NAMES[mode]))
-    _check_output_path(output_path)
+    output_path = Path(job["output"]) if "output" in job else None
+    if output_path is not None:
+        _check_output_path(output_path)
 
     template_t0 = time.perf_counter()
     review = job.get("catalog_review")
@@ -879,15 +880,20 @@ def _render_prepared_report(job, prepared, log, profile_event):
                     if isinstance(cell.value,str):
                         cell.data_type='s'
 
-    # Publish a complete workbook in one replacement; keep the last good report on failure.
-    fd, temporary_output = tempfile.mkstemp(prefix='pharmadesk-merge-', suffix='.xlsx', dir=output_path.parent)
-    os.close(fd)
-    try:
-        layout.save(wb, temporary_output)
-        os.replace(temporary_output, output_path)
-    finally:
-        if os.path.exists(temporary_output):
-            os.unlink(temporary_output)
+    if output_path is None:
+        output_path = merge_outputs.publish(root, mode, khos, wb, layout.save)
+    else:
+        # Explicit destinations include comparisons and the staged Sheet2 review.
+        # A review updates the same report, without consuming a new sequence number.
+        if job.get("managed_review"):
+            wb.properties.identifier = merge_outputs.identifier(output_path.name)
+        fd, temporary_output = tempfile.mkstemp(prefix='pharmadesk-merge-', suffix='.xlsx', dir=output_path.parent)
+        os.close(fd)
+        try:
+            layout.save(wb, temporary_output)
+            os.replace(temporary_output, output_path)
+        finally:
+            Path(temporary_output).unlink(missing_ok=True)
     profile_event("LUU_FILE_KET_QUA_XONG", f"{output_path.name} | {time.perf_counter()-save_t0:.2f}s")
     profile_event("TONG_THOI_GIAN_GOP")
     log("\\nHOAN TAT")
@@ -905,6 +911,7 @@ def _render_prepared_report(job, prepared, log, profile_event):
         review["prepared"] = prepared
     if job.get("report_info") is not None:
         job["report_info"]["title"] = title_text
+        job["report_info"]["output"] = output_path
     return mode, records
 
 
@@ -929,6 +936,8 @@ def merge_reports(job, log=print):
 
 if __name__ == "__main__":
     output = os.getenv("GOP_OUT")
+    if not output:
+        merge_outputs.cleanup(Path(__file__).parent)
     merge_reports({"output": Path(__file__).parent / output} if output else {})
 elif "MERGE_JOB" in globals():
     records = merge_reports(MERGE_JOB)
