@@ -122,6 +122,34 @@ class WorkspaceUI(unittest.TestCase):
         expect(self.find('.season-scene')).to_be_empty()
         expect(self.find('.season-greeting')).to_be_hidden()
 
+    def test_christmas_eve_only_replaces_the_monthly_card_on_december_24(self):
+        self.set_local_date('2026-12-23')
+        self.choose_theme('monthly')
+        countdown = self.find('.season-scene strong')
+        expect(countdown).to_have_text('2')
+        self.set_local_date('2026-12-24')
+        header = self.find('.workspace-header[data-month="12"]')
+        expect(header).to_have_attribute('data-event', 'christmas-eve')
+        expect(header.locator('.season-greeting')).to_have_text('24/12 Đêm Noel')
+        expect(self.find('.season-scene')).to_be_visible()
+        expect(self.find('.season-scene')).to_be_empty()
+        expect(self.find('.season-scene')).to_have_attribute('aria-hidden', 'true')
+        self.set_local_date('2026-12-25')
+        expect(header.locator('.season-greeting')).to_have_text('Merry Christmas')
+        expect(countdown).to_have_text('25/12')
+        expect(self.find('.season-scene')).to_have_attribute('aria-hidden', 'false')
+
+    def test_christmas_eve_and_december_are_independent_fixed_themes(self):
+        self.set_local_date('2026-12-24')
+        self.choose_theme('december')
+        expect(self.find('.season-scene strong')).to_have_text('1')
+        self.set_local_date('2027-01-01')
+        self.choose_theme('christmas-eve')
+        self.page.reload()
+        expect(self.find('.season-greeting')).to_have_text('24/12 Đêm Noel')
+        self.choose_theme('monthly')
+        expect(self.find('.season-greeting')).to_contain_text('Happy New Year')
+
     def test_vietnamese_lunar_windows_include_two_days_before_and_end_after_the_holiday(self):
         self.choose_theme('monthly')
         for day, event in [
@@ -177,7 +205,7 @@ class WorkspaceUI(unittest.TestCase):
 
     def test_holiday_heading_and_controls_fit_narrow_windows(self):
         self.page.evaluate('document.fonts.ready')
-        for theme in ('january', 'february'):
+        for theme in ('january', 'february', 'christmas-eve'):
             self.choose_theme(theme)
             for width in (1093, 390, 320):
                 with self.subTest(theme=theme, width=width):
