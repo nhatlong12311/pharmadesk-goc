@@ -51,10 +51,11 @@
     },
   ];
 
-  const christmasEve = {
-    id: 'christmas-eve', previewMonth: 12, color: '#383965', name: 'Đêm Noel', date: '24/12',
-  };
-  const holidays = [...lunarHolidays, christmasEve];
+  const decemberHolidays = [
+    { id: 'christmas-eve', day: 24, color: '#383965', name: 'Đêm Noel' },
+    { id: 'new-years-eve', day: 31, color: '#30376c', name: 'Đêm giao thừa' },
+  ].map(theme => ({ ...theme, previewMonth: 12, date: theme.day + '/12' }));
+  const holidays = [...lunarHolidays, ...decemberHolidays];
 
   function lunarHolidayDate(holiday, year) {
     const code = holiday.dates[year - 2020];
@@ -62,7 +63,7 @@
   }
 
   function currentHoliday(now) {
-    if (now.getMonth() === 11 && now.getDate() === 24) return christmasEve;
+    if (now.getMonth() === 11) return decemberHolidays.find(theme => theme.day === now.getDate());
     const year = now.getFullYear();
     // Compare local calendar dates, including windows that cross a month boundary.
     const today = new Date(year, now.getMonth(), now.getDate());
@@ -104,6 +105,94 @@
     try { return localStorage.getItem(modeKey); } catch { return null; }
   }
 
+  // A short display above the river. The illustration still shows fireworks at rest.
+  function playFireworks() {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduced.matches || document.hidden) return;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const width = scene.clientWidth, height = scene.clientHeight;
+    const scale = Math.min(devicePixelRatio, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.scale(scale, scale);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    scene.replaceChildren(canvas);
+
+    // Time in seconds, position in the sky, radius relative to the scene, colour.
+    const bursts = [
+      [0, .62, .28, .28, '#ffc170'], [.46, .73, .22, .16, '#ff81a9'],
+      [1.08, .39, .32, .21, '#90caff'], [1.68, .55, .19, .19, '#ff90ba'],
+      [2.38, .72, .30, .22, '#ffbe78'], [2.86, .46, .27, .22, '#ff88b6'],
+      [3.14, .61, .29, .31, '#ffce78'],
+    ];
+    const launch = .42, duration = 1.27;
+    const start = performance.now();
+    function draw(now) {
+      const elapsed = (now - start) / 1000;
+      if (!canvas.isConnected || reduced.matches || document.hidden ||
+          elapsed > bursts.at(-1)[0] + launch + duration) {
+        canvas.remove();
+        return;
+      }
+      ctx.clearRect(0, 0, width, height);
+      for (const [delay, x, y, size, color] of bursts) {
+        const age = elapsed - delay;
+        if (age < 0 || age > launch + duration) continue;
+        const cx = width * (width < height * 2 ? x - .16 : x);
+        const cy = height * y;
+        const radius = Math.min(height, width * .68) * size;
+        if (age < launch) {
+          const remaining = 1 - age / launch;
+          const top = cy + (.65 * height - cy) * remaining ** 1.5;
+          const tail = ctx.createLinearGradient(0, top, 0, top + radius);
+          tail.addColorStop(0, '#fff6cc');
+          tail.addColorStop(1, color + '00');
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = tail;
+          ctx.fillRect(cx, top, 1.3, Math.min(radius, .65 * height - top));
+          continue;
+        }
+        const t = (age - launch) / duration;
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        glow.addColorStop(0, color);
+        glow.addColorStop(1, color + '00');
+        ctx.globalAlpha = .45 * (1 - t) ** 3;
+        ctx.fillStyle = glow;
+        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+        // Air resistance slows each spark while gravity bends the fading trail.
+        const distance = s => 1 - Math.exp(-4 * s);
+        const drop = s => radius * .66 * s * s;
+        const reach = distance(t), fall = drop(t);
+        const tail = Math.max(0, t - .44), mid = (tail + t) / 2;
+        const rear = distance(tail), bend = distance(mid);
+        ctx.lineWidth = Math.max(.65, radius / 53);
+        for (let i = 0; i < 64; i++) {
+          const angle = i * 2.4 + delay;
+          const speed = radius * (.78 + .22 * Math.sin(i * 17));
+          const dx = Math.cos(angle) * speed, dy = Math.sin(angle) * speed;
+          const brightness = (1 - t ** 2) * (.78 + .22 * Math.sin(i + t * 23));
+          ctx.globalAlpha = .66 * brightness;
+          ctx.strokeStyle = i % 4 ? color : '#fff4d8';
+          ctx.beginPath();
+          const xTip = cx + dx * reach, yTip = cy + dy * reach + fall;
+          ctx.moveTo(cx + dx * rear, cy + dy * rear + drop(tail));
+          ctx.lineTo(cx + dx * bend, cy + dy * bend + drop(mid));
+          ctx.lineTo(xTip, yTip);
+          ctx.stroke();
+          ctx.globalAlpha = brightness;
+          ctx.fillStyle = '#fff3ce';
+          ctx.fillRect(xTip, yTip, 1, 1);
+        }
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }
+
   function showTheme(theme, month) {
     header.dataset.month = String(month);
     document.body.style.setProperty('--season-color', theme.color);
@@ -124,6 +213,8 @@
     scene.replaceChildren();
     if (countdown) {
       scene.append(document.createElement('strong'), document.createElement('span'));
+    } else if (theme.id === 'new-years-eve') {
+      playFireworks();
     }
   }
 
@@ -186,6 +277,8 @@
   picker.querySelector('form').addEventListener('submit', event => {
     const value = event.submitter?.value;
     if (modes.has(value)) {
+      // Choosing the active scene again replays the show without a page reload.
+      if (value === 'new-years-eve' && header.dataset.event === value) playFireworks();
       selectMode(value);
       try { localStorage.setItem(modeKey, value); } catch { /* Apply in this session. */ }
     }
