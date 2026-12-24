@@ -155,7 +155,7 @@
   position: relative; background-image: var(--ornament,var(--emblem));
   background-repeat: no-repeat; background-position: right 13px center; background-size: auto 66%;
 }
-[data-month="1"] #mergeSteps li:nth-child(2),
+:is([data-month="1"], [data-event="new-years-eve"]) #mergeSteps li:nth-child(2),
 [data-month="2"] #mergeSteps li:last-child {
   --ornament: url("seasons/firework.svg");
   background-size: auto 95%;
@@ -170,11 +170,11 @@
   background: var(--season-color); color: #fff;
 }
 @media (prefers-color-scheme: light) {
-  [data-month="1"] #mergeSteps li:nth-child(2),
+  :is([data-month="1"], [data-event="new-years-eve"]) #mergeSteps li:nth-child(2),
   [data-month="2"] #mergeSteps li:last-child {
     background-image: none;
   }
-  [data-month="1"] #mergeSteps li:nth-child(2)::after,
+  :is([data-month="1"], [data-event="new-years-eve"]) #mergeSteps li:nth-child(2)::after,
   [data-month="2"] #mergeSteps li:last-child::after {
     content: ""; position: absolute; inset: 0 11px 0 auto; width: 38px;
     pointer-events: none; background: var(--ornament) center/contain no-repeat;
@@ -352,6 +352,11 @@ body:has(.workspace-header[data-countdown]) .slip-toolbar {
   --scene: url("seasons/christmas-eve.webp"); --sky-color: #202047;
   --emblem: url("seasons/card-star.webp"); --middle: url("seasons/winter-fir.webp"); --end: url("seasons/winter-presents.webp");
 }
+[data-event="new-years-eve"] {
+  --scene: url("seasons/new-years-eve.webp"); --sky-color: #151a46;
+  --scene-position: 80% 24%;
+  --emblem: url("seasons/sparks.svg"); --middle: url("seasons/firework.svg"); --end: url("seasons/midnight.svg");
+}
 
 .workspace-header[data-event] {
   --festival-sky: linear-gradient(109deg, color-mix(in srgb, var(--season-color) 77%, #100c18), var(--season-color) 75%);
@@ -442,26 +447,38 @@ body:has(.workspace-header[data-countdown]) .slip-toolbar {
   .workspace-header[data-event] .banner-text { padding-block: 9px; }
 }
 
-/* Christmas Eve. Keep the controls together to leave the town square in view. */
-html:has(.workspace-header[data-event="christmas-eve"]) { --desktop: #e1e2f1; }
-body:has(.workspace-header[data-event="christmas-eve"]) {
+/* The two December holidays share a panoramic scene beside the controls. */
+html:has(.workspace-header[data-month="12"][data-event]) { --desktop: #e1e2f1; }
+body:has(.workspace-header[data-month="12"][data-event]) {
   --glass: var(--surface-container-low); --glass-edge: var(--line);
 }
 @media (prefers-color-scheme: dark) {
-  html:has(.workspace-header[data-event="christmas-eve"]) { --desktop: #131422; }
-  body:has(.workspace-header[data-event="christmas-eve"]) {
+  html:has(.workspace-header[data-month="12"][data-event]) { --desktop: #131422; }
+  body:has(.workspace-header[data-month="12"][data-event]) {
     --pri: #ffdda2; --line: #494961; --mute: #c5c4d7; --on-chip: #f1eefb;
   }
 }
-.workspace-header[data-event="christmas-eve"] {
+.workspace-header[data-month="12"][data-event] {
   --festival-sky: linear-gradient(110deg, #191a3c, #333467 50%, #474572);
   --festival-edge: #ffdda2;
 }
-.workspace-header[data-event="christmas-eve"] .module-banner {
+.workspace-header[data-month="12"][data-event="new-years-eve"] {
+  --festival-sky: linear-gradient(110deg, #101537, #232951 50%, #473763);
+}
+[data-event="new-years-eve"] .season-scene canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+[data-event="new-years-eve"] .module-banner::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  background: url("seasons/snow.svg") 0 0 / 225px auto;
+  mask-image: linear-gradient(90deg, transparent 10%, #0008 44%, transparent 66%);
+}
+[data-event="new-years-eve"] #mergeSteps li:last-child { background-size: auto 80%; background-position: right 9px bottom; }
+.workspace-header[data-month="12"][data-event] .module-banner {
   --art-width: 54%;
   border-color: #43416c;
 }
-.workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) {
+.workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) clamp(40%, 100% - 480px, var(--art-width));
   grid-template-areas: "title art" "tools art";
 }
@@ -475,58 +492,63 @@ body:has(.workspace-header[data-event="christmas-eve"]) {
   [data-event="christmas-eve"] .module-banner::after { animation: snowfall 4.8s ease-out; }
   @keyframes snowfall { from { transform: translateY(-88px); } }
 }
-[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) .banner-text {
+[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) .banner-text {
   align-self: end; padding-bottom: 0;
 }
-[data-event="christmas-eve"] .merge-context:not([hidden]) .session-tools {
+[data-month="12"][data-event] .merge-context:not([hidden]) .session-tools {
   place-self: start; justify-content: flex-start; margin: 0;
   padding-block: 12px 16px;
   --mute: #e1e2f4; --line: #dddffb61;
 }
-.workspace-header[data-event="christmas-eve"] .season-scene {
+.workspace-header[data-month="12"][data-event] .season-scene {
   align-self: stretch; height: auto; min-height: clamp(140px,13vw,194px);
-  background: var(--scene) 75% center / cover no-repeat;
+  background: var(--scene) var(--scene-position, 75% center) / cover no-repeat;
   mask-image: linear-gradient(90deg, transparent, black 31%);
 }
-.workspace-header[data-event="christmas-eve"] .season-greeting {
+.workspace-header[data-month="12"][data-event] .season-greeting {
   font-weight: 750; font-size: clamp(15px,1.3vw,18px); letter-spacing: .02em;
 }
-[data-event="christmas-eve"] .season-greeting span {
+[data-month="12"][data-event] .season-greeting span {
   color: #ffe3ad; border-color: #ffcf815e; background: #ffcf8112; font-size: .78em;
 }
-[data-event="christmas-eve"] .season-greeting::after {
+[data-month="12"][data-event] .season-greeting::after {
   content: ""; width: 50px; height: 15px;
   background: url("seasons/sparks.svg") right center / contain no-repeat,
               linear-gradient(90deg, #ffdea58c, #ffdea530) left center / 30px 1px no-repeat;
 }
 @media (max-width: 880px) {
-  .workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) {
     grid-template-columns: minmax(0, 1fr) 51%;
   }
 }
 @media (max-width: 650px) {
-  .workspace-header[data-event="christmas-eve"] .module-banner,
-  .workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month="12"][data-event] .module-banner,
+  .workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) {
     grid-template-columns: minmax(0, 1fr) 43%;
   }
-  .workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) {
+  .workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) {
     grid-template-areas: "title art" "tools tools";
   }
-  [data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) .banner-text {
+  [data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) .banner-text {
     align-self: center; padding-block: 10px;
   }
-  .workspace-header[data-event="christmas-eve"] .season-scene,
-  .workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) .season-scene {
+  .workspace-header[data-month="12"][data-event] .season-scene,
+  .workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) .season-scene {
     align-self: stretch; min-height: 100px; height: auto;
-    background-position: 73% center;
+    background-position: var(--scene-position, 73% center);
     mask-image: linear-gradient(90deg, transparent, black 32%);
   }
-  .workspace-header[data-event="christmas-eve"] .module-banner:has(.merge-context:not([hidden])) .season-scene {
+  .workspace-header[data-month="12"][data-event] .module-banner:has(.merge-context:not([hidden])) .season-scene {
     mask-image: linear-gradient(90deg, transparent, black 32%), linear-gradient(0deg, transparent, black 20%);
   }
-  [data-event="christmas-eve"] .merge-context:not([hidden]) .session-tools { padding-block: 4px 12px; }
-  .workspace-header[data-event="christmas-eve"] .season-greeting { font-size: 13px; }
-  [data-event="christmas-eve"] .season-greeting::after { display: none; }
+  [data-month="12"][data-event] .merge-context:not([hidden]) .session-tools { padding-block: 4px 12px; }
+  .workspace-header[data-month="12"][data-event] .season-greeting { font-size: 13px; }
+  [data-month="12"][data-event] .season-greeting::after { display: none; }
+  /* The left-hand fireworks in the panorama are cropped on phones. */
+  [data-event="new-years-eve"] .season-scene::before {
+    content: ""; position: absolute; inset: 0;
+    background: var(--middle) 24% 3% / auto 52px no-repeat;
+  }
 }
 
 /* Theme chooser. The same artwork and colours are used in the cards and banner. */
@@ -590,19 +612,18 @@ button.logo { min-height: 0; padding: 0; }
 .holiday-heading { margin-top: 2px; }
 .holiday-heading h3 { margin: 0; font-size: 15px; white-space: nowrap; }
 .holiday-heading p { margin: 0; font-size: 12px; color: var(--mute); }
-#holidayChoices { grid-template-columns: repeat(3,minmax(0,1fr)); }
 #holidayChoices .theme-sample { height: 64px; }
 .theme-sample[data-event="christmas-eve"] { background-size: cover; background-position: 75% center; }
+.theme-sample[data-event="new-years-eve"] { background-size: cover; background-position: 60% 20%; }
 @media (max-width: 749px) {
   .theme-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #holidayChoices { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .theme-picker { padding: 14px; }
   .holiday-heading { display: block; }
   .holiday-heading p { margin-top: 3px; }
 }
 @media (max-width: 540px) {
-  .theme-grid, #holidayChoices { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-  [value="christmas-eve"] { grid-column: 1 / -1; }
-  #holidayChoices [value="christmas-eve"] .theme-sample { height: clamp(72px, 23vw, 120px); }
+  .theme-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .theme-picker form { gap: 10px; }
   .theme-modes button { gap: 5px; padding: 6px 2px; }
   .theme-choice { font-size: 13px; }

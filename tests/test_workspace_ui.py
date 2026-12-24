@@ -1,4 +1,5 @@
 """Exercise the shipped workspace in Chromium without touching any real pharmacy data."""
+import re
 import shutil
 import unittest
 from pathlib import Path
@@ -139,14 +140,47 @@ class WorkspaceUI(unittest.TestCase):
         expect(countdown).to_have_text('25/12')
         expect(self.find('.season-scene')).to_have_attribute('aria-hidden', 'false')
 
-    def test_christmas_eve_and_december_are_independent_fixed_themes(self):
+    def test_new_years_eve_between_december_and_january(self):
+        self.page.emulate_media(reduced_motion='reduce')
+        self.set_local_date('2026-12-30')
+        self.choose_theme('monthly')
+        expect(self.find('.season-scene strong')).to_have_text('25/12')
+        self.set_local_date('2026-12-31')
+        header = self.find('.workspace-header[data-month="12"]')
+        expect(header).to_have_attribute('data-event', 'new-years-eve')
+        expect(header.locator('.season-greeting')).to_have_text('31/12 Đêm giao thừa')
+        scene = header.locator('.season-scene')
+        expect(scene).to_be_visible()
+        expect(scene).to_be_empty()
+        expect(scene).to_have_attribute('aria-hidden', 'true')
+        self.set_local_date('2027-01-01')
+        expect(self.find('[data-month="1"] .season-greeting')).to_have_text('Happy New Year 2027')
+
+    def test_fireworks_stop_and_can_be_replayed(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.page.clock.install()
+        self.choose_theme('new-years-eve')
+        fireworks = self.find('.season-scene canvas')
+        expect(fireworks).to_be_visible()
+        self.page.clock.fast_forward(5000)
+        expect(fireworks).to_have_count(0)
+        self.choose_theme('new-years-eve')
+        expect(fireworks).to_be_visible()
+        self.page.emulate_media(reduced_motion='reduce')
+        expect(fireworks).to_have_count(0)
+        expect(self.find('.season-scene')).to_be_visible()
+
+    def test_december_and_its_holidays_are_independent_fixed_themes(self):
         self.set_local_date('2026-12-24')
         self.choose_theme('december')
         expect(self.find('.season-scene strong')).to_have_text('1')
+        self.set_local_date('2026-12-31')
+        expect(self.find('.season-scene strong')).to_have_text('25/12')
         self.set_local_date('2027-01-01')
-        self.choose_theme('christmas-eve')
-        self.page.reload()
-        expect(self.find('.season-greeting')).to_have_text('24/12 Đêm Noel')
+        for theme, greeting in [('christmas-eve', '24/12 Đêm Noel'), ('new-years-eve', '31/12 Đêm giao thừa')]:
+            self.choose_theme(theme)
+            self.page.reload()
+            expect(self.find('.season-greeting')).to_have_text(greeting)
         self.choose_theme('monthly')
         expect(self.find('.season-greeting')).to_contain_text('Happy New Year')
 
@@ -205,7 +239,7 @@ class WorkspaceUI(unittest.TestCase):
 
     def test_holiday_heading_and_controls_fit_narrow_windows(self):
         self.page.evaluate('document.fonts.ready')
-        for theme in ('january', 'february', 'christmas-eve'):
+        for theme in ('january', 'february', 'christmas-eve', 'new-years-eve'):
             self.choose_theme(theme)
             for width in (1093, 390, 320):
                 with self.subTest(theme=theme, width=width):
@@ -217,6 +251,22 @@ class WorkspaceUI(unittest.TestCase):
                                     title['x'] + title['width'] <= tools['x'] + 1)
                     self.find('#openDrugCatalog').click(trial=True)
                     self.find('#openSlipDemo').click(trial=True)
+
+    def test_department_schedule_opens_in_a_new_tab_without_losing_form_data(self):
+        self.find('#tabTru').click()
+        self.find('#testKhoa').fill('Khoa nội')
+        link = self.find('.topbar').get_by_role('link', name=re.compile('^Lịch công tác khoa'))
+        # The first navigation of a new tab bypasses page-level routes.
+        context = self.page.context
+        context.route('**/*', lambda route: route.fulfill(content_type='text/html', body='<title>Lịch</title>'))
+        with context.expect_page(timeout=5000) as opened:
+            link.click()
+        schedule = opened.value
+        self.addCleanup(schedule.close)
+        expect(schedule).to_have_url('https://lich-cong-tac-khoa-duoc-business.pliantmyrrh16.chatgpt.site/#trang-chu')
+        self.assertTrue(schedule.evaluate("window.opener === null && document.referrer === ''"))
+        expect(self.find('#testKhoa')).to_be_visible()
+        expect(self.find('#testKhoa')).to_have_value('Khoa nội')
 
     def test_cleanup_cancel_and_escape_never_confirm_a_previous_deletion(self):
         page = self.page

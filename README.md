@@ -9,11 +9,16 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 Bấm **dấu cộng trên logo PharmaDesk** ở góc trên bên trái để mở [bảng chọn giao diện](docs/giao-dien-theo-thang.png).
 
 - **Theo tháng** tự đổi theo ngày trên máy. Ngày 24/12, ứng dụng hiện [Đêm Noel](docs/dem-noel.png) với phố phủ tuyết và cây thông lên đèn. Sang ngày 25/12, thiệp Giáng sinh của tháng 12 trở lại.
+- Ngày 31/12, **Theo tháng** hiện [Đêm giao thừa](docs/dem-giao-thua.png) với pháo hoa bên tháp đồng hồ. Sang ngày 01/01, giao diện chuyển sang **Happy New Year**. Để xem lại pháo hoa, chọn lại **Dịp lễ → Đêm giao thừa**. Khi bật chế độ giảm chuyển động trên máy, bạn sẽ thấy tranh tĩnh.
 - Với Giỗ Tổ Hùng Vương (10/3 âm lịch) và Tết Trung thu (15/8 âm lịch), chế độ **Theo tháng** hiện tranh riêng từ hai ngày trước lễ đến hết ngày lễ.
 - **Chọn một tháng hoặc một dịp lễ** để giữ cố định giao diện đó. Ví dụ, chọn **Dịp lễ → Đêm Noel** để dùng quanh năm hoặc **Tháng 12** để giữ thiệp và bộ đếm ngày đến Noel. Trình duyệt ghi nhớ lựa chọn của bạn.
 - **Mặc định** tắt trang trí theo mùa.
 
-Lịch hai ngày lễ âm lịch được lưu sẵn cho các năm 2020–2099. Ngoài khoảng này, ứng dụng vẫn đổi theo tháng dương lịch. Hình trang trí và lịch đều dùng được khi không có mạng.
+Lịch hai ngày lễ âm lịch được lưu sẵn cho các năm 2020–2099. Ngoài khoảng này, ứng dụng vẫn đổi theo tháng dương lịch. Hình trang trí và lịch ngày lễ đều dùng được khi không có mạng.
+
+### Lịch công tác khoa
+
+Bấm **Lịch công tác** cạnh tên PharmaDesk để mở lịch Khoa Dược trong thẻ mới. Khi cửa sổ hẹp, nút hiển thị chữ **Lịch** hoặc chỉ còn biểu tượng lịch. Trang lịch cần kết nối mạng. Bạn có thể quay lại thẻ PharmaDesk để tiếp tục phần đang nhập.
 
 ### Ngủ xuất phiếu
 
