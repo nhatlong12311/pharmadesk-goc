@@ -8,8 +8,9 @@ Nhánh `main` là bản PharmaDesk gốc đã tối ưu và làm sạch. Bạn c
 
 Bấm **dấu cộng trên logo PharmaDesk** ở góc trên bên trái để mở [bảng chọn giao diện](docs/giao-dien-theo-thang.png).
 
-- **Theo tháng** tự đổi theo ngày trên máy. Từ hai ngày trước Giỗ Tổ Hùng Vương (10/3 âm lịch) hoặc Tết Trung thu (15/8 âm lịch) đến hết ngày lễ, ứng dụng dùng tranh riêng cho dịp đó rồi tự trở về chủ đề tháng.
-- **Chọn một tháng hoặc một dịp lễ** để giữ cố định giao diện đó. Ứng dụng ghi nhớ lựa chọn trong trình duyệt.
+- **Theo tháng** tự đổi theo ngày trên máy. Ngày 24/12, ứng dụng hiện [Đêm Noel](docs/dem-noel.png) với phố phủ tuyết và cây thông lên đèn. Sang ngày 25/12, thiệp Giáng sinh của tháng 12 trở lại.
+- Với Giỗ Tổ Hùng Vương (10/3 âm lịch) và Tết Trung thu (15/8 âm lịch), chế độ **Theo tháng** hiện tranh riêng từ hai ngày trước lễ đến hết ngày lễ.
+- **Chọn một tháng hoặc một dịp lễ** để giữ cố định giao diện đó. Ví dụ, chọn **Dịp lễ → Đêm Noel** để dùng quanh năm hoặc **Tháng 12** để giữ thiệp và bộ đếm ngày đến Noel. Trình duyệt ghi nhớ lựa chọn của bạn.
 - **Mặc định** tắt trang trí theo mùa.
 
 Lịch hai ngày lễ âm lịch được lưu sẵn cho các năm 2020–2099. Ngoài khoảng này, ứng dụng vẫn đổi theo tháng dương lịch. Hình trang trí và lịch đều dùng được khi không có mạng.
@@ -98,6 +99,7 @@ py -3.12 -m venv .venv
 | Phần cần sửa | Tệp |
 | --- | --- |
 | Giao diện, bố cục và chuyển động | `ui/index.html`, `ui/assets/workspace.css` |
+| Giao diện theo tháng và dịp lễ | `ui/assets/seasonal.js`, `ui/assets/seasonal.css`, `ui/assets/seasons/` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
 | Tra cứu và sửa tên hiển thị, phân nhóm dùng chung | `catalog_store.py`, `ui/assets/catalog-editor.js`, `ui/assets/catalog-editor.css` |

@@ -22,7 +22,7 @@
   // Gregorian MMDD for the non-leap lunar months in Vietnam (UTC+7), 2020–2099.
   // Cross-checked with @lunar-calendar/sdk 0.2.0 and @tuquet/lunar 0.1.0.
   // Intl's Chinese calendar can differ by a day. Outside this range use the regular month.
-  const holidays = [
+  const lunarHolidays = [
     {
       id: 'hung-kings', previewMonth: 4, color: '#795328', name: 'Giỗ Tổ Hùng Vương', date: '10/03 âm lịch',
       dates: [
@@ -51,18 +51,24 @@
     },
   ];
 
-  function holidayDate(holiday, year) {
+  const christmasEve = {
+    id: 'christmas-eve', previewMonth: 12, color: '#383965', name: 'Đêm Noel', date: '24/12',
+  };
+  const holidays = [...lunarHolidays, christmasEve];
+
+  function lunarHolidayDate(holiday, year) {
     const code = holiday.dates[year - 2020];
     return code ? new Date(year, Math.floor(code / 100) - 1, code % 100) : null;
   }
 
   function currentHoliday(now) {
+    if (now.getMonth() === 11 && now.getDate() === 24) return christmasEve;
     const year = now.getFullYear();
     // Compare local calendar dates, including windows that cross a month boundary.
     const today = new Date(year, now.getMonth(), now.getDate());
     const inTwoDays = new Date(year, now.getMonth(), now.getDate() + 2);
-    return holidays.find(holiday => {
-      const date = holidayDate(holiday, year);
+    return lunarHolidays.find(holiday => {
+      const date = lunarHolidayDate(holiday, year);
       return date && today <= date && date <= inTwoDays;
     });
   }
@@ -86,9 +92,9 @@
   }
 
   const monthChoices = picker.querySelector('#monthChoices');
-  const lunarChoices = picker.querySelector('#lunarChoices');
+  const holidayChoices = picker.querySelector('#holidayChoices');
   months.forEach((theme, i) => addChoice(monthChoices, theme, 'Tháng ' + (i + 1), theme.name));
-  holidays.forEach(theme => addChoice(lunarChoices, theme, theme.name, theme.date));
+  holidays.forEach(theme => addChoice(holidayChoices, theme, theme.name, theme.date));
   const choices = picker.querySelectorAll('.theme-choice');
   const modes = new Set(Array.from(choices, choice => choice.value));
   let mode;
@@ -112,9 +118,11 @@
     } else {
       delete header.dataset.event;
     }
-    scene.setAttribute('aria-hidden', String(month !== 12));
+    const countdown = theme.id === 'december';
+    header.toggleAttribute('data-countdown', countdown);
+    scene.setAttribute('aria-hidden', String(!countdown));
     scene.replaceChildren();
-    if (month === 12) {
+    if (countdown) {
       scene.append(document.createElement('strong'), document.createElement('span'));
     }
   }
@@ -124,6 +132,7 @@
     if (mode === 'default') {
       delete header.dataset.month;
       delete header.dataset.event;
+      header.removeAttribute('data-countdown');
       document.body.style.removeProperty('--season-color');
       scene.replaceChildren();
       scene.setAttribute('aria-hidden', 'true');
@@ -145,7 +154,7 @@
       const year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
       greeting.textContent = theme.name + ' ' + year;
     }
-    if (month === 12) {
+    if (theme.id === 'december') {
       const days = now.getMonth() === 11 ? 25 - now.getDate() : 0;
       scene.firstElementChild.textContent = days > 0 ? String(days) : '25/12';
       scene.lastElementChild.textContent = days > 0 ? 'ngày đến Noel' : 'Giáng sinh';
@@ -166,9 +175,9 @@
 
   document.querySelector('#chooseTheme').addEventListener('click', () => {
     const year = new Date().getFullYear();
-    for (const holiday of holidays) {
-      const date = holidayDate(holiday, year);
-      const detail = lunarChoices.querySelector(`[value="${holiday.id}"] small`);
+    for (const holiday of lunarHolidays) {
+      const date = lunarHolidayDate(holiday, year);
+      const detail = holidayChoices.querySelector(`[value="${holiday.id}"] small`);
       detail.textContent = date ? holiday.date + ' · ' + date.toLocaleDateString('vi-VN') : holiday.date;
     }
     picker.showModal();
