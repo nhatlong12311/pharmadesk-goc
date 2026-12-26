@@ -446,10 +446,17 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   </form>
 </dialog>
 <dialog id="drugCatalogDialog" aria-labelledby="drugCatalogTitle" aria-describedby="drugCatalogIntro">
-  <div class="drug-catalog-heading">
-    <div><h2 id="drugCatalogTitle">Danh mục thuốc</h2><p id="drugCatalogIntro">Tên hiển thị và phân nhóm dùng chung cho Tổng hợp phiếu và Trừ tổng.</p></div>
-    <button class="ghost" id="drugCatalogClose" type="button">Đóng</button>
-  </div>
+  <header>
+    <div class="drug-catalog-heading">
+      <div><h2 id="drugCatalogTitle">Danh mục thuốc</h2><p id="drugCatalogIntro">Tên hiển thị và phân nhóm dùng chung cho Tổng hợp phiếu và Trừ tổng.</p></div>
+      <button class="ghost" id="catalogSyncOpen" type="button" aria-haspopup="dialog" aria-controls="catalogSyncDialog">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 0 1 15-6l2 2m0-5v5h-5m6 6a9 9 0 0 1-15 6l-2-2m0 5v-5h5"/></svg>
+        Đồng bộ
+      </button>
+      <button class="ghost" id="drugCatalogClose" type="button">Đóng</button>
+    </div>
+    <p id="catalogSyncBanner" role="status" hidden></p>
+  </header>
   <div class="drug-catalog-body">
     <section class="drug-catalog-browser" aria-label="Tìm và chọn thuốc">
       <label for="drugCatalogSearch">Tìm mã dược hoặc tên thuốc</label>
@@ -499,6 +506,53 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       </form>
     </section>
   </div>
+</dialog>
+<dialog id="catalogSyncDialog" aria-labelledby="catalogSyncTitle">
+  <form id="catalogSyncForm">
+    <header>
+      <h2 id="catalogSyncTitle">Đồng bộ danh mục</h2>
+      <button class="ghost" id="catalogSyncClose" type="button">Đóng</button>
+    </header>
+    <fieldset id="catalogSyncOptions">
+      <legend>Vai trò của máy này</legend>
+      <div class="catalog-sync-roles">
+        <label><input type="radio" name="syncRole" value="off" checked>Tắt</label>
+        <label><input type="radio" name="syncRole" value="publish">Máy chủ</label>
+        <label><input type="radio" name="syncRole" value="receive">Máy nhận</label>
+      </div>
+      <p id="catalogSyncHint"></p>
+      <p id="catalogSyncRevoke" hidden>Tắt hoặc đổi vai trò máy chủ sẽ hủy quyền của mọi máy nhận. Sau này bạn cần ghép từng máy lại. Thoát PharmaDesk bình thường vẫn giữ kết nối đã ghép.</p>
+      <div id="catalogSyncServer" hidden>
+        <strong>Địa chỉ IP máy chủ</strong>
+        <output id="catalogSyncAddresses"></output>
+        <div class="catalog-sync-pair">
+          <output id="catalogSyncPairCode" aria-label="Mã ghép"></output>
+          <button class="ghost" id="catalogSyncPair" type="button">Tạo mã ghép</button>
+        </div>
+        <p>Nhập IP và mã trên máy nhận. Mỗi mã dùng một lần trong 10 phút. Tạo mã riêng cho từng máy.</p>
+      </div>
+      <div id="catalogSyncReceiver" hidden>
+        <label>IP máy chủ
+          <input type="text" id="catalogSyncHost" autocomplete="off" maxlength="15" spellcheck="false" placeholder="192.168.1.10" required>
+        </label>
+        <label>Mã ghép
+          <input type="text" id="catalogSyncCode" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" placeholder="8 chữ số" required>
+        </label>
+        <p id="catalogSyncPairHint"></p>
+      </div>
+      <p id="catalogSyncNetwork">Kiểm tra IP máy chủ trên mạng nội bộ tin cậy. Nếu Windows hỏi, chỉ cho phép kết nối trên mạng riêng.</p>
+    </fieldset>
+    <div id="catalogSyncInfo" hidden>
+      <p id="catalogSyncStatus" role="status"></p>
+      <p id="catalogSyncLast"></p>
+      <details id="catalogSyncSkipped" hidden><summary></summary><p></p></details>
+    </div>
+    <p id="catalogSyncError" role="alert" hidden></p>
+    <footer>
+      <button class="ghost" id="catalogSyncNow" type="button" hidden>Đồng bộ ngay</button>
+      <button class="go" id="catalogSyncSave" type="submit" disabled>Lưu cài đặt</button>
+    </footer>
+  </form>
 </dialog>
 <dialog id="cleanupDialog" aria-labelledby="cleanupTitle" aria-describedby="cleanupWarning cleanupCounts">
   <form method="dialog">
@@ -1841,6 +1895,7 @@ async function runTestCompare(){
 }
 </script>
 <script src="/ui/assets/slip-workspace.js"></script>
+<script src="/ui/assets/catalog-sync.js"></script>
 <script src="/ui/assets/catalog-editor.js"></script>
 </body>
 </html>

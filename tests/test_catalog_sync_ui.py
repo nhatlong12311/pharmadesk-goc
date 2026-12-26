@@ -1,0 +1,134 @@
+"""Two disposable PharmaDesk installations, with both web and HTTPS traffic on loopback."""
+from functools import partial
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import time
+import unittest
+
+from openpyxl import Workbook
+
+try:
+    from playwright.sync_api import expect, sync_playwright
+except ImportError:
+    sync_playwright = None
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def serve(folder, port):
+    # Isolate app.py's per-installation globals, worker thread, and Windows settings.
+    os.environ['LOCALAPPDATA'] = str(folder / 'profile')
+    sys.path[:0] = [str(folder), str(ROOT)]
+    import app
+    import catalog_lan as lan
+    import catalog_sync
+    from werkzeug.serving import make_server
+
+    catalog_sync.INTERVAL = 1
+    lan.addresses = lambda: ['127.0.0.1']
+    class LocalServer(lan.Server):
+        def start(self):
+            super().start()
+            (folder / 'lan-port').write_text(str(self.port))
+
+    lan.Server = partial(LocalServer, port=0)
+    lan.pair = partial(lan.pair, port=port)
+    lan.pull = partial(lan.pull, port=port)
+    app.catalog_sync.start()
+    server = make_server('127.0.0.1', 0, app.app, threaded=True)
+    Thread(target=server.serve_forever, daemon=True).start()
+    (folder / 'web-port').write_text(str(server.server_port))
+    # Quit cleanly even if a Windows virtualenv launches Python via a wrapper.
+    sys.stdin.buffer.read(1)
+    server.shutdown()
+    server.server_close()
+
+
+@unittest.skipUnless(sync_playwright, 'Browser tests require Playwright and Chromium')
+class CatalogSyncUI(unittest.TestCase):
+    def installation(self, browser, port=0):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        shutil.copy2(ROOT / 'app.py', folder)
+        shutil.copytree(ROOT / 'ui', folder / 'ui')
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = 'Sheet2'
+        for col, title, value in [(2, 'MÃ', 'T001'), (3, 'TÊN DƯỢC', 'Thuốc thử'), (6, 'HÀM LƯỢNG', '10mg'),
+                                  (9, 'ĐVT', 'Viên'), (15, 'PHÂN NHÓM', 'Nhóm cũ')]:
+            sheet.cell(1, col, title)
+            sheet.cell(2, col, value)
+        workbook.save(folder / 'Mau tong.xlsx')
+        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--serve', str(folder), str(port)],
+                                cwd=folder, stdin=subprocess.PIPE)
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(proc.stdin.close)
+        ready = folder / 'web-port'
+        deadline = time.monotonic() + 25
+        while not ready.exists() or not ready.stat().st_size:
+            self.assertIsNone(proc.poll(), 'Local PharmaDesk stopped during startup')
+            self.assertLess(time.monotonic(), deadline, 'Local PharmaDesk did not start')
+            time.sleep(.1)
+        if not port:
+            self.lan_port = folder / 'lan-port'
+        page = browser.new_page(viewport={'width': 390 if port else 1366, 'height': 780})
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:' + ready.read_text())
+        page.locator('#openDrugCatalog').click()
+        page.locator('#drugCatalogResults [data-code="T001"]').click()
+        page.locator('#catalogSyncOpen').click()
+        return page
+
+    def test_pair_and_auto_refresh_selected_drug(self):
+        driver = sync_playwright().start()
+        self.addCleanup(driver.stop)
+        executable = shutil.which('chromium') or driver.chromium.executable_path
+        if not Path(executable).is_file():
+            self.skipTest('Chromium is not installed')
+        browser = driver.chromium.launch(executable_path=executable)
+        self.addCleanup(browser.close)
+        master = self.installation(browser)
+        master.locator('[name=syncRole][value=publish]').check()
+        master.locator('#catalogSyncSave').click()
+        master.locator('#catalogSyncPair').click()
+        code = master.locator('#catalogSyncPairCode')
+        expect(code).to_have_text(re.compile(r'^\d{8}$'))
+        pin = code.text_content()
+        master.locator('#catalogSyncClose').click()
+        expect(code).to_be_empty()
+
+        receiver = self.installation(browser, int(self.lan_port.read_text()))
+        receiver.locator('[name=syncRole][value=receive]').check()
+        receiver.locator('#catalogSyncHost').fill('127.0.0.1')
+        receiver.locator('#catalogSyncCode').fill(pin)
+        receiver.locator('#catalogSyncSave').click()
+        expect(receiver.locator('#catalogSyncNow')).to_be_visible()
+        expect(receiver.locator('#catalogSyncCode')).to_have_value('')
+        expect(receiver.locator('#drugCatalogGroup')).to_be_disabled()
+
+        master.locator('#drugCatalogName').fill('Tên dùng chung')
+        master.locator('#drugCatalogName').press('Control+a')
+        master.locator('#drugCatalogBold').click()
+        master.locator('#drugCatalogGroup').fill('Nhóm mới')
+        master.locator('#drugCatalogSave').click()
+        expect(master.locator('#drugCatalogNotice')).to_contain_text('Đã lưu')
+        # The receiver stays on its selected drug without using the manual sync button.
+        expect(receiver.locator('#drugCatalogGroup')).to_have_value('Nhóm mới', timeout=15000)
+        receiver.locator('#catalogSyncClose').click()
+        expect(receiver.locator('#drugCatalogName strong')).to_have_text('Tên dùng chung')
+        expect(receiver.locator('#drugCatalogName')).to_have_attribute('contenteditable', 'false')
+        expect(receiver.locator('#drugCatalogSave')).to_be_disabled()
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--serve']:
+        serve(Path(sys.argv[2]), int(sys.argv[3]))
+    else:
+        unittest.main()

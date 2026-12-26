@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 required = {
     "flask": "flask",
+    "cryptography": "cryptography",
     "pandas": "pandas",
     "openpyxl": "openpyxl",
     "xlrd": "xlrd",

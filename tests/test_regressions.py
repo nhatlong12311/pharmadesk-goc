@@ -1725,6 +1725,64 @@ class Regressions(unittest.TestCase):
                 thread.join()
                 server.server_close()
 
+    def test_catalog_sync_uses_local_session_and_receiver_is_read_only(self):
+        module = self.appmod
+        base = '/api/catalog/sync'
+        for action in ['/config', '/pair', '/now']:
+            self.assertEqual(self.client.post(base + action, json={}).status_code, 403)
+            self.assertEqual(self.post(base + action, json={}, headers={'Origin': 'https://other.invalid'}).status_code, 403)
+        with self.editable_catalog() as root:
+            path = root / 'Mau tong.xlsx'
+            original = path.read_bytes()
+            service = module.CatalogSync(path, root / 'settings', module._apply_received_catalog)
+            with patch.object(module, 'catalog_sync', service):
+                self.assertEqual(self.client.get(base).json['role'], 'off')
+                self.assertEqual(self.post(base + '/pair', json={}).status_code, 400)
+                self.assertEqual(self.post(base + '/config', json={'role': 'unknown'}).status_code, 400)
+                peer = {'host': '192.168.1.12', 'token': 'test-read-key', 'fingerprint': 'test-pin'}
+                with patch('catalog_lan.pair', return_value=peer):
+                    paired = self.post(base + '/config', json={'role': 'receive', 'host': peer['host'], 'code': '01234567'})
+                for response in (paired, self.client.get(base), self.post(base + '/now', json={})):
+                    self.assertEqual(response.json['role'], 'receive')
+                    self.assertNotIn('test-read-key', response.text)
+                    self.assertNotIn('test-pin', response.text)
+                    self.assertNotIn('01234567', response.text)
+                edit = dict(revision=self.catalog_get('NS001')['revision'], code='NS001', name='Tên mới', group='2.3')
+                self.assertEqual(self.post('/api/catalog/drugs', json=edit).status_code, 403)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(self.post(base + '/config', json={'role': 'off'}).json['role'], 'off')
+                self.assertTrue(self.post('/api/catalog/drugs', json=edit).json['ok'])
+                self.assertNotIn('test-read-key', service.config.read_text(encoding='utf8'))
+
+    def test_catalog_sync_defers_while_merging_reviewing_or_updating(self):
+        import rpt_test
+        module = self.appmod
+        review = {'revision': 'r1', 'catalog': {'items': [{'code': 'Other'}]}, 'preview': {'retained': True}}
+        with self.editable_catalog() as root, patch.object(module, '_slip_review', review):
+            path = root / 'Mau tong.xlsx'
+            original = path.read_bytes()
+            revision = self.catalog_get('NS001')['revision']
+
+            def apply():
+                return module._apply_received_catalog(path, revision, [{'code': 'NS001', 'group': '2.4'}])
+
+            self.assertIsNone(apply())
+            self.post('/api/slips/review-done', json={'revision': 'stale'})
+            self.assertIsNone(apply())
+            self.post('/api/slips/review-done', json={'revision': 'r1'})
+            with module.LOCK:
+                self.assertIsNone(apply())
+            with rpt_test.LOCK:
+                self.assertIsNone(apply())
+            with patch.object(module, '_updating', True):
+                self.assertIsNone(apply())
+            self.assertEqual(path.read_bytes(), original)
+            self.assertTrue(apply()['changed'])
+            self.assertEqual(module._active_posts, 0)
+            self.assertEqual(self.catalog_get('NS001')['items'][0]['group'], '2.4')
+            self.assertTrue(module._slip_review['preview']['retained'])
+            self.assertEqual(path.with_suffix('.xlsx.bak').read_bytes(), original)
+
     def test_catalog_rejects_stale_revision_unknown_code_and_invalid_input(self):
         with self.editable_catalog() as root:
             template = root / 'Mau tong.xlsx'

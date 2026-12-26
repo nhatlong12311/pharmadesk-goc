@@ -66,9 +66,37 @@ function readDrugName(editor) {
   let debounce = null;
   let searching = null;
   let lastTrigger = null;
+  let receiving = false;
+  let refreshSelected = false;
 
   const dirty = () => !!selected && (JSON.stringify(readDrugName(name)) !== JSON.stringify(selected.item.name_runs)
     || group.value !== selected.item.group);
+
+  const refreshSync = initCatalogSync(dirty, (status, updated) => {
+    const wasReceiving = receiving;
+    receiving = status.role === 'receive';
+    const banner = $('catalogSyncBanner');
+    banner.hidden = status.role === 'off';
+    const text = (receiving
+      ? 'Máy nhận · Chỉ xem. Sửa tên và phân nhóm trên máy chủ.'
+      : 'Máy chủ · Giữ PharmaDesk mở để các máy nhận cập nhật.')
+      + (status.tone === 'error' ? ' Mở Đồng bộ để kiểm tra lỗi.' : '');
+    if (banner.textContent !== text) banner.textContent = text;
+    banner.dataset.tone = status.tone;
+    dialog.dataset.receiving = String(receiving);
+    $('drugCatalogPrompt').querySelector('h3').textContent = receiving ? 'Chọn thuốc để xem' : 'Chọn thuốc để chỉnh sửa';
+    if (!dialog.open) return;
+    if (receiving !== wasReceiving) updateControls();
+    if (!updated) return;
+    // Keep existing reports and any local draft. Only refresh catalog data.
+    if (dirty() || saving || reloading) {
+      notice('Đã nhận bản mới. Hãy kiểm tra thay đổi chưa lưu trước khi tải lại thuốc.');
+      $('drugCatalogReload').hidden = false;
+      return;
+    }
+    refreshSelected = !!selected;
+    searchDrugs();
+  });
 
   function notice(message = '', tone = '') {
     const node = $('drugCatalogNotice');
@@ -82,8 +110,9 @@ function readDrugName(editor) {
     const changed = dirty();
     const locked = saving || reloading;
     search.disabled = locked;
-    group.disabled = bold.disabled = locked;
-    name.contentEditable = String(!locked);
+    group.disabled = bold.disabled = locked || receiving;
+    name.contentEditable = String(!locked && !receiving);
+    name.setAttribute('aria-readonly', String(receiving));
     name.setAttribute('aria-disabled', String(locked));
     const length = Array.from(name.textContent.trim()).length;
     const invalidName = !!selected && (!length || length > 255);
@@ -95,11 +124,12 @@ function readDrugName(editor) {
     group.setAttribute('aria-invalid', String(invalidGroup));
     groupHint.textContent = invalidGroup ? 'Hãy chọn hoặc nhập phân nhóm.' : defaultGroupHint;
     $('drugCatalogClose').disabled = saving;
+    $('catalogSyncOpen').disabled = locked;
     $('drugCatalogRetry').disabled = locked || loading;
     $('drugCatalogReload').disabled = locked || loading;
     $('drugCatalogRevert').disabled = locked || !changed;
     $('drugCatalogDirty').hidden = !changed;
-    save.disabled = locked || !changed || invalidName || invalidGroup;
+    save.disabled = locked || receiving || !changed || invalidName || invalidGroup;
     save.textContent = saving ? 'Đang lưu…' : 'Lưu thay đổi';
     form.setAttribute('aria-busy', String(locked));
     results.setAttribute('aria-busy', String(loading));
@@ -225,6 +255,22 @@ function readDrugName(editor) {
       if (id !== sequence || !dialog.open) return;
       if (!data.ok || !Array.isArray(data.items)) throw new Error(data.msg || 'Chưa đọc được danh mục thuốc.');
       drawResults(data);
+      if (refreshSelected && selected && !dirty()) {
+        const code = selected.item.code;
+        // A changed name may no longer match the current search. Keep the search intact.
+        const detail = data.items.some(row => row.code === code) ? data :
+          await api('/api/catalog/drugs?q=' + encodeURIComponent(code), {signal: controller.signal});
+        if (id !== sequence || !dialog.open || dirty()) return;
+        const item = detail.items?.find(row => row.code === code);
+        if (item) {
+          selectItem(item, detail.revision, false);
+          notice('Đã nhận thay đổi. Lần tổng hợp tiếp theo sẽ dùng danh mục mới.', 'success');
+        } else {
+          notice('Chưa cập nhật được thuốc đang chọn. Hãy tải lại thông tin thuốc.', 'error');
+          $('drugCatalogReload').hidden = false;
+        }
+        refreshSelected = false;
+      }
     } catch (error) {
       if (id !== sequence || !dialog.open || error.name === 'AbortError') return;
       results.replaceChildren();
@@ -248,6 +294,7 @@ function readDrugName(editor) {
     }
     lastTrigger = event.currentTarget;
     selected = null;
+    refreshSelected = false;
     search.value = group.value = '';
     name.replaceChildren();
     results.replaceChildren();
@@ -260,6 +307,7 @@ function readDrugName(editor) {
     updateControls();
     dialog.showModal();
     search.focus();
+    refreshSync();
     searchDrugs();
   }
 
@@ -321,7 +369,7 @@ function readDrugName(editor) {
   });
   $('drugCatalogRetry').addEventListener('click', searchDrugs);
   function toggleBold() {
-    if (saving || reloading || !selected) return;
+    if (saving || reloading || receiving || !selected) return;
     name.focus({preventScroll: true});
     // The native command keeps the selection and participates in Chromium's undo history.
     document.execCommand('bold');
@@ -347,6 +395,7 @@ function readDrugName(editor) {
   });
   name.addEventListener('paste', event => {
     event.preventDefault();
+    if (receiving) return;
     const text = event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ');
     if (text) document.execCommand('insertText', false, text);
   });
@@ -379,7 +428,7 @@ function readDrugName(editor) {
       search.value = code;
       drawResults(data);
       selectItem(item, data.revision, false);
-      notice('Đã tải thông tin mới nhất. Bạn có thể chỉnh sửa và lưu lại.');
+      notice(receiving ? 'Đã tải thông tin mới nhất.' : 'Đã tải thông tin mới nhất. Bạn có thể chỉnh sửa và lưu lại.');
     } catch (error) {
       if (id !== sequence || !dialog.open || error.name === 'AbortError') return;
       notice(error.message || 'Chưa tải lại được thông tin thuốc.', 'error');
@@ -401,7 +450,7 @@ function readDrugName(editor) {
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!selected || saving || reloading || !dirty() || !form.reportValidity()) return;
+    if (!selected || saving || reloading || receiving || !dirty() || !form.reportValidity()) return;
     const runs = readDrugName(name);
     const values = {revision: selected.revision, code: selected.item.code,
       name: runs.map(([text]) => text).join(''), name_runs: runs, group: group.value.trim()};

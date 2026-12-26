@@ -90,6 +90,21 @@ Cả hai phân hệ dùng chung tên hiển thị và phân nhóm theo mã dư�
 
 Lựa chọn được lưu trong `Mau tong.xlsx` để dùng lại khi mở phần mềm; tên gốc, hàm lượng và mã dược được giữ lại. Bản mẫu trước lần lưu gần nhất nằm ở `Mau tong.xlsx.bak`. Khi mẫu đang mở trong Excel hoặc đã bị sửa từ cửa sổ khác, phần mềm yêu cầu đóng mẫu hoặc tải lại thông tin thuốc trước khi lưu tiếp.
 
+## Tự đồng bộ danh mục thuốc qua mạng nội bộ
+
+Cập nhật PharmaDesk gốc trên tất cả máy. Tính năng này mặc định **Tắt**. Chọn một máy chủ để chỉnh danh mục chung. Máy nhận chỉ xem và tự lấy thay đổi. Dùng cùng tài khoản Windows và thư mục cài đặt trên mỗi máy để giữ kết nối sau khi cập nhật ứng dụng.
+
+1. **Trên máy chủ**, vào **Danh mục thuốc → Đồng bộ → Máy chủ → Bật máy chủ**. Mở PharmaDesk trong thời gian cần chia sẻ. Nếu Windows hỏi quyền kết nối, chỉ cho phép trên mạng riêng tin cậy của đơn vị. Chọn **Tạo mã ghép**.
+2. **Trên máy nhận**, vào **Danh mục thuốc → Đồng bộ → Máy nhận**. Nhập đúng địa chỉ IP nội bộ hiển thị trên máy chủ và mã gồm 8 chữ số, rồi bấm **Ghép máy**. Mỗi mã dùng một lần trong 10 phút. Với máy tiếp theo, tạo mã mới trên máy chủ. Tạo mã mới sẽ hủy mã chưa dùng trước đó. Ghép lần đầu trên mạng tin cậy vì máy nhận sẽ ghi nhớ chứng chỉ tại lần kết nối này.
+3. **Khi cần sửa**, trên máy chủ chọn thuốc và bấm **Lưu thay đổi** như bình thường. Máy nhận kiểm tra khi mở PharmaDesk và mỗi 30 giây. Có thể bấm **Đồng bộ ngay** và xem thời điểm cập nhật trong cửa sổ **Đồng bộ**. Kết quả đã tạo được giữ nguyên. Bấm **Tổng hợp** lại để lập phiếu mới.
+
+Lần ghép đầu tiên áp dụng cả phân nhóm và tên hiển thị đã thiết lập trước đó trên máy chủ, gồm phần chữ đậm. Các lần sau chỉ ghi phần thay đổi. Nếu máy chủ để trống phân nhóm hoặc chưa đặt tên hiển thị riêng cho một mã, máy nhận giữ giá trị tương ứng của mình. Tên gốc, hàm lượng, đơn vị, các trang tính khác và phiếu tại từng máy được giữ nguyên. Trước khi ghi, ứng dụng sao lưu mẫu cũ vào `Mau tong.xlsx.bak`.
+
+- Danh mục được đối chiếu theo mã dược, tên gốc, hàm lượng và đơn vị. Mã chưa có tại máy nhận, mã trùng có thông tin khác nhau hoặc mã không khớp được liệt kê để kiểm tra. Máy nhận không tự thêm hay xóa thuốc. Các mã mới rà soát từ phiếu vẫn được lưu cục bộ và không gửi ngược lên máy chủ.
+- Khi mất kết nối, máy nhận dùng danh mục gần nhất và tự thử lại. Khi đang gộp, Trừ tổng hoặc rà soát mã mới, ứng dụng chờ hoàn tất rồi mới ghi mẫu. Nếu Excel đang khóa `Mau tong.xlsx`, đóng tệp để ứng dụng thử lại.
+- Dịch vụ danh mục chỉ đọc dùng HTTPS qua TCP 5188 trong mạng IPv4 riêng. Chỉ gửi mã, dấu đối chiếu thông tin thuốc, tên hiển thị đã chỉnh, định dạng và phân nhóm. Tệp Excel, dữ liệu phiếu, giá và số lượng vẫn nằm tại máy. Không mở cổng ra Internet. Nếu các máy khác mạng hoặc đơn vị có quy định tường lửa riêng, nhờ bộ phận CNTT kiểm tra kết nối nội bộ. Nếu máy chủ đổi IP, ghép lại bằng IP và mã mới.
+- Thoát rồi mở lại PharmaDesk vẫn giữ cặp máy. Chọn **Tắt đồng bộ** trên máy chủ sẽ thu hồi quyền nhận của tất cả máy đã ghép. Muốn chia sẻ lại, bật máy chủ và ghép lại từng máy.
+
 ## Chỉnh sửa và kiểm thử
 
 Từ thư mục dự án trong PowerShell, dùng các lệnh sau để làm việc trong một môi trường Python riêng.
@@ -107,6 +122,7 @@ py -3.12 -m venv .venv
 | Giao diện theo tháng và dịp lễ | `ui/assets/seasonal.js`, `ui/assets/seasonal.css`, `ui/assets/seasons/` |
 | Khởi động và API tổng hợp phiếu | `app.py` |
 | Gộp phiếu, chi tiết số lượng và xuất Excel | `Gop_va_sort_AZ.py` |
+| Đồng bộ danh mục qua mạng nội bộ | `catalog_sync.py`, `catalog_lan.py`, `ui/assets/catalog-sync.js` |
 | Tra cứu và sửa tên hiển thị, phân nhóm dùng chung | `catalog_store.py`, `ui/assets/catalog-editor.js`, `ui/assets/catalog-editor.css` |
 | So sánh hai phiếu trước và sau | `rpt_test.py` |
 | Báo cáo ABC/VEN | `abcven.py` |

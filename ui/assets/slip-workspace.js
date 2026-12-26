@@ -308,7 +308,10 @@ $('slipRun').onclick = () => slipAction('ĐANG TỔNG HỢP', async () => {
   let saved = 0;
   if (result.catalog_review) {
     $('slipStatus').textContent = 'Đã tổng hợp. Đang chờ rà soát mã thuốc mới.';
-    const catalogUpdate = await reviewCatalog(result.catalog_review, result.report.revision);
+    const revision = result.report.revision;
+    const catalogUpdate = await reviewCatalog(result.catalog_review, revision);
+    // A background update must wait until the review dialog has closed.
+    post('/api/slips/review-done', {revision}).catch(() => {});
     if (catalogUpdate) {
       saved = catalogUpdate.count;
       result.report = catalogUpdate.report;

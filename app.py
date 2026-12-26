@@ -1,6 +1,7 @@
 import time
 _T0 = time.perf_counter()
 import os, sys, io, re, tempfile, traceback, subprocess, threading, webbrowser, unicodedata, shutil, json, secrets, hashlib
+from contextlib import ExitStack
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,6 +30,7 @@ from werkzeug.exceptions import HTTPException
 import merge_outputs
 import slip_source
 import windows_updates
+from catalog_sync import CatalogSync
 from common import atomic_write_json
 from slip_metadata import OUTPUT_NAMES, receiving_ward, ward_names
 
@@ -857,6 +859,8 @@ def update_slip_catalog():
         _slip_review = {**review, "revision": report["revision"], "catalog": new_catalog,
                         "report_digest": identities["report_digest"], "catalog_receipt": receipt}
         _cached_report.cache_clear()
+        if catalog_sync.role == "publish":
+            catalog_sync.wake()
         return _finish_catalog_receipt(_slip_review, receipt)
     except CatalogConflictError as exc:
         return jsonify(ok=False, msg=str(exc)), 409
@@ -868,6 +872,80 @@ def update_slip_catalog():
         return jsonify(ok=False, msg="Chưa ghi được mẫu hoặc phiếu kết quả. Hãy đóng các tệp này trong Excel, kiểm tra quyền ghi thư mục PharmaDesk rồi bấm Lưu lại."), 409
     except OSError:
         return jsonify(ok=False, msg="Chưa lưu được mẫu và phiếu đã cập nhật. Hãy kiểm tra dung lượng, quyền ghi thư mục rồi bấm Lưu lại."), 409
+
+
+def _apply_received_catalog(path, revision, edits):
+    """Only the local write joins the two report locks and installer interlock."""
+    import rpt_test
+    from catalog_store import apply_catalog_edits
+    global _active_posts
+    with ExitStack() as locks:
+        for lock in (LOCK, rpt_test.LOCK):
+            if not lock.acquire(blocking=False):
+                return None
+            locks.callback(lock.release)
+        review = _slip_review or {}
+        if not review.get("review_done") and (review.get("catalog", {}).get("items") or
+                not review.get("catalog_receipt", {}).get("summary_saved", True)):
+            return None
+        with _activity_lock:
+            if _updating:
+                return None
+            _active_posts += 1
+        try:
+            result = apply_catalog_edits(path, revision, edits)
+            if result["changed"]:
+                _cached_report.cache_clear()
+                _cached_metadata.cache_clear()
+            return result
+        finally:
+            with _activity_lock:
+                _active_posts -= 1
+
+
+# Pairings are private to this Windows profile and installation. Do not share
+# them with another installation that happens to use the same user data folder.
+_install_id = hashlib.sha256(os.path.normcase(str(ROOT.resolve())).encode()).hexdigest()[:16]
+catalog_sync = CatalogSync(ROOT / "Mau tong.xlsx", CONFIG_DIR / "CatalogLAN" / _install_id,
+                           _apply_received_catalog)
+
+
+@app.post("/api/slips/review-done")
+def end_catalog_review():
+    # Mark only the exact dialog that closed. A concurrent merge can replace
+    # the review, in which case this flag stays on the old object.
+    review = _slip_review
+    revision = (request.get_json(silent=True) or {}).get("revision")
+    if review and revision and revision in (review["revision"], review.get("catalog_receipt", {}).get("request_revision")):
+        review["review_done"] = True
+        if catalog_sync.role == "receive":
+            catalog_sync.wake()
+    return jsonify(ok=True)
+
+
+@app.get("/api/catalog/sync")
+def catalog_sync_status():
+    return jsonify(catalog_sync.status())
+
+
+@app.post("/api/catalog/sync/config")
+def configure_catalog_sync():
+    body = request.get_json(silent=True) or {}
+    try:
+        return jsonify(catalog_sync.configure(body.get("role"), body.get("host"), body.get("code")))
+    except OSError:
+        return jsonify(ok=False, msg="Chưa thể ghép hoặc lưu kết nối. Kiểm tra IP, mạng nội bộ và quyền ghi cài đặt."), 409
+
+
+@app.post("/api/catalog/sync/pair")
+def catalog_pair_code():
+    return jsonify(ok=True, code=catalog_sync.issue_code())
+
+
+@app.post("/api/catalog/sync/now")
+def refresh_catalog_sync():
+    catalog_sync.wake()
+    return jsonify(catalog_sync.status())
 
 
 @app.get("/api/catalog/drugs")
@@ -885,6 +963,8 @@ def catalog_drugs():
 def edit_catalog_drug():
     from catalog_store import CatalogConflictError, update_catalog_drug
     global _slip_review
+    if catalog_sync.role == "receive":
+        return jsonify(ok=False, msg="Máy này chỉ nhận danh mục. Hãy sửa tên và phân nhóm trên máy chủ."), 403
     body = request.get_json(silent=True) or {}
     try:
         result = update_catalog_drug(ROOT / "Mau tong.xlsx", body.get("revision"),
@@ -899,6 +979,8 @@ def edit_catalog_drug():
         _slip_review = None
         _cached_report.cache_clear()
         _cached_metadata.cache_clear()
+        if catalog_sync.role == "publish":
+            catalog_sync.wake()
     return jsonify(ok=True, **result)
 
 
@@ -1266,6 +1348,7 @@ if __name__ == "__main__":
     srv = make_server("127.0.0.1", port, app, threaded=True)  # đã lắng nghe: trình duyệt mở được ngay
     # Nạp thư viện nặng khi phần mềm đang rảnh, không tranh tài nguyên với Crystal Reports ở bước 3.
     threading.Timer(1.5, lambda: threading.Thread(target=_warm, daemon=True).start()).start()
+    catalog_sync.start()
     threading.Thread(target=daily_report_cleanup, name="PharmaDesk-ReportCleanup", daemon=True).start()
     threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     age = _proc_age()

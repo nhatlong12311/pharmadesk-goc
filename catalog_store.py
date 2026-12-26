@@ -125,6 +125,7 @@ def _catalog_snapshot(original):
             raise ValueError("Mẫu tổng chưa có Sheet2 để tra cứu thuốc.")
         ws = wb["Sheet2"]
         by_code, rows_by_code, groups = {}, {}, {"Khác"}
+        overrides, ambiguous = set(), set()
         codes, last_column, headers = catalog_layout(ws)
         name_column = catalog_name_column(ws, headers)
         for cell in codes:
@@ -134,16 +135,24 @@ def _catalog_snapshot(original):
                 continue
             name_cell, strength_cell = ws.cell(number, 3), ws.cell(number, 6)
             override = catalog_name_override(ws, number, name_column) if name_column else None
+            if override is not None:
+                overrides.add(code)
+            else:
+                overrides.discard(code)
             name = override if override is not None else (
                 catalog_display_name(name_cell, strength_cell) if not is_blank(name_cell.value) else "")
             raw_group = _cell_text(ws.cell(number, 15).value)
             group = raw_group or "Khác"
             groups.add(group)
             # Existing merge lookup selects the last row for duplicate codes.
-            by_code[code] = {"code": code, "name": str(name), "name_runs": display_name_runs(name), "group": group,
-                             "unit": _cell_text(ws.cell(number, 9).value),
-                             "source_name": _cell_text(name_cell.value),
-                             "strength": _cell_text(strength_cell.value)}
+            item = {"code": code, "name": str(name), "name_runs": display_name_runs(name), "group": group,
+                    "unit": _cell_text(ws.cell(number, 9).value),
+                    "source_name": _cell_text(name_cell.value),
+                    "strength": _cell_text(strength_cell.value)}
+            previous = by_code.get(code)
+            if previous and any(previous[key] != item[key] for key in ("source_name", "strength", "unit")):
+                ambiguous.add(code)
+            by_code[code] = item
             rows_by_code.setdefault(code, []).append((number, raw_group))
         # Normalize once per workbook revision, after duplicate codes have been
         # resolved. Entries contain folded code, normalized code/name, and item.
@@ -153,11 +162,22 @@ def _catalog_snapshot(original):
         # normalize to the empty string and still sort ahead of other codes.
         initial = sorted(search_index, key=lambda e: (bool(e[1]), e[0]))[:CATALOG_SEARCH_LIMIT]
         return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
+                "overrides": overrides, "ambiguous": ambiguous,
                 "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
                 "name_column": name_column, "last_column": last_column,
                 "search_index": search_index, "initial": initial}
     finally:
         wb.close()
+
+
+def export_catalog(path):
+    """Read all codes for synchronization without exposing the cached dictionaries."""
+    snapshot = _snapshot_for(Path(path).read_bytes())
+    return snapshot["revision"], {
+        code: dict(item, override=code in snapshot["overrides"], ambiguous=code in snapshot["ambiguous"],
+                   group_set=bool(snapshot["rows_by_code"][code][-1][1]))
+        for code, item in snapshot["by_code"].items()
+    }
 
 
 def search_catalog(path, query=""):
@@ -221,7 +241,7 @@ def _set_xml_text(row, column, value, runs=()):
         row.set("spans", f"{min(first, column)}:{max(last, column)}")
 
 
-def _edit_workbook(original, destination, snapshot, code, name, group, rename, runs):
+def _edit_workbook(original, destination, snapshot, changes):
     with ZipFile(io.BytesIO(original)) as source, ZipFile(destination, "w") as target:
         workbook = etree.fromstring(source.read("xl/workbook.xml"))
         sheet = next(s for s in workbook.find(SHEET + "sheets") if s.get("name") == "Sheet2")
@@ -232,6 +252,7 @@ def _edit_workbook(original, destination, snapshot, code, name, group, rename, r
         data = ws.find(SHEET + "sheetData")
         xml_rows = {int(row.get("r")): row for row in data}
         column = snapshot["name_column"]
+        rename = any(name is not None for name, _, _ in changes.values())
         if rename and column is None:
             column = snapshot["last_column"] + 1
             if column > 16384:
@@ -240,12 +261,13 @@ def _edit_workbook(original, destination, snapshot, code, name, group, rename, r
                 xml_rows[1] = etree.Element(SHEET + "row", r="1")
                 data.insert(0, xml_rows[1])
             _set_xml_text(xml_rows[1], column, CATALOG_NAME_HEADER)
-        for number, raw_group in snapshot["rows_by_code"][code]:
-            row = xml_rows[number]
-            if raw_group != group:
-                _set_xml_text(row, 15, group)
-            if rename:
-                _set_xml_text(row, column, name, runs)
+        for code, (name, runs, group) in changes.items():
+            for number, raw_group in snapshot["rows_by_code"][code]:
+                row = xml_rows[number]
+                if group is not None and raw_group != group:
+                    _set_xml_text(row, 15, group)
+                if name is not None:
+                    _set_xml_text(row, column, name, runs)
         dimension = ws.find(SHEET + "dimension")
         if dimension is not None:
             c1, r1, c2, r2 = range_boundaries(dimension.get("ref"))
@@ -258,31 +280,53 @@ def _edit_workbook(original, destination, snapshot, code, name, group, rename, r
             target.writestr(entry, content)
 
 
-def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None):
-    """Edit one known code, applying its chosen group/name to duplicate rows too."""
+def _validated_edits(edits):
+    if not isinstance(edits, list):
+        raise ValueError("Danh sách thay đổi danh mục không hợp lệ.")
+    result = {}
+    for edit in edits:
+        if (not isinstance(edit, dict) or set(edit) - {"code", "name", "name_runs", "group"}
+                or ("name" not in edit and ("group" not in edit or "name_runs" in edit))):
+            raise ValueError("Thông tin thay đổi thuốc không hợp lệ.")
+        code = edit.get("code")
+        if not isinstance(code, str) or not code or code != code.strip():
+            raise ValueError("Hãy chọn một mã thuốc có sẵn trong danh mục.")
+        if code in result:
+            raise ValueError("Danh sách thay đổi có mã thuốc trùng.")
+        name = _validated_edit_text(edit["name"], "tên hiển thị") if "name" in edit else None
+        group = _validated_edit_text(edit["group"], "phân nhóm") if "group" in edit else None
+        runs = _validate_runs(name, edit["name_runs"]) if "name_runs" in edit else None
+        result[code] = name, runs, group
+    return result
+
+
+def _save_edits(path, expected_digest, edits, *, sync):
     if not isinstance(expected_digest, str) or not expected_digest:
         raise ValueError("Hãy tải lại danh mục trước khi lưu thuốc.")
-    if not isinstance(code, str) or not code or code != code.strip():
-        raise ValueError("Hãy chọn một mã thuốc có sẵn trong danh mục.")
-    name = _validated_edit_text(name, "tên hiển thị")
-    group = _validated_edit_text(group, "phân nhóm")
-    runs = _validate_runs(name, name_runs) if name_runs is not None else None
+    validated = _validated_edits(edits)
     path = Path(path)
     with _catalog_lock(path):
         original = path.read_bytes()
         if hashlib.sha256(original).hexdigest() != expected_digest:
             raise CatalogConflictError("Danh mục đã thay đổi. Hãy tìm và chọn lại thuốc trước khi lưu.")
         snapshot = _snapshot_for(original)
-        current = snapshot["by_code"].get(code)
-        if current is None:
-            raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
-        rename = name != current["name"] or (runs is not None and runs != current["name_runs"])
-        changed = rename or any(raw_group != group for _, raw_group in snapshot["rows_by_code"][code])
-        if not changed:
-            return {"revision": snapshot["revision"], "item": dict(current), "changed": False}
+        changes = {}
+        for code, (name, runs, group) in validated.items():
+            current = snapshot["by_code"].get(code)
+            if sync and (current is None or code in snapshot["ambiguous"]):
+                raise CatalogConflictError(f"Mã {code} chưa có hoặc có nhiều thông tin nhận diện khác nhau.")
+            if current is None:
+                raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
+            rename = name is not None and (name != current["name"] or
+                                           (runs is not None and runs != current["name_runs"]))
+            regroup = group is not None and any(raw != group for _, raw in snapshot["rows_by_code"][code])
+            if rename or regroup:
+                changes[code] = (name if rename else None, runs or (), group if regroup else None)
+        if not changes:
+            return snapshot, 0
         with tempfile.TemporaryDirectory(dir=path.parent, prefix=".catalog-") as tmp:
             new = Path(tmp) / path.name
-            _edit_workbook(original, new, snapshot, code, name, group, rename, runs or ())
+            _edit_workbook(original, new, snapshot, changes)
             updated = new.read_bytes()
             # Parse before replacing the live file so malformed edits cannot be published.
             updated_snapshot = _snapshot_for(updated)
@@ -292,8 +336,22 @@ def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None
                 raise CatalogConflictError("Mẫu tổng vừa được sửa. Hãy tìm và chọn lại thuốc trước khi lưu.")
             os.replace(backup, path.with_suffix(".xlsx.bak"))
             os.replace(new, path)
-        return {"revision": updated_snapshot["revision"],
-                "item": dict(updated_snapshot["by_code"][code]), "changed": True}
+        return updated_snapshot, len(changes)
+
+
+def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None):
+    """Edit one known code, applying its chosen group/name to duplicate rows too."""
+    edit = {"code": code, "name": name, "group": group}
+    if name_runs is not None:
+        edit["name_runs"] = name_runs
+    snapshot, count = _save_edits(path, expected_digest, [edit], sync=False)
+    return {"revision": snapshot["revision"], "item": dict(snapshot["by_code"][code]), "changed": bool(count)}
+
+
+def apply_catalog_edits(path, expected_digest, edits):
+    """Apply matching codes as one workbook revision and one backup, or none."""
+    snapshot, count = _save_edits(path, expected_digest, edits, sync=True)
+    return {"revision": snapshot["revision"], "changed": bool(count), "count": count}
 
 
 def reviewed_rows(items, decisions):
