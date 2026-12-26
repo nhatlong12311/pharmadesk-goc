@@ -264,7 +264,7 @@ def _exchange(host, port, *, code=None, peer=None, etag="", codes=None):
             raise ValueError("Máy chủ không còn chấp nhận kết nối. Hãy ghép lại.")
         if codes is not None and (response.status == 412 or
                                   response.status == 200 and response.getheader("ETag") != f'"{etag}"'):
-            raise ValueError("Danh mục máy chủ vừa thay đổi. Máy sẽ tự tải lại.")
+            raise ValueError("Danh mục máy chủ vừa thay đổi. Bấm Đồng bộ ngay hoặc chờ lần kiểm tra tiếp theo.")
         if response.status == 503:
             raise http.client.HTTPException()
         limit = 1024 if pairing else MAX_BYTES

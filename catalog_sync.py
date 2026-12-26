@@ -5,13 +5,21 @@ import logging
 import secrets
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from common import atomic_write_json
 
-INTERVAL = 30
+PUBLISH_INTERVAL = 30
+# Sample only the local clock. Desktops need not all connect at second zero.
+CLOCK_RECHECK_SECONDS = 30
+RECEIVE_HOURS = (8, 15)
 MAX_BYTES = 8 * 1024 * 1024
 log = logging.getLogger(__name__)
+
+
+def _local_now():
+    return datetime.now()
 
 
 def _digest(data):
@@ -110,12 +118,12 @@ def fetch_additions(peer, digest, missing):
             raise ValueError("Thông tin thuốc mới vượt quá 8 MB.")
         rows = json.loads(data)
         if not isinstance(rows, dict) or rows.keys() != set(batch):
-            raise ValueError("Danh sách thuốc mới không khớp. Máy sẽ tự tải lại.")
+            raise ValueError("Danh sách thuốc mới không khớp. Hãy bấm Đồng bộ ngay hoặc chờ lần kiểm tra tiếp theo.")
         for code in batch:
             entry, row = missing[code], rows[code]
             _validated_drug(row)
             if _identity(row) != entry["identity"]:
-                raise ValueError("Thông tin nhận diện thuốc mới không khớp. Máy sẽ tự tải lại.")
+                raise ValueError("Thông tin nhận diện thuốc mới không khớp. Hãy kiểm tra lại danh mục máy chủ.")
             additions.append(dict(new=row, **{k: v for k, v in entry.items() if k != "identity"}))
     return additions
 
@@ -130,6 +138,8 @@ class CatalogSync:
         self.apply = apply
         self._mutex = threading.Lock()
         self._event = threading.Event()
+        self._manual = threading.Event()
+        self._pending = None
         self._worker = None
         self._server = None
         self._snapshot = None
@@ -164,10 +174,14 @@ class CatalogSync:
                             "receive": ("host", "token", "fingerprint")}[role]
                 if not all(isinstance(settings[k], str) and settings[k] for k in required):
                     raise ValueError
+                if role == "receive" and "last_check" in settings:
+                    datetime.strptime(settings["last_check"], "%Y-%m-%dT%H")
                 self._settings = settings
             except (KeyError, TypeError, ValueError, OSError):
                 self._note("Chưa đọc được cài đặt đồng bộ. Hãy thiết lập lại.", "error")
-        if self.role != "off":
+        if self.role == "receive":
+            self._note("Đã ghép máy. Chờ lần kiểm tra lúc 08:00 hoặc 15:00.", "ok")
+        elif self.role == "publish":
             self._note("Đang kết nối lại…")
         self._worker = threading.Thread(target=self._run, name="PharmaDesk-Catalog", daemon=True)
         self._worker.start()
@@ -210,10 +224,12 @@ class CatalogSync:
             self._server = new_server
             self._settings = settings
             self._snapshot = None
+            self._pending = None
+            self._manual.clear()
             self._revision = self._etag = ""
             self._note("Đang chuẩn bị đồng bộ…" if role != "off" else "Đã tắt đồng bộ. Dữ liệu trên máy được giữ nguyên.",
                        "waiting" if role != "off" else "ok", addresses=[], skipped=[], skipped_count=0, last_success="")
-            self.wake()
+            self.wake(manual=role == "receive")
             return self.status()
 
     def issue_code(self):
@@ -222,14 +238,39 @@ class CatalogSync:
                 raise ValueError("Hãy bật máy chủ và chờ kết nối sẵn sàng.")
             return self._server.issue_code()
 
-    def wake(self):
+    def wake(self, *, manual=False):
+        # Only pairing or an explicit "Đồng bộ ngay" may bypass the schedule.
+        if manual:
+            self._manual.set()
         self._event.set()
 
     def _run(self):
+        timeout = {"publish": PUBLISH_INTERVAL, "receive": CLOCK_RECHECK_SECONDS, "off": None}
         while True:
-            self._event.wait(INTERVAL if self.role != "off" else None)
+            self._event.wait(timeout[self.role])
             self._event.clear()
             self.tick()
+
+    def _receive_due(self):
+        manual = self._manual.is_set()
+        if manual:
+            self._manual.clear()
+        now = _local_now()
+        if now.hour in RECEIVE_HOURS and now.minute == 0:
+            slot = now.isoformat(timespec="hours")
+            previous = self._settings.get("last_check", "")
+            if previous[:10] != slot[:10] or slot > previous:
+                # Claim the slot before any I/O with the server. A failed request
+                # or a restart during this minute must not start another check.
+                self._settings = dict(self._settings, last_check=slot)
+                try:
+                    atomic_write_json(self.config, self._settings)
+                except OSError:
+                    if not manual:
+                        self._note("Không lưu được giờ kiểm tra. Hãy kiểm tra quyền ghi cài đặt.", "error")
+                        return False
+                return True
+        return manual
 
     def tick(self):
         with self._mutex:
@@ -238,14 +279,16 @@ class CatalogSync:
             try:
                 if self.role == "publish":
                     self._publish()
-                else:
+                elif self._receive_due():
                     self._receive()
+                elif self._pending:
+                    self._apply_pending()
             except PermissionError:
                 self._note("Chưa ghi hoặc đọc được mẫu. Hãy đóng Mau tong.xlsx trong Excel. Máy sẽ tự thử lại.", "error")
             except FileNotFoundError:
                 self._note("Không tìm thấy tệp cần thiết. Kiểm tra Mau tong.xlsx và thư mục cấu hình.", "error")
             except OSError:
-                self._note("Chưa kết nối được. Đang dùng danh mục trên máy và sẽ tự thử lại.", "waiting")
+                self._note("Chưa kết nối được. Đang dùng danh mục trên máy. Bấm Đồng bộ ngay hoặc chờ lần kiểm tra tiếp theo.", "waiting")
             except ValueError as exc:
                 self._note(str(exc), "error")
             except Exception as exc:
@@ -272,6 +315,7 @@ class CatalogSync:
         # when nothing has changed on the publisher.
         same = self._revision and _digest(self.template.read_bytes()) == self._revision
         data = pull(self._settings, self._etag if same else "")
+        self._pending = None
         if data is None:
             self._success("Danh mục đã cập nhật.")
             return
@@ -279,18 +323,36 @@ class CatalogSync:
         digest = _digest(data)
         if missing:
             edits.extend(fetch_additions(self._settings, digest, missing))
+        self._pending = (revision, edits, skipped, digest, len(missing))
+        self._apply_pending()
+
+    def _apply_pending(self):
+        """Retry a busy local workbook without contacting the publisher again."""
+        from catalog_store import CatalogConflictError
+        revision, edits, skipped, digest, added = self._pending
         count = 0
         if edits:
-            result = self.apply(self.template, revision, edits)
+            try:
+                result = self.apply(self.template, revision, edits)
+            except PermissionError:
+                raise  # Excel may still be holding the file open.
+            except CatalogConflictError:
+                self._pending = None
+                self._note("Danh mục trên máy vừa thay đổi. Bấm Đồng bộ ngay hoặc chờ lần kiểm tra tiếp theo.")
+                return
+            except Exception:
+                self._pending = None
+                raise
             if result is None:
-                self._note("Đang chờ hoàn tất thao tác trên phiếu. Máy sẽ tự đồng bộ sau.")
+                self._note("Đã tải danh mục. Máy sẽ ghi khi hoàn tất thao tác trên phiếu.")
                 return
             revision, count = result["revision"], result["count"]
+        self._pending = None
         self._revision, self._etag = revision, digest
-        if missing:
-            msg = f"Đã thêm {len(missing)} thuốc mới"
-            if count > len(missing):
-                msg += f" và cập nhật {count - len(missing)} mã thuốc"
+        if added:
+            msg = f"Đã thêm {added} thuốc mới"
+            if count > added:
+                msg += f" và cập nhật {count - added} mã thuốc"
             msg += "."
         else:
             msg = f"Đã cập nhật {count} mã thuốc." if count else "Đã kiểm tra danh mục."

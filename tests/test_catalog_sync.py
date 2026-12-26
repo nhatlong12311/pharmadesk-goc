@@ -1,4 +1,5 @@
 """Desktop catalog synchronization using isolated workbooks and an in-memory LAN."""
+from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -79,9 +80,120 @@ class CatalogSyncTests(unittest.TestCase):
         client.configure("receive", HOST, host.issue_code())
         return client
 
+    def sync_now(self, machine):
+        machine.wake(manual=True)
+        machine.tick()
+
     def edit(self, machine, code="001", name="Tên mới", group="Nhóm mới", runs=RUNS):
         revision, _ = export_catalog(machine.template)
         update_catalog_drug(machine.template, revision, code, name, group, runs)
+
+    def restart(self, machine):
+        sync = catalog_sync.CatalogSync(machine.template, machine.folder, apply_catalog_edits)
+        with patch("catalog_sync.threading.Thread"):
+            sync.start()  # Restore settings without running the background worker.
+        return sync
+
+    @patch("catalog_sync._local_now")
+    def test_only_two_automatic_checks_per_day_including_restarts(self, now):
+        host = self.publish()
+        client = self.receive(host)
+        day = datetime(2026, 12, 31)
+        now.return_value = day
+        client.tick()  # Pairing
+        self.lan.pull.assert_called_once()
+        self.lan.pull.reset_mock()
+        client = self.restart(client)
+        checks = []
+        # Simulate two days of normal worker timeouts plus repeated wakeups
+        # from finishing a review or restarting during a scheduled minute.
+        for minute in range(2 * 24 * 60):
+            now.return_value = day + timedelta(minutes=minute)
+            client.tick()
+            if self.lan.pull.called:
+                self.lan.pull.assert_called_once()
+                checks.append(now.return_value)
+                self.lan.pull.reset_mock()
+                client = self.restart(client)
+            now.return_value += timedelta(seconds=30)
+            client.wake()
+            client.tick()
+            self.lan.pull.assert_not_called()
+        self.assertEqual(checks, [day + timedelta(hours=h) for h in (8, 15, 32, 39)])
+        self.lan.pair.assert_called_once()
+
+    @patch("catalog_sync._local_now")
+    def test_missed_or_failed_checks_wait_for_next_slot_unless_requested(self, now):
+        host = self.publish()
+        client = self.receive(host)
+        now.return_value = datetime(2026, 1, 5, 7, 59)
+        client.tick()
+        self.lan.pull.reset_mock()
+        self.edit(host)
+        host.tick()
+        now.return_value = datetime(2026, 1, 5, 8, 0, 59)
+        with patch.object(self.lan, "pull", side_effect=OSError("offline")) as offline:
+            client.tick()
+            self.assertEqual(client.status()["tone"], "waiting")
+            client = self.restart(client)
+            client.tick()
+            offline.assert_called_once()
+        for hour, minute in [(8, 1), (14, 59), (15, 1), (19, 0)]:
+            now.return_value = datetime(2026, 1, 5, hour, minute)
+            client = self.restart(client)
+            client.tick()
+            self.lan.pull.assert_not_called()
+        self.sync_now(client)
+        self.assertEqual(client.status()["applied"], 1)
+        client.tick()
+        self.lan.pull.assert_called_once()
+        now.return_value = datetime(2026, 1, 6, 8)
+        client.tick()
+        self.assertEqual(self.lan.pull.call_count, 2)
+
+    @patch("catalog_sync._local_now")
+    def test_busy_or_locked_template_retries_only_local_write(self, now):
+        host = self.publish()
+        client = self.receive(host)
+        now.return_value = datetime(2026, 1, 5, 7, 59)
+        client.tick()
+        self.lan.pull.reset_mock()
+        self.edit(host)
+        host.tick()
+        client.apply = Mock(wraps=apply_catalog_edits, side_effect=[None, PermissionError(), DEFAULT])
+        for minute, tone in [(0, "waiting"), (1, "error"), (2, "ok")]:
+            now.return_value = datetime(2026, 1, 5, 8, minute)
+            client.wake()
+            client.tick()
+            self.assertEqual(client.status()["tone"], tone)
+            self.lan.pull.assert_called_once()
+        self.assertEqual(client.status()["applied"], 1)
+        self.assertEqual(export_catalog(client.template)[1]["001"]["group"], "Nhóm mới")
+        client.tick()
+        self.assertEqual(client.apply.call_count, 3)
+
+    @patch("catalog_sync._local_now")
+    def test_discard_deferred_edits_after_local_change_or_disconnect(self, now):
+        now.return_value = datetime(2026, 1, 5, 15)
+        host = self.publish()
+        self.edit(host)
+        host.tick()
+        for label in ("local", "disconnect"):
+            client = self.receive(host, label)
+            self.lan.pull.reset_mock()
+            with patch.object(client, "apply", return_value=None):
+                client.tick()  # Pairing coincides with the afternoon check.
+            if label == "local":
+                self.edit(client, group="Đã sửa tại máy")
+            else:
+                client.configure("off")
+            before = client.template.read_bytes()
+            client.tick()
+            client.tick()
+            self.lan.pull.assert_called_once()
+            self.assertIsNone(client._pending)
+            self.assertEqual(client.template.read_bytes(), before)
+            self.assertEqual(client.status()["applied"], 0)
 
     def test_publish_only_settings_to_two_receivers_and_reuse_etag(self):
         host = self.publish()
@@ -104,7 +216,7 @@ class CatalogSyncTests(unittest.TestCase):
         for client, expected_name in [(first, "Tên trên máy 1"), (second, "Gốc B 1 g")]:
             before = client.template.read_bytes()
             client.apply = Mock(wraps=apply_catalog_edits)
-            client.tick()
+            self.sync_now(client)
             self.assertEqual(client.status()["applied"], 2)
             self.assertNotIn(self.listener.token, json.dumps(client.status()))
             revision, items = export_catalog(client.template)
@@ -113,7 +225,7 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual(items["002"]["group"], "Nhóm B")
             self.assertEqual(items["002"]["name"], expected_name)
             for _ in range(2):
-                client.tick()
+                self.sync_now(client)
                 self.assertEqual(self.lan.pull.call_args.args[1], digest)
             client.apply.assert_called_once()
             self.assertEqual(export_catalog(client.template)[0], revision)
@@ -130,14 +242,14 @@ class CatalogSyncTests(unittest.TestCase):
             self.edit(host, code)
         host.tick()
         self.assertEqual(host.status()["skipped"], ["7"])
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(set(client.status()["skipped"]), {row[0] for row in extra[1:]})
         _, items = export_catalog(client.template)
         self.assertEqual(items["3"]["strength"], "20 mg")
         self.assertEqual({code for code in items if items[code]["override"]}, {"001", "3"})
         # The local template changed, so the host must be queried without a stale ETag.
         self.write_template(client.template, ROWS + extra)
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(self.lan.pull.call_args.args[1], "")
         self.assertEqual(client.status()["skipped"], ["7"])
         self.assertEqual(export_catalog(client.template)[1]["3"]["name"], "Tên mới")
@@ -156,35 +268,35 @@ class CatalogSyncTests(unittest.TestCase):
         entries = json.loads(self.listener.snapshot()[1])["settings"]
         self.assertEqual([row["code"] for row in entries], ["001"])
         self.assertNotIn("group", entries[0])
-        client.tick()
+        self.sync_now(client)
         _, items = export_catalog(client.template)
         self.assertEqual(items["001"]["name_runs"], tuple(map(tuple, RUNS)))
         self.assertEqual([items[code]["group"] for code in ("001", "002")], ["Chung", "Chung"])
         self.edit(host, group="Khác")
         host.tick()
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(export_catalog(client.template)[1]["001"]["group"], "Khác")
 
     def test_retry_offline_busy_and_locked_workbook_without_acknowledging_new_revision(self):
         host = self.publish()
         client = self.receive(host)
-        client.tick()
+        self.sync_now(client)
         previous = self.listener.snapshot()[0]
         before = client.template.read_bytes()
         self.edit(host)
         host.tick()
         client.apply = Mock(wraps=apply_catalog_edits, side_effect=[None, PermissionError(), DEFAULT])
         with patch.object(self.lan, "pull", side_effect=OSError("offline")):
-            client.tick()
+            self.sync_now(client)
             self.assertEqual(client.status()["tone"], "waiting")
             client.apply.assert_not_called()
         for expected in ("waiting", "error"):
-            client.tick()
+            self.sync_now(client)
             self.assertEqual(client.status()["tone"], expected)
             self.assertEqual(self.lan.pull.call_args.args[1], previous)
             self.assertEqual(client.template.read_bytes(), before)
             self.assertFalse(client.template.with_suffix(".xlsx.bak").exists())
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(client.status()["applied"], 1)
         self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
 
@@ -203,18 +315,18 @@ class CatalogSyncTests(unittest.TestCase):
             malformed.append(json.dumps(dict(doc, settings=[first, invalid])).encode())
         for packet in malformed:
             with self.subTest(packet=packet), patch.object(self.lan, "pull", return_value=packet):
-                client.tick()
+                self.sync_now(client)
                 self.assertEqual(client.status()["tone"], "error")
                 self.assertEqual(client.template.read_bytes(), before)
                 self.assertFalse(client.template.with_suffix(".xlsx.bak").exists())
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(client.status()["applied"], 1)
 
     def test_add_from_master_and_review_then_catch_up_without_deleting_local_codes(self):
         host = self.publish()
         clients = [self.receive(host, str(i), ROWS + [("LOCAL", "Riêng", "", "Viên")]) for i in range(2)]
         for client in clients:
-            client.tick()
+            self.sync_now(client)
         add_catalog_drug(host.template, export_catalog(host.template)[0], "0007", "Tên gốc", "10 mg",
                          "Chai", "Dung dịch", "Tùy chỉnh")
         self.edit(host, code="0007")
@@ -223,12 +335,12 @@ class CatalogSyncTests(unittest.TestCase):
                      [("008", "Tên từ phiếu", "Khoa", "Ống"), ("009", "Chưa chia nhóm", "", "")])
         host.tick()
         with patch.object(self.lan, "pull", side_effect=OSError("offline")):
-            clients[1].tick()
+            self.sync_now(clients[1])
         self.assertNotIn("0007", export_catalog(clients[1].template)[1])
         for client in clients:
             before = client.template.read_bytes()
             self.lan.pull.reset_mock()
-            client.tick()
+            self.sync_now(client)
             self.assertEqual([c.kwargs["codes"] for c in self.lan.pull.call_args_list if c.kwargs],
                              [["0007", "008"], ["009"]])
             self.assertEqual(client.status()["applied"], 3)
@@ -240,17 +352,17 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual(items["008"]["unit"], "Ống")
             self.assertFalse(items["009"]["group_set"])
             self.assertIn("LOCAL", items)
-            client.tick()
+            self.sync_now(client)
             self.assertEqual(revision, export_catalog(client.template)[0])
         self.edit(host, code="0007", group="Nhóm sau")
         host.tick()
         for client in clients:
-            client.tick()
+            self.sync_now(client)
             self.assertEqual(export_catalog(client.template)[1]["0007"]["group"], "Nhóm sau")
         self.write_template(host.template, ROWS)
         host.tick()
         for client in clients:
-            client.tick()
+            self.sync_now(client)
             self.assertIn("0007", export_catalog(client.template)[1])
 
     def test_details_incomplete_changed_or_wrong_identity_never_commit_mixed_batch(self):
@@ -263,11 +375,11 @@ class CatalogSyncTests(unittest.TestCase):
         for bad in [b"{}", b"[]", ValueError("changed"), OSError("offline"),
                     json.dumps({"03": dict(source_name="Other", strength="", unit="Viên")}).encode()]:
             with self.subTest(bad=bad), patch.object(self.lan, "pull", side_effect=[data, bad]):
-                client.tick()
+                self.sync_now(client)
                 self.assertIn(client.status()["tone"], ("waiting", "error"))
                 self.assertEqual(client.template.read_bytes(), before)
                 self.assertFalse(client.template.with_suffix(".xlsx.bak").exists())
-        client.tick()
+        self.sync_now(client)
         self.assertEqual(client.status()["applied"], 2)
         self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
 
@@ -279,19 +391,17 @@ class CatalogSyncTests(unittest.TestCase):
         data = json.loads(host._snapshot[1])
         del data["unassigned"]
         with patch.object(self.lan, "pull", return_value=json.dumps(data).encode()) as get:
-            client.tick()
+            self.sync_now(client)
             get.assert_called_once()
         self.assertEqual(client.status()["skipped"], ["NEW"])
         self.assertEqual(export_catalog(client.template)[1]["001"]["name"], "Tên mới")
-        client.tick()
+        self.sync_now(client)
         self.assertIn("NEW", export_catalog(client.template)[1])
 
     def test_restart_recovers_pairing_and_disabled_or_broken_settings_stay_off(self):
         def restored(machine):
-            sync = catalog_sync.CatalogSync(machine.template, machine.folder, apply_catalog_edits)
-            with patch("catalog_sync.threading.Thread"):
-                sync.start()  # Load persisted settings without a worker or a network connection.
-            sync.tick()
+            sync = self.restart(machine)
+            self.sync_now(sync)
             return sync
 
         host = self.publish()

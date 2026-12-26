@@ -97,14 +97,18 @@ Cập nhật PharmaDesk gốc trên tất cả máy. Tính năng này mặc đ�
 1. **Trên máy chủ**, vào **Danh mục thuốc → Đồng bộ → Máy chủ → Bật máy chủ**. Mở PharmaDesk trong thời gian cần chia sẻ. Nếu Windows hỏi quyền kết nối, chỉ cho phép trên mạng riêng tin cậy của đơn vị. Chọn **Tạo mã ghép**.
 2. **Trên máy nhận**, vào **Danh mục thuốc → Đồng bộ → Máy nhận**. Nhập đúng địa chỉ IP nội bộ hiển thị trên máy chủ và mã gồm 8 chữ số, rồi bấm **Ghép máy**. Mỗi mã dùng một lần trong 10 phút. Với máy tiếp theo, tạo mã mới trên máy chủ. Tạo mã mới sẽ hủy mã chưa dùng trước đó. Ghép lần đầu trên mạng tin cậy vì máy nhận sẽ ghi nhớ chứng chỉ tại lần kết nối này.
 3. **Khi thêm thuốc**, trên máy chủ mở **Danh mục thuốc → Thêm thuốc**. Nhập mã dược, tên gốc, đơn vị tính, phân nhóm và hàm lượng nếu có. Có thể để trống tên hiển thị để dùng tên gốc kèm hàm lượng. Bấm **Thêm thuốc**. Ứng dụng chọn ngay thuốc vừa thêm để bạn chỉnh phần in đậm nếu cần. Mã mới lưu từ bước rà soát sau khi tổng hợp trên máy chủ cũng được chia sẻ.
-4. **Khi cần sửa**, trên máy chủ chọn thuốc và bấm **Lưu thay đổi** như bình thường. Máy nhận kiểm tra khi mở PharmaDesk và mỗi 30 giây. Có thể bấm **Đồng bộ ngay** và xem thời điểm cập nhật trong cửa sổ **Đồng bộ**. Kết quả đã tạo được giữ nguyên. Bấm **Tổng hợp** lại để lập phiếu mới.
+4. **Khi cần sửa**, trên máy chủ chọn thuốc và bấm **Lưu thay đổi** như bình thường. Kết quả đã tạo được giữ nguyên. Bấm **Tổng hợp** lại để lập phiếu mới.
+
+**Lịch đồng bộ**
+
+Máy nhận lấy danh mục ngay khi ghép thành công. Sau đó, máy chỉ tự kiểm tra lúc **08:00** và **15:00** hằng ngày theo đồng hồ của máy nhận. Hãy mở PharmaDesk trên cả hai máy vào hai thời điểm này. Nếu ứng dụng đang đóng hoặc mất kết nối, máy nhận giữ danh mục gần nhất và chờ lần kế tiếp. Mở lại PharmaDesk ngoài hai giờ trên sẽ không tự kiểm tra bù. Khi cần cập nhật sớm, vào **Đồng bộ** trên máy nhận và bấm **Đồng bộ ngay**. Bạn cũng có thể xem thời điểm cập nhật gần nhất tại đây.
 
 Cập nhật cả máy chủ lẫn máy nhận để tự thêm thuốc. Nếu đã ghép từ bản 4.2.40, giữ nguyên cài đặt và thư mục cũ. Sau khi nâng cấp, máy nhận lấy cả những mã còn thiếu từ trước, kể cả khi đã tắt máy lúc bạn thêm thuốc. Máy nhận còn dùng bản 4.2.40 vẫn chỉ đồng bộ tên và nhóm của mã có sẵn.
 
 Với mã mới, máy nhận lưu mã dược, tên gốc, hàm lượng, đơn vị tính, phân nhóm và tên hiển thị kể cả chữ đậm. Các lần sau chỉ ghi phần thay đổi. Nếu máy chủ để trống phân nhóm hoặc chưa đặt tên hiển thị riêng cho một mã, máy nhận giữ giá trị tương ứng của mình. Tên gốc, hàm lượng, đơn vị, các trang tính khác và phiếu tại từng máy được giữ nguyên. Trước khi ghi, ứng dụng sao lưu mẫu cũ vào `Mau tong.xlsx.bak`.
 
 - Danh mục được đối chiếu theo mã dược, tên gốc, hàm lượng và đơn vị. Nếu mã trùng có thông tin khác nhau, ứng dụng giữ nguyên dữ liệu cũ và liệt kê mã cần đối chiếu ở mục **Đồng bộ**. Máy nhận không tự xóa thuốc khi máy chủ bỏ mã. Mã mới lưu từ bước rà soát phiếu trên máy nhận chỉ được lưu tại máy đó.
-- Khi mất kết nối, máy nhận dùng danh mục gần nhất và tự thử lại. Khi đang gộp, Trừ tổng hoặc rà soát mã mới, ứng dụng chờ hoàn tất rồi mới ghi mẫu. Nếu Excel đang khóa `Mau tong.xlsx`, đóng tệp để ứng dụng thử lại.
+- Khi đang gộp, Trừ tổng hoặc rà soát mã mới, ứng dụng chờ hoàn tất rồi mới ghi mẫu. Nếu Excel đang khóa `Mau tong.xlsx`, hãy đóng tệp. Máy nhận tự thử ghi lại dữ liệu đã tải mà không cần kết nối lại với máy chủ.
 - Dịch vụ danh mục chỉ đọc dùng HTTPS qua TCP 5188 trong mạng IPv4 riêng. Máy chủ gửi mã, dấu đối chiếu thông tin thuốc, tên hiển thị đã chỉnh, định dạng và phân nhóm. Máy nhận chỉ yêu cầu thêm tên gốc, hàm lượng và đơn vị của các mã còn thiếu. Tệp Excel, dữ liệu phiếu, giá và số lượng vẫn nằm tại máy. Không mở cổng ra Internet. Nếu các máy khác mạng hoặc đơn vị có quy định tường lửa riêng, nhờ bộ phận CNTT kiểm tra kết nối nội bộ. Nếu máy chủ đổi IP, ghép lại bằng IP và mã mới.
 - Thoát rồi mở lại PharmaDesk vẫn giữ cặp máy. Chọn **Tắt đồng bộ** trên máy chủ sẽ thu hồi quyền nhận của tất cả máy đã ghép. Muốn chia sẻ lại, bật máy chủ và ghép lại từng máy.
 

@@ -945,7 +945,7 @@ def catalog_pair_code():
 
 @app.post("/api/catalog/sync/now")
 def refresh_catalog_sync():
-    catalog_sync.wake()
+    catalog_sync.wake(manual=True)
     return jsonify(catalog_sync.status())
 
 

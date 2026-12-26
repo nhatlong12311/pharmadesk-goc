@@ -1,5 +1,7 @@
 """Two disposable PharmaDesk installations, with both web and HTTPS traffic on loopback."""
+from datetime import datetime
 from functools import partial
+from hashlib import sha256
 from io import BytesIO
 import os
 from pathlib import Path
@@ -31,7 +33,6 @@ def serve(folder, port):
     import catalog_sync
     from werkzeug.serving import make_server
 
-    catalog_sync.INTERVAL = 1
     lan.addresses = lambda: ['127.0.0.1']
     class LocalServer(lan.Server):
         def start(self):
@@ -40,7 +41,33 @@ def serve(folder, port):
 
     lan.Server = partial(LocalServer, port=0)
     lan.pair = partial(lan.pair, port=port)
-    lan.pull = partial(lan.pull, port=port)
+    if port:
+        # Advance the receiver's local clock without touching TLS or browser time.
+        def local_now():
+            for hour in (16, 15, 8):
+                if (folder / f'hour-{hour}').exists():
+                    return datetime(2026, 1, 5, hour)
+            return datetime(2026, 1, 5, 7, 59)
+
+        catalog_sync._local_now = local_now
+        catalog_sync.CLOCK_RECHECK_SECONDS = .1
+        pull = partial(lan.pull, port=port)
+
+        def record_check(peer, etag='', *, codes=None):
+            if codes is None:  # Row lookups belong to the same check.
+                with (folder / 'checks').open('a') as log:
+                    print(local_now().strftime('%H:%M'), file=log)
+            return pull(peer, etag, codes=codes)
+
+        lan.pull = record_check
+    else:
+        publish = app.catalog_sync._publish
+
+        def record_publication():
+            publish()
+            (folder / app.catalog_sync._revision).touch()
+
+        app.catalog_sync._publish = record_publication
     app.catalog_sync.start()
     server = make_server('127.0.0.1', 0, app.app, threaded=True)
     Thread(target=server.serve_forever, daemon=True).start()
@@ -95,7 +122,7 @@ class CatalogSyncUI(unittest.TestCase):
             self.skipTest('Chromium is not installed')
         browser = driver.chromium.launch(executable_path=executable)
         self.addCleanup(browser.close)
-        master, _ = self.installation(browser)
+        master, master_file = self.installation(browser)
         master.locator('[name=syncRole][value=publish]').check()
         master.locator('#catalogSyncSave').click()
         master.locator('#catalogSyncPair').click()
@@ -113,6 +140,17 @@ class CatalogSyncUI(unittest.TestCase):
         expect(receiver.locator('#catalogSyncNow')).to_be_visible()
         expect(receiver.locator('#catalogSyncCode')).to_have_value('')
         expect(receiver.locator('#drugCatalogGroup')).to_be_disabled()
+        expect(receiver.locator('#catalogSyncLast')).not_to_be_empty(timeout=15000)
+
+        def advance_to(hour):
+            # Saving the workbook wakes a separate publisher thread. A scheduled
+            # check is one-shot, so wait for the exact saved version to be served.
+            marker = master_file.parent / sha256(master_file.read_bytes()).hexdigest()
+            deadline = time.monotonic() + 10
+            while not marker.exists():
+                self.assertLess(time.monotonic(), deadline, 'Catalog was not published')
+                time.sleep(.05)
+            (receiver_file.parent / f'hour-{hour}').touch()
 
         master.locator('#drugCatalogName').fill('Tên dùng chung')
         master.locator('#drugCatalogName').press('Control+a')
@@ -121,6 +159,7 @@ class CatalogSyncUI(unittest.TestCase):
         master.locator('#drugCatalogSave').click()
         expect(master.locator('#drugCatalogNotice')).to_contain_text('Đã lưu')
         # The receiver stays on its selected drug without using the manual sync button.
+        advance_to(8)
         expect(receiver.locator('#drugCatalogGroup')).to_have_value('Nhóm mới', timeout=15000)
 
         # Add a drug after pairing. Keep the receiver open without typing,
@@ -138,6 +177,7 @@ class CatalogSyncUI(unittest.TestCase):
         expect(master.locator('#drugAddDialog')).to_be_hidden()
         expect(master.locator('#drugCatalogCode')).to_have_text('00012')
         expect(master.locator('#drugCatalogSearch')).to_have_value('00012')
+        advance_to(15)
         expect(receiver.locator(new_row)).to_have_count(1, timeout=15000)
         expect(receiver.locator(new_row + ' .drug-catalog-result-name')).to_have_text('Tên ban đầu')
         expect(receiver.locator(new_row + ' .drug-catalog-result-group')).to_have_text('Dung dịch')
@@ -149,7 +189,11 @@ class CatalogSyncUI(unittest.TestCase):
         master.locator('#drugCatalogGroup').fill('Nhóm bổ sung')
         master.locator('#drugCatalogSave').click()
         expect(master.locator('#drugCatalogNotice')).to_contain_text('Đã lưu')
+        advance_to(16)
+        receiver.locator('#catalogSyncNow').click()
         expect(receiver.locator(new_row + ' .drug-catalog-result-name')).to_have_text('Tên hiển thị mới', timeout=15000)
+        self.assertEqual((receiver_file.parent / 'checks').read_text().splitlines(),
+                         ['07:59', '08:00', '15:00', '16:00'])  # Pair, two automatic checks, manual.
         receiver.locator('#catalogSyncClose').click()
         expect(receiver.locator('#drugCatalogName strong')).to_have_text('Tên dùng chung')
         expect(receiver.locator('#drugCatalogName')).to_have_attribute('contenteditable', 'false')

@@ -12,6 +12,7 @@ function initCatalogSync(hasDraft, onStatus) {
   const now = $('catalogSyncNow');
   const error = $('catalogSyncError');
   const base = '/api/catalog/sync';
+  const scheduleHint = 'Mỗi máy nhận tự kiểm tra lúc 08:00 và 15:00 hằng ngày theo đồng hồ của máy.';
   let current = null;
   let timer, expiry;
   let sequence = 0;
@@ -43,10 +44,12 @@ function initCatalogSync(hasDraft, onStatus) {
     $('catalogSyncNetwork').hidden = role.value === 'off';
     $('catalogSyncRevoke').hidden = current?.role !== 'publish' || publishing;
     $('catalogSyncHint').textContent = {
-      off: active ? 'Chọn một máy chủ để sửa danh mục. Các máy nhận tự cập nhật khi mở PharmaDesk và mỗi 30 giây.'
+      off: active ? 'Chọn một máy chủ để sửa danh mục. ' + scheduleHint
         : 'Khi tắt đồng bộ, máy này giữ danh mục gần nhất.',
-      publish: 'Thêm và sửa thuốc trên máy này. Giữ PharmaDesk mở để các máy nhận tự cập nhật.',
-      receive: 'Máy này sẽ tự thêm thuốc còn thiếu và cập nhật tên hiển thị, chữ đậm, phân nhóm cho các mã khớp. Thuốc riêng và phiếu đã tạo vẫn được giữ lại.'
+      publish: 'Thêm và sửa thuốc trên máy này. Giữ PharmaDesk mở khi chia sẻ. ' + scheduleHint,
+      receive: scheduleHint + (active
+        ? ' Nếu lúc đó PharmaDesk đang đóng hoặc mất kết nối, hãy chờ lần kế tiếp hoặc bấm Đồng bộ ngay.'
+        : ' Ngay khi ghép xong, máy sẽ thêm thuốc còn thiếu và cập nhật tên hiển thị, chữ đậm, phân nhóm cho các mã khớp. Thuốc riêng và phiếu đã tạo vẫn được giữ lại.')
     }[role.value];
     $('catalogSyncPairHint').textContent = active
       ? 'Để đổi máy chủ hoặc IP, nhập địa chỉ và mã ghép mới.'

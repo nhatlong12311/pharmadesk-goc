@@ -83,7 +83,7 @@ function readDrugName(editor) {
     receiving = status.role === 'receive';
     add.hidden = receiving;
     $('drugAddHint').textContent = status.role === 'publish'
-      ? 'Các máy đã ghép sẽ tự nhận thuốc mới. Hãy kiểm tra mã dược và tên gốc trước khi lưu.'
+      ? 'Các máy đã ghép sẽ nhận thuốc mới trong lần đồng bộ tiếp theo. Hãy kiểm tra mã dược và tên gốc trước khi lưu.'
       : 'Kiểm tra mã dược và tên gốc theo phiếu trước khi lưu.';
     if (addDialog.open && receiving) {
       addError.textContent = 'Máy này đã chuyển sang chế độ nhận. Hãy thêm thuốc trên máy chủ.';
