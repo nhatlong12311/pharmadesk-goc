@@ -45,8 +45,8 @@ function initCatalogSync(hasDraft, onStatus) {
     $('catalogSyncHint').textContent = {
       off: active ? 'Chọn một máy chủ để sửa danh mục. Các máy nhận tự cập nhật khi mở PharmaDesk và mỗi 30 giây.'
         : 'Khi tắt đồng bộ, máy này giữ danh mục gần nhất.',
-      publish: 'Chỉ sửa danh mục trên máy này. Giữ PharmaDesk mở để các máy nhận cập nhật tên hiển thị, chữ đậm và phân nhóm.',
-      receive: 'Ghép máy sẽ thay tên hiển thị, chữ đậm và phân nhóm theo mã khớp. Tên gốc và phiếu đã tạo vẫn giữ nguyên. Khi mất mạng, máy này dùng bản gần nhất.'
+      publish: 'Thêm và sửa thuốc trên máy này. Giữ PharmaDesk mở để các máy nhận tự cập nhật.',
+      receive: 'Máy này sẽ tự thêm thuốc còn thiếu và cập nhật tên hiển thị, chữ đậm, phân nhóm cho các mã khớp. Thuốc riêng và phiếu đã tạo vẫn được giữ lại.'
     }[role.value];
     $('catalogSyncPairHint').textContent = active
       ? 'Để đổi máy chủ hoặc IP, nhập địa chỉ và mã ghép mới.'

@@ -10,7 +10,7 @@ from unittest.mock import DEFAULT, Mock, patch
 
 from openpyxl import Workbook, load_workbook
 
-from catalog_store import apply_catalog_edits, export_catalog, update_catalog_drug
+from catalog_store import add_catalog_drug, apply_catalog_edits, export_catalog, save_catalog, update_catalog_drug
 import catalog_sync
 
 
@@ -24,7 +24,7 @@ class CatalogSyncTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.lan = SimpleNamespace(Server=self.server, addresses=lambda: [HOST],
+        self.lan = SimpleNamespace(ROW_BATCH=2, Server=self.server, addresses=lambda: [HOST],
                                    pair=Mock(side_effect=self.pair), pull=Mock(side_effect=self.pull))
         modules = patch.dict(sys.modules, {"catalog_lan": self.lan})
         modules.start()
@@ -39,10 +39,14 @@ class CatalogSyncTests(unittest.TestCase):
         self.assertEqual((host, code), (HOST, self.listener.issue_code()))
         return dict(host=host, token=self.listener.token, fingerprint="a" * 64)
 
-    def pull(self, settings, etag):
+    def pull(self, settings, etag, *, codes=None):
         if settings["token"] != self.listener.token:
             raise ValueError("Đã ngắt kết nối.")
-        digest, data = self.listener.snapshot()
+        digest, data, rows = self.listener.snapshot()
+        if codes is not None:
+            self.assertEqual(etag, digest)
+            self.assertLessEqual(len(codes), self.lan.ROW_BATCH)
+            return json.dumps({code: rows[code] for code in codes}).encode()
         return None if etag == digest else data
 
     def machine(self, label, rows=ROWS):
@@ -87,10 +91,10 @@ class CatalogSyncTests(unittest.TestCase):
         self.edit(host, "002", "Gốc B 1 g", "Nhóm B", None)
         original = host.template.read_bytes()
         host.tick()
-        digest, data = self.listener.snapshot()
+        digest, data, _ = self.listener.snapshot()
         self.assertEqual(digest, hashlib.sha256(data).hexdigest())
         doc = json.loads(data)
-        self.assertEqual(set(doc), {"schema", "settings", "skipped"})
+        self.assertEqual(set(doc), {"schema", "settings", "skipped", "unassigned"})
         settings = {entry["code"]: entry for entry in doc["settings"]}
         self.assertEqual(set(settings["001"]), {"code", "identity", "name", "name_runs", "group"})
         self.assertEqual(settings["001"]["name_runs"], RUNS)
@@ -116,7 +120,7 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
         self.assertEqual(host.template.read_bytes(), original)
 
-    def test_missing_mismatched_and_ambiguous_codes_require_local_reconciliation(self):
+    def test_add_missing_but_skip_mismatched_and_ambiguous_codes(self):
         extra = [(str(i), "Test", "20 mg", "Viên") for i in range(3, 9)]
         host = self.publish(ROWS + extra + [("7", "Test", "30 mg", "Viên")])
         local = [("4", "Autre", "20 mg", "Viên"), ("5", "Test", "10 mg", "Viên"),
@@ -127,10 +131,10 @@ class CatalogSyncTests(unittest.TestCase):
         host.tick()
         self.assertEqual(host.status()["skipped"], ["7"])
         client.tick()
-        self.assertEqual(set(client.status()["skipped"]), {row[0] for row in extra})
+        self.assertEqual(set(client.status()["skipped"]), {row[0] for row in extra[1:]})
         _, items = export_catalog(client.template)
-        self.assertNotIn("3", items)
-        self.assertEqual({code for code in items if items[code]["override"]}, {"001"})
+        self.assertEqual(items["3"]["strength"], "20 mg")
+        self.assertEqual({code for code in items if items[code]["override"]}, {"001", "3"})
         # The local template changed, so the host must be queried without a stale ETag.
         self.write_template(client.template, ROWS + extra)
         client.tick()
@@ -189,7 +193,7 @@ class CatalogSyncTests(unittest.TestCase):
         client = self.receive(host)
         self.edit(host)
         host.tick()
-        _, data = self.listener.snapshot()
+        _, data, _ = self.listener.snapshot()
         before = client.template.read_bytes()
         doc = json.loads(data)
         first, second = doc["settings"]
@@ -205,6 +209,82 @@ class CatalogSyncTests(unittest.TestCase):
                 self.assertFalse(client.template.with_suffix(".xlsx.bak").exists())
         client.tick()
         self.assertEqual(client.status()["applied"], 1)
+
+    def test_add_from_master_and_review_then_catch_up_without_deleting_local_codes(self):
+        host = self.publish()
+        clients = [self.receive(host, str(i), ROWS + [("LOCAL", "Riêng", "", "Viên")]) for i in range(2)]
+        for client in clients:
+            client.tick()
+        add_catalog_drug(host.template, export_catalog(host.template)[0], "0007", "Tên gốc", "10 mg",
+                         "Chai", "Dung dịch", "Tùy chỉnh")
+        self.edit(host, code="0007")
+        # The existing slip-review path adds raw names and no separate strength.
+        save_catalog(host.template, export_catalog(host.template)[0],
+                     [("008", "Tên từ phiếu", "Khoa", "Ống"), ("009", "Chưa chia nhóm", "", "")])
+        host.tick()
+        with patch.object(self.lan, "pull", side_effect=OSError("offline")):
+            clients[1].tick()
+        self.assertNotIn("0007", export_catalog(clients[1].template)[1])
+        for client in clients:
+            before = client.template.read_bytes()
+            self.lan.pull.reset_mock()
+            client.tick()
+            self.assertEqual([c.kwargs["codes"] for c in self.lan.pull.call_args_list if c.kwargs],
+                             [["0007", "008"], ["009"]])
+            self.assertEqual(client.status()["applied"], 3)
+            self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
+            revision, items = export_catalog(client.template)
+            self.assertEqual(items["0007"]["name_runs"], tuple(map(tuple, RUNS)))
+            self.assertEqual([items["0007"][k] for k in ("source_name", "strength", "unit", "group")],
+                             ["Tên gốc", "10 mg", "Chai", "Nhóm mới"])
+            self.assertEqual(items["008"]["unit"], "Ống")
+            self.assertFalse(items["009"]["group_set"])
+            self.assertIn("LOCAL", items)
+            client.tick()
+            self.assertEqual(revision, export_catalog(client.template)[0])
+        self.edit(host, code="0007", group="Nhóm sau")
+        host.tick()
+        for client in clients:
+            client.tick()
+            self.assertEqual(export_catalog(client.template)[1]["0007"]["group"], "Nhóm sau")
+        self.write_template(host.template, ROWS)
+        host.tick()
+        for client in clients:
+            client.tick()
+            self.assertIn("0007", export_catalog(client.template)[1])
+
+    def test_details_incomplete_changed_or_wrong_identity_never_commit_mixed_batch(self):
+        host = self.publish(ROWS + [("03", "Thuốc 3", "", "Viên")])
+        self.edit(host)
+        host.tick()
+        client = self.receive(host)
+        before = client.template.read_bytes()
+        data = host._snapshot[1]
+        for bad in [b"{}", b"[]", ValueError("changed"), OSError("offline"),
+                    json.dumps({"03": dict(source_name="Other", strength="", unit="Viên")}).encode()]:
+            with self.subTest(bad=bad), patch.object(self.lan, "pull", side_effect=[data, bad]):
+                client.tick()
+                self.assertIn(client.status()["tone"], ("waiting", "error"))
+                self.assertEqual(client.template.read_bytes(), before)
+                self.assertFalse(client.template.with_suffix(".xlsx.bak").exists())
+        client.tick()
+        self.assertEqual(client.status()["applied"], 2)
+        self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
+
+    def test_old_publisher_works_but_cannot_supply_unknown_codes(self):
+        host = self.publish(ROWS + [("NEW", "New", "8 mg", "Vial")])
+        self.edit(host)
+        host.tick()
+        client = self.receive(host)
+        data = json.loads(host._snapshot[1])
+        del data["unassigned"]
+        with patch.object(self.lan, "pull", return_value=json.dumps(data).encode()) as get:
+            client.tick()
+            get.assert_called_once()
+        self.assertEqual(client.status()["skipped"], ["NEW"])
+        self.assertEqual(export_catalog(client.template)[1]["001"]["name"], "Tên mới")
+        client.tick()
+        self.assertIn("NEW", export_catalog(client.template)[1])
 
     def test_restart_recovers_pairing_and_disabled_or_broken_settings_stay_off(self):
         def restored(machine):

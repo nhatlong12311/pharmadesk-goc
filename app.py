@@ -83,7 +83,8 @@ _updating = False
 SESSION_TOKEN = secrets.token_urlsafe(32)
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024
 _STAGING_MUTATIONS = {'/api/reset-session', '/api/clear-rpt', '/api/select-folder',
-                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/slips/catalog', '/api/catalog/drugs', '/api/open'}
+                      '/api/refresh-folder', '/api/upload', '/api/remove', '/api/slips/inspect', '/api/slips/run', '/api/slips/clean', '/api/slips/purge', '/api/slips/catalog',
+                      '/api/catalog/drugs', '/api/catalog/drugs/add', '/api/open'}
 
 
 @app.before_request
@@ -959,16 +960,27 @@ def catalog_drugs():
         return jsonify(ok=False, msg="Chưa đọc được mẫu tổng. Hãy đóng Mau tong.xlsx trong Excel rồi thử lại."), 409
 
 
-@app.post("/api/catalog/drugs")
-def edit_catalog_drug():
-    from catalog_store import CatalogConflictError, update_catalog_drug
+@app.post("/api/catalog/drugs/add", defaults={"adding": True})
+@app.post("/api/catalog/drugs", defaults={"adding": False})
+def edit_catalog_drug(adding):
+    from catalog_store import CatalogConflictError, add_catalog_drug, update_catalog_drug, _validated_edit_text
     global _slip_review
     if catalog_sync.role == "receive":
-        return jsonify(ok=False, msg="Máy này chỉ nhận danh mục. Hãy sửa tên và phân nhóm trên máy chủ."), 403
+        return jsonify(ok=False, msg="Máy này chỉ nhận danh mục. Hãy thêm hoặc sửa thuốc trên máy chủ."), 403
     body = request.get_json(silent=True) or {}
     try:
-        result = update_catalog_drug(ROOT / "Mau tong.xlsx", body.get("revision"),
-                                     body.get("code"), body.get("name"), body.get("group"), body.get("name_runs"))
+        path = ROOT / "Mau tong.xlsx"
+        if adding:
+            fields = {}
+            for key, label in (("code", "mã dược"), ("source_name", "tên gốc"), ("strength", "hàm lượng"),
+                               ("unit", "đơn vị tính"), ("group", "phân nhóm"), ("name", "tên hiển thị")):
+                value = body.get(key, "")
+                optional = key in ("strength", "name") and isinstance(value, str) and not value.strip()
+                fields[key] = "" if optional else _validated_edit_text(value, label)
+            result = add_catalog_drug(path, body.get("revision"), **fields)
+        else:
+            result = update_catalog_drug(path, body.get("revision"), body.get("code"), body.get("name"),
+                                         body.get("group"), body.get("name_runs"))
     except CatalogConflictError as exc:
         return jsonify(ok=False, msg=str(exc)), 409
     except (PermissionError, BlockingIOError):

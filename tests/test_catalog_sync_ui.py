@@ -1,5 +1,6 @@
 """Two disposable PharmaDesk installations, with both web and HTTPS traffic on loopback."""
 from functools import partial
+from io import BytesIO
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ from threading import Thread
 import time
 import unittest
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 try:
     from playwright.sync_api import expect, sync_playwright
@@ -84,7 +85,7 @@ class CatalogSyncUI(unittest.TestCase):
         page.locator('#openDrugCatalog').click()
         page.locator('#drugCatalogResults [data-code="T001"]').click()
         page.locator('#catalogSyncOpen').click()
-        return page
+        return page, folder / 'Mau tong.xlsx'
 
     def test_pair_and_auto_refresh_selected_drug(self):
         driver = sync_playwright().start()
@@ -94,7 +95,7 @@ class CatalogSyncUI(unittest.TestCase):
             self.skipTest('Chromium is not installed')
         browser = driver.chromium.launch(executable_path=executable)
         self.addCleanup(browser.close)
-        master = self.installation(browser)
+        master, _ = self.installation(browser)
         master.locator('[name=syncRole][value=publish]').check()
         master.locator('#catalogSyncSave').click()
         master.locator('#catalogSyncPair').click()
@@ -104,7 +105,7 @@ class CatalogSyncUI(unittest.TestCase):
         master.locator('#catalogSyncClose').click()
         expect(code).to_be_empty()
 
-        receiver = self.installation(browser, int(self.lan_port.read_text()))
+        receiver, receiver_file = self.installation(browser, int(self.lan_port.read_text()))
         receiver.locator('[name=syncRole][value=receive]').check()
         receiver.locator('#catalogSyncHost').fill('127.0.0.1')
         receiver.locator('#catalogSyncCode').fill(pin)
@@ -121,10 +122,51 @@ class CatalogSyncUI(unittest.TestCase):
         expect(master.locator('#drugCatalogNotice')).to_contain_text('Đã lưu')
         # The receiver stays on its selected drug without using the manual sync button.
         expect(receiver.locator('#drugCatalogGroup')).to_have_value('Nhóm mới', timeout=15000)
+
+        # Add a drug after pairing. Keep the receiver open without typing,
+        # reloading the catalog or pressing the sync button.
+        new_row = '#drugCatalogResults [data-code="00012"]'
+        expect(receiver.locator(new_row)).to_have_count(0)
+        master.locator('#drugCatalogAdd').click()
+        master.locator('#drugAddCode').fill('00012')
+        master.locator('#drugAddSource').fill('Thuốc bổ sung')
+        master.locator('#drugAddStrength').fill('20 mg')
+        master.locator('#drugAddUnit').fill('Chai')
+        master.locator('#drugAddGroup').fill('Dung dịch')
+        master.locator('#drugAddName').fill('Tên ban đầu')
+        master.locator('#drugAddSave').click()
+        expect(master.locator('#drugAddDialog')).to_be_hidden()
+        expect(master.locator('#drugCatalogCode')).to_have_text('00012')
+        expect(master.locator('#drugCatalogSearch')).to_have_value('00012')
+        expect(receiver.locator(new_row)).to_have_count(1, timeout=15000)
+        expect(receiver.locator(new_row + ' .drug-catalog-result-name')).to_have_text('Tên ban đầu')
+        expect(receiver.locator(new_row + ' .drug-catalog-result-group')).to_have_text('Dung dịch')
+
+        # Editing the new code must update the inserted row, never append a second one.
+        master.locator('#drugCatalogName').fill('Tên hiển thị mới')
+        master.locator('#drugCatalogName').press('Control+a')
+        master.locator('#drugCatalogBold').click()
+        master.locator('#drugCatalogGroup').fill('Nhóm bổ sung')
+        master.locator('#drugCatalogSave').click()
+        expect(master.locator('#drugCatalogNotice')).to_contain_text('Đã lưu')
+        expect(receiver.locator(new_row + ' .drug-catalog-result-name')).to_have_text('Tên hiển thị mới', timeout=15000)
         receiver.locator('#catalogSyncClose').click()
         expect(receiver.locator('#drugCatalogName strong')).to_have_text('Tên dùng chung')
         expect(receiver.locator('#drugCatalogName')).to_have_attribute('contenteditable', 'false')
         expect(receiver.locator('#drugCatalogSave')).to_be_disabled()
+        expect(receiver.locator('#drugCatalogAdd')).to_be_hidden()
+        receiver.locator(new_row).click()
+        expect(receiver.locator('#drugCatalogName strong')).to_have_text('Tên hiển thị mới')
+        expect(receiver.locator('#drugCatalogGroup')).to_have_value('Nhóm bổ sung')
+        expect(receiver.locator('#drugCatalogSource')).to_have_text('Thuốc bổ sung')
+        expect(receiver.locator('#drugCatalogStrength')).to_have_text('20 mg')
+        expect(receiver.locator('#drugCatalogUnit')).to_have_text('Chai')
+        workbook = load_workbook(BytesIO(receiver_file.read_bytes()), read_only=True)
+        try:
+            rows = workbook['Sheet2'].iter_rows(min_row=2, min_col=2, max_col=2, values_only=True)
+            self.assertCountEqual([row[0] for row in rows], ['T001', '00012'])
+        finally:
+            workbook.close()
 
 
 if __name__ == '__main__':

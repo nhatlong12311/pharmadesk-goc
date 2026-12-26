@@ -21,6 +21,7 @@ import time
 
 PORT = 5188
 MAX_BYTES = 8 * 1024 * 1024
+ROW_BATCH = 256
 _NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")))
 _TOKEN = re.compile(r"[a-zA-Z0-9_-]{32,128}")
 _TIMEOUT = 6
@@ -90,6 +91,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/v1/catalog/rows":
+            return self._catalog(rows=True)
         if self.path != "/v1/pair":
             return self._reply(404)
         if self.headers.get_all("Content-Length") != ["8"] or "Transfer-Encoding" in self.headers:
@@ -102,6 +105,17 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/v1/catalog":
             return self._reply(404)
+        return self._catalog(rows=False)
+
+    def _catalog(self, rows):
+        if rows:
+            # Consume the bounded POST body before closing even on 403 or 412.
+            # Otherwise the unread bytes can cause the TLS response to be lost.
+            lengths = self.headers.get_all("Content-Length") or []
+            if ("Transfer-Encoding" in self.headers or len(lengths) != 1 or
+                    not re.fullmatch(r"[0-9]{1,6}", lengths[0]) or int(lengths[0]) > 512 * 1024):
+                return self._reply(400)
+            request_body = self.rfile.read(int(lengths[0]))
         owner = self.server.owner
         auth = self.headers.get("Authorization", "")
         if not auth.isascii() or not secrets.compare_digest(auth, "Bearer " + owner.read_token):
@@ -109,10 +123,27 @@ class _Handler(BaseHTTPRequestHandler):
         result = owner.snapshot()
         if not result or owner.listener is not self.server:
             return self._reply(503)
-        digest, body = result
+        digest, body = result[:2]
         if not re.fullmatch(r"[0-9a-f]{1,128}", digest) or not 0 < len(body) <= MAX_BYTES:
             return self._reply(503)
         etag = f'"{digest}"'
+        if rows:
+            # A read-only lookup. Select only the requested columns from the
+            # same immutable publication as the index, never from a live file.
+            if self.headers.get("If-Match") != etag or len(result) != 3:
+                return self._reply(412)
+            try:
+                codes = json.loads(request_body)
+            except (ValueError, RecursionError):
+                return self._reply(400)
+            index = result[2]
+            if (not isinstance(codes, list) or not 1 <= len(codes) <= ROW_BATCH or
+                    any(not isinstance(c, str) or c not in index for c in codes) or len(set(codes)) != len(codes)):
+                return self._reply(400)
+            batch = json.dumps({c: index[c] for c in codes}, ensure_ascii=False, separators=(",", ":")).encode()
+            if len(batch) > MAX_BYTES:
+                return self._reply(413)
+            return self._reply(200, batch, etag)
         if self.headers.get("If-None-Match") == etag:
             return self._reply(304, etag=etag)
         self._reply(200, body, etag)
@@ -195,7 +226,7 @@ class Server:
             return accepted
 
 
-def _exchange(host, port, *, code=None, peer=None, etag=""):
+def _exchange(host, port, *, code=None, peer=None, etag="", codes=None):
     if not _local(host):
         raise ValueError("Hãy nhập địa chỉ IPv4 nội bộ hiển thị trên máy chủ.")
     pairing = code is not None
@@ -215,16 +246,25 @@ def _exchange(host, port, *, code=None, peer=None, etag=""):
             if not secrets.compare_digest(pin, peer["fingerprint"]):
                 raise ValueError("Chứng chỉ máy chủ đã thay đổi. Kiểm tra IP máy chủ rồi ghép lại.")
             headers = {"Authorization": "Bearer " + peer["token"]}
-            if etag:
-                headers["If-None-Match"] = f'"{etag}"'
-            connection.request("GET", "/v1/catalog", headers=headers)
+            if codes is not None:
+                headers["If-Match"] = f'"{etag}"'
+                headers["Content-Type"] = "application/json"
+                body = json.dumps(codes, ensure_ascii=False).encode()
+                connection.request("POST", "/v1/catalog/rows", body=body, headers=headers)
+            else:
+                if etag:
+                    headers["If-None-Match"] = f'"{etag}"'
+                connection.request("GET", "/v1/catalog", headers=headers)
         response = connection.getresponse()
-        if not pairing and etag and response.status == 304:
+        if not pairing and codes is None and etag and response.status == 304:
             return pin, None
         if response.status == 403:
             if pairing:
                 raise ValueError("Mã ghép không đúng, đã dùng hoặc hết hạn. Hãy tạo mã mới trên máy chủ.")
             raise ValueError("Máy chủ không còn chấp nhận kết nối. Hãy ghép lại.")
+        if codes is not None and (response.status == 412 or
+                                  response.status == 200 and response.getheader("ETag") != f'"{etag}"'):
+            raise ValueError("Danh mục máy chủ vừa thay đổi. Máy sẽ tự tải lại.")
         if response.status == 503:
             raise http.client.HTTPException()
         limit = 1024 if pairing else MAX_BYTES
@@ -251,10 +291,12 @@ def pair(host, code, port=PORT):
     return {"host": host, "fingerprint": pin, "token": token}
 
 
-def pull(peer, etag="", port=PORT):
+def pull(peer, etag="", port=PORT, *, codes=None):
     if (not isinstance(peer, dict) or not isinstance(peer.get("fingerprint"), str)
             or not re.fullmatch(r"[0-9a-f]{64}", peer["fingerprint"])
             or not isinstance(peer.get("token"), str) or not _TOKEN.fullmatch(peer["token"])
             or not isinstance(etag, str) or not re.fullmatch(r"[0-9a-f]{0,128}", etag)):
         raise ValueError("Thông tin kết nối không hợp lệ. Hãy ghép lại máy chủ.")
-    return _exchange(peer.get("host"), port, peer=peer, etag=etag)[1]
+    if codes is not None and (not etag or not isinstance(codes, list) or not 1 <= len(codes) <= ROW_BATCH):
+        raise ValueError("Danh sách mã thuốc cần tải không hợp lệ.")
+    return _exchange(peer.get("host"), port, peer=peer, etag=etag, codes=codes)[1]

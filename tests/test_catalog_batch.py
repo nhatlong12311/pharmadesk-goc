@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 
 import catalog_store as store
 
@@ -127,3 +128,93 @@ class CatalogBatchTests(unittest.TestCase):
             store.apply_catalog_edits(self.path, self.revision, edits)
         self.assertEqual(self.path.read_bytes(), b"independent replacement")
         self.assertFalse(self.backup.exists())
+
+    def test_mixed_insert_and_edit_expand_filters_and_preserve_rich_names(self):
+        book = load_workbook(self.path)
+        sheet = book["Sheet2"]
+        sheet.auto_filter.ref = "B1:P67"
+        sheet["C4"].font = Font(bold=True)
+        book.save(self.path)
+        book.close()
+        before = self.path.read_bytes()
+        revision, items = store.export_catalog(self.path)
+        self.assertEqual(items["002"]["source_runs"], (("Thuốc 002", True),))
+        source = {"source_name": "Thuốc mẫu", "strength": "10 mg", "unit": "Viên",
+                  "source_runs": [["Thuốc ", False], ["mẫu", True]], "strength_runs": [["10 mg", True]]}
+        new = dict(code="000018", new=source, name="Tên mới", name_runs=[["Tên ", True], ["mới", False]],
+                   group="Nhóm mới")
+        edits = [dict(code="001", group="Nhóm cũ"), new,
+                 dict(code="000019", new=dict(source_name="=Thuốc thử", strength="", unit=""))]
+        with patch.object(store, "_edit_workbook", wraps=store._edit_workbook) as writer:
+            result = store.apply_catalog_edits(self.path, revision, edits)
+            writer.assert_called_once()
+        self.assertEqual(self.backup.read_bytes(), before)
+        next_revision, updated = store.export_catalog(self.path)
+        self.assertEqual(result, dict(revision=next_revision, count=3, changed=True))
+        self.assertEqual(len(updated), len(items) + 2)
+        self.assertEqual(updated["001"]["group"], "Nhóm cũ")
+        self.assertEqual(updated["000018"]["name_runs"], (("Tên ", True), ("mới", False)))
+        self.assertEqual(updated["000018"]["source_runs"], (("Thuốc ", False), ("mẫu", True)))
+        self.assertEqual(updated["000018"]["strength_runs"], (("10 mg", True),))
+        self.assertFalse(updated["000019"]["group_set"])
+        self.assertFalse(updated["000019"]["override"])
+        book = load_workbook(self.path, rich_text=True)
+        try:
+            sheet = book["Sheet2"]
+            self.assertEqual(sheet.auto_filter.ref, "B1:P69")
+            self.assertTrue(sheet["C4"].font.b)
+            self.assertEqual([str(sheet.cell(68, col).value) for col in (2, 3, 6, 9, 15, 17)],
+                             ["000018", "Thuốc mẫu", "10 mg", "Viên", "Nhóm mới", "Tên mới"])
+            self.assertEqual(sheet["C69"].data_type, "s")
+            self.assertEqual(sheet["C69"].value, "=Thuốc thử")
+            self.assertEqual(book["In"]["A1"].value, "=1+1")
+        finally:
+            book.close()
+        with ZipFile(io.BytesIO(before)) as old, ZipFile(self.path) as after:
+            self.assertEqual([key for key in old.namelist() if old.read(key) != after.read(key)],
+                             ["xl/worksheets/sheet2.xml", "xl/workbook.xml"])
+            self.assertIn(b"$B$1:$P$69", after.read("xl/workbook.xml"))
+            self.assertIn(b'dimension ref="B1:Q69"', after.read("xl/worksheets/sheet2.xml"))
+        unchanged = self.path.read_bytes()
+        with self.assertRaises(store.CatalogConflictError):
+            store.apply_catalog_edits(self.path, next_revision, [new])
+        self.assertEqual(self.path.read_bytes(), unchanged)
+        self.assertEqual(self.backup.read_bytes(), before)
+
+    def test_insert_source_limits_invalid_values_and_duplicate_codes(self):
+        first = dict(code="001", group="Không được ghi")
+        drug = dict(source_name="Thuốc mới", strength="2 mg", unit="Chai")
+        for change in (None, {}, dict(drug, source_name=""), dict(drug, strength=3), dict(drug, unit=None),
+                       dict(drug, quantity=5), dict(drug, source_runs=[["Khác", True]]),
+                       dict(drug, source_name="x" * 32768), dict(drug, strength="\x00"),
+                       dict(drug, strength_runs=[["2 mg", 1]])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                store.apply_catalog_edits(self.path, self.revision, [first, dict(code="012", new=change)])
+        for code in ("", "000 ", "a" * 256, "\x01"):
+            with self.assertRaises(ValueError):
+                store.apply_catalog_edits(self.path, self.revision, [first, dict(code=code, new=drug)])
+        entry = dict(code="0005", new=drug)
+        with self.assertRaises(ValueError):
+            store.apply_catalog_edits(self.path, self.revision, [entry, entry])
+        with self.assertRaises(store.CatalogConflictError):
+            store.apply_catalog_edits(self.path, self.revision, [entry, dict(code="001", new=drug)])
+        self.assertFalse(self.backup.exists())
+        self.assertEqual(self.path.read_bytes(), self.original)
+        long_name = "X" * 32767
+        store.apply_catalog_edits(self.path, self.revision, [dict(code="0005", new=dict(drug, source_name=long_name))])
+        self.assertEqual(store.export_catalog(self.path)[1]["0005"]["source_name"], long_name)
+
+    def test_local_add_defaults_and_duplicate_conflict(self):
+        result = store.add_catalog_drug(self.path, self.revision, "0008", "Thuốc A", "10 mg", "Viên", "Mới")
+        self.assertTrue(result["changed"])
+        self.assertEqual(result["item"]["name"], "Thuốc A 10 mg")
+        self.assertEqual(self.backup.read_bytes(), self.original)
+        next_revision = result["revision"]
+        with self.assertRaisesRegex(store.CatalogConflictError, "đã có"):
+            store.add_catalog_drug(self.path, next_revision, "0008", "B", "", "Lọ", "Khác")
+        with self.assertRaises(store.CatalogConflictError):
+            store.add_catalog_drug(self.path, self.revision, "0009", "B", "", "Lọ", "Khác")
+        result = store.add_catalog_drug(self.path, next_revision, "0009", "B", "", "Lọ", "Khác", "Tên khác")
+        self.assertEqual(result["item"]["name"], "Tên khác")
+        self.assertEqual(result["item"]["source_name"], "B")
+        self.assertNotIn("0009", store.export_catalog(self.backup)[1])

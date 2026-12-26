@@ -1,4 +1,4 @@
-"""One-way sharing of display settings. The LAN service never receives a workbook."""
+"""One-way sharing of catalog rows and display settings over the paired LAN."""
 import hashlib
 import json
 import logging
@@ -27,27 +27,27 @@ def _identity(item):
 def build_snapshot(path):
     from catalog_store import export_catalog
     revision, catalog = export_catalog(path)
-    settings, skipped = [], []
+    settings, unassigned, skipped, rows = [], [], [], {}
     for code, item in catalog.items():
-        if item["ambiguous"] or len(code) > 255 or len(item["group"]) > 255 or (
-                item["override"] and not 1 <= len(item["name"]) <= 255):
+        if (item["ambiguous"] or not item["source_name"] or len(code) > 255 or len(item["group"]) > 255 or
+                (item["override"] and not 1 <= len(item["name"]) <= 255)):
             skipped.append(code)
-            continue
-        if not item["group_set"] and not item["override"]:
             continue
         entry = {"code": code, "identity": _identity(item)}
         if item["group_set"]:
             entry["group"] = item["group"]
-        # A default name can be much longer than the limit for an edited name.
-        # No override on the host means keep the receiving workbook's own name.
         if item["override"]:
             entry.update(name=item["name"], name_runs=item["name_runs"])
-        settings.append(entry)
-    payload = json.dumps({"schema": 1, "settings": settings, "skipped": skipped},
+        # Existing 4.2.40 receivers only inspect settings. An additional list
+        # advertises row lookup and lets an ungrouped new code be discovered.
+        (settings if item["group_set"] or item["override"] else unassigned).append(entry)
+        rows[code] = {k: item[k] for k in ("source_name", "strength", "unit", "source_runs", "strength_runs")
+                      if k in item}
+    payload = json.dumps({"schema": 1, "settings": settings, "skipped": skipped, "unassigned": unassigned},
                          ensure_ascii=False, separators=(",", ":")).encode()
     if len(payload) > MAX_BYTES:
         raise ValueError("Danh mục vượt quá giới hạn đồng bộ 8 MB.")
-    return revision, payload, skipped
+    return revision, payload, skipped, rows
 
 
 def plan_changes(path, payload):
@@ -57,22 +57,29 @@ def plan_changes(path, payload):
     doc = json.loads(payload)
     if (not isinstance(doc, dict) or doc.get("schema") != 1
             or not isinstance(doc.get("settings"), list) or not isinstance(doc.get("skipped"), list)
+            or not isinstance(doc.get("unassigned", []), list)
             or any(not isinstance(code, str) for code in doc["skipped"])):
         raise ValueError("Gói danh mục không đúng phiên bản.")
     skipped = list(doc["skipped"])
     seen = set(skipped)
     revision, catalog = export_catalog(path)
-    edits = []
-    for entry in doc["settings"]:
-        if not isinstance(entry, dict) or set(entry) not in (
-                {"code", "identity", "group"}, {"code", "identity", "name", "name_runs"},
-                {"code", "identity", "group", "name", "name_runs"}):
+    edits, missing = [], {}
+    for index, entry in enumerate(doc["settings"] + doc.get("unassigned", [])):
+        plain = index >= len(doc["settings"])
+        if (not isinstance(entry, dict) or (plain and set(entry) != {"code", "identity"}) or
+                (not plain and set(entry) not in (
+                    {"code", "identity", "group"}, {"code", "identity", "name", "name_runs"},
+                    {"code", "identity", "group", "name", "name_runs"}))):
             raise ValueError("Thiếu thông tin nhận diện thuốc.")
         code = entry["code"]
-        if not isinstance(code, str) or code in seen or not 1 <= len(code) <= 255:
+        if (not isinstance(code, str) or code in seen or not 1 <= len(code) <= 255
+                or code != code.strip() or not isinstance(entry["identity"], str)):
             raise ValueError("Mã thuốc trùng hoặc không hợp lệ.")
         seen.add(code)
         item = catalog.get(code)
+        if item is None and "unassigned" in doc:
+            missing[code] = entry
+            continue
         if not item or item["ambiguous"] or entry["identity"] != _identity(item):
             skipped.append(code)
             continue
@@ -85,7 +92,32 @@ def plan_changes(path, payload):
         if len(edit) > 1:
             edits.append(edit)
     _validated_edits(edits)
-    return revision, edits, skipped
+    return revision, edits, skipped, missing
+
+
+def fetch_additions(peer, digest, missing):
+    """Fetch only missing codes. Abort the whole batch if the server changed mid-read."""
+    from catalog_lan import pull, ROW_BATCH
+    from catalog_store import _validated_drug
+    codes = list(missing)
+    additions = []
+    size = 0
+    for i in range(0, len(codes), ROW_BATCH):
+        batch = codes[i:i + ROW_BATCH]
+        data = pull(peer, digest, codes=batch)
+        size += len(data)
+        if size > MAX_BYTES:
+            raise ValueError("Thông tin thuốc mới vượt quá 8 MB.")
+        rows = json.loads(data)
+        if not isinstance(rows, dict) or rows.keys() != set(batch):
+            raise ValueError("Danh sách thuốc mới không khớp. Máy sẽ tự tải lại.")
+        for code in batch:
+            entry, row = missing[code], rows[code]
+            _validated_drug(row)
+            if _identity(row) != entry["identity"]:
+                raise ValueError("Thông tin nhận diện thuốc mới không khớp. Máy sẽ tự tải lại.")
+            additions.append(dict(new=row, **{k: v for k, v in entry.items() if k != "identity"}))
+    return additions
 
 
 class CatalogSync:
@@ -226,8 +258,8 @@ class CatalogSync:
             self._server = self._serve(self._settings["token"])
         ips = addresses()
         if not self._snapshot or _digest(self.template.read_bytes()) != self._revision:
-            revision, data, skipped = build_snapshot(self.template)
-            self._snapshot = (_digest(data), data)
+            revision, data, skipped, rows = build_snapshot(self.template)
+            self._snapshot = (_digest(data), data, rows)
             self._revision = revision
         else:
             skipped = None
@@ -243,7 +275,10 @@ class CatalogSync:
         if data is None:
             self._success("Danh mục đã cập nhật.")
             return
-        revision, edits, skipped = plan_changes(self.template, data)
+        revision, edits, skipped, missing = plan_changes(self.template, data)
+        digest = _digest(data)
+        if missing:
+            edits.extend(fetch_additions(self._settings, digest, missing))
         count = 0
         if edits:
             result = self.apply(self.template, revision, edits)
@@ -251,6 +286,12 @@ class CatalogSync:
                 self._note("Đang chờ hoàn tất thao tác trên phiếu. Máy sẽ tự đồng bộ sau.")
                 return
             revision, count = result["revision"], result["count"]
-        self._revision, self._etag = revision, _digest(data)
-        self._success(f"Đã cập nhật {count} mã thuốc." if count else "Đã kiểm tra danh mục.",
-                      skipped, applied=self._status["applied"] + count)
+        self._revision, self._etag = revision, digest
+        if missing:
+            msg = f"Đã thêm {len(missing)} thuốc mới"
+            if count > len(missing):
+                msg += f" và cập nhật {count - len(missing)} mã thuốc"
+            msg += "."
+        else:
+            msg = f"Đã cập nhật {count} mã thuốc." if count else "Đã kiểm tra danh mục."
+        self._success(msg, skipped, applied=self._status["applied"] + count)

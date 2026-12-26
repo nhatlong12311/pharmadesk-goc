@@ -7,6 +7,7 @@ import re
 import tempfile
 from contextlib import contextmanager
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 from threading import Lock
 from zipfile import ZipFile
@@ -85,6 +86,24 @@ def _cell_text(value):
     return "" if value is None else str(value).strip()
 
 
+def _source_runs(cell):
+    """Mirror the merge's trimmed text, including whole-cell and inline bold."""
+    from Gop_va_sort_AZ import bold_characters
+
+    text = _cell_text(cell.value)
+    if not text:
+        return ()
+    if not isinstance(cell.value, CellRichText):
+        return ((text, True),) if cell.font.b else ()
+    raw = str(cell.value)
+    start = len(raw) - len(raw.lstrip())
+    chars = list(bold_characters(cell))[start:start + len(text)]
+    if not any(bold for _, bold in chars):
+        return ()
+    return tuple(("".join(ch for ch, _ in parts), bold)
+                 for bold, parts in groupby(chars, key=lambda pair: pair[1]))
+
+
 def catalog_layout(ws):
     """Collect codes, the last occupied column and headers in one pass over Sheet2."""
     # With openpyxl 3.1, iter_rows() creates every missing cell in the rectangle.
@@ -125,7 +144,7 @@ def _catalog_snapshot(original):
             raise ValueError("Mẫu tổng chưa có Sheet2 để tra cứu thuốc.")
         ws = wb["Sheet2"]
         by_code, rows_by_code, groups = {}, {}, {"Khác"}
-        overrides, ambiguous = set(), set()
+        overrides, ambiguous, source_formats = set(), set(), {}
         codes, last_column, headers = catalog_layout(ws)
         name_column = catalog_name_column(ws, headers)
         for cell in codes:
@@ -149,6 +168,10 @@ def _catalog_snapshot(original):
                     "unit": _cell_text(ws.cell(number, 9).value),
                     "source_name": _cell_text(name_cell.value),
                     "strength": _cell_text(strength_cell.value)}
+            source_formats[code] = {
+                field: runs for field, source in (("source_runs", name_cell), ("strength_runs", strength_cell))
+                if (runs := _source_runs(source))
+            }
             previous = by_code.get(code)
             if previous and any(previous[key] != item[key] for key in ("source_name", "strength", "unit")):
                 ambiguous.add(code)
@@ -162,7 +185,7 @@ def _catalog_snapshot(original):
         # normalize to the empty string and still sort ahead of other codes.
         initial = sorted(search_index, key=lambda e: (bool(e[1]), e[0]))[:CATALOG_SEARCH_LIMIT]
         return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
-                "overrides": overrides, "ambiguous": ambiguous,
+                "overrides": overrides, "ambiguous": ambiguous, "source_formats": source_formats,
                 "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
                 "name_column": name_column, "last_column": last_column,
                 "search_index": search_index, "initial": initial}
@@ -175,7 +198,7 @@ def export_catalog(path):
     snapshot = _snapshot_for(Path(path).read_bytes())
     return snapshot["revision"], {
         code: dict(item, override=code in snapshot["overrides"], ambiguous=code in snapshot["ambiguous"],
-                   group_set=bool(snapshot["rows_by_code"][code][-1][1]))
+                   group_set=bool(snapshot["rows_by_code"][code][-1][1]), **snapshot["source_formats"][code])
         for code, item in snapshot["by_code"].items()
     }
 
@@ -202,9 +225,9 @@ def search_catalog(path, query=""):
             "matched": matched, "limit": CATALOG_SEARCH_LIMIT}
 
 
-def _validated_edit_text(value, label):
-    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 255:
-        raise ValueError(f"Hãy nhập {label} từ 1 đến 255 ký tự.")
+def _validated_edit_text(value, label, limit=255):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise ValueError(f"Hãy nhập {label} từ 1 đến {limit} ký tự.")
     if any(not (ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or
                 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF) for ch in value):
         raise ValueError(f"{label.capitalize()} chứa ký tự không hợp lệ.")
@@ -241,7 +264,8 @@ def _set_xml_text(row, column, value, runs=()):
         row.set("spans", f"{min(first, column)}:{max(last, column)}")
 
 
-def _edit_workbook(original, destination, snapshot, changes):
+def _edit_workbook(original, destination, snapshot, changes, additions=()):
+    """Patch Sheet2 once for both existing codes and new rows, including filters."""
     with ZipFile(io.BytesIO(original)) as source, ZipFile(destination, "w") as target:
         workbook = etree.fromstring(source.read("xl/workbook.xml"))
         sheet = next(s for s in workbook.find(SHEET + "sheets") if s.get("name") == "Sheet2")
@@ -251,8 +275,13 @@ def _edit_workbook(original, destination, snapshot, changes):
         ws = etree.fromstring(source.read(path))
         data = ws.find(SHEET + "sheetData")
         xml_rows = {int(row.get("r")): row for row in data}
-        column = snapshot["name_column"]
-        rename = any(name is not None for name, _, _ in changes.values())
+        old_end = max(xml_rows, default=1)
+        new_end = old_end + len(additions)
+        if new_end > 1048576:
+            raise ValueError("Sheet2 đã hết dòng trống.")
+        column = snapshot["name_column"] if snapshot else None
+        rename = (any(name is not None for name, _, _ in changes.values()) or
+                  any(name is not None for _, _, name, _, _ in additions))
         if rename and column is None:
             column = snapshot["last_column"] + 1
             if column > 16384:
@@ -268,16 +297,53 @@ def _edit_workbook(original, destination, snapshot, changes):
                     _set_xml_text(row, 15, group)
                 if name is not None:
                     _set_xml_text(row, column, name, runs)
+        for number, (code, drug, name, runs, group) in enumerate(additions, old_end + 1):
+            row = etree.SubElement(data, SHEET + "row", r=str(number))
+            _set_xml_text(row, 2, code)
+            _set_xml_text(row, 3, drug["source_name"], drug.get("source_runs", ()))
+            if drug["strength"]:
+                _set_xml_text(row, 6, drug["strength"], drug.get("strength_runs", ()))
+            if drug["unit"]:
+                _set_xml_text(row, 9, drug["unit"])
+            if group:
+                _set_xml_text(row, 15, group)
+            if name is not None:
+                _set_xml_text(row, column, name, runs)
         dimension = ws.find(SHEET + "dimension")
         if dimension is not None:
             c1, r1, c2, r2 = range_boundaries(dimension.get("ref"))
+            if additions:
+                c1, r2 = min(c1, 2), max(r2, new_end)
             dimension.set("ref", f"{get_column_letter(c1)}{min(r1, 1)}:"
                           f"{get_column_letter(max(c2, 15, column if rename else 0))}{r2}")
+        changed = {path: ws}
+        if additions and _extend_filters(ws, workbook, old_end, new_end):
+            changed["xl/workbook.xml"] = workbook
         target.comment = source.comment
         for entry in source.infolist():
-            content = (etree.tostring(ws, encoding="UTF-8", xml_declaration=True, standalone=True)
-                       if entry.filename == path else source.read(entry))
+            content = (etree.tostring(changed[entry.filename], encoding="UTF-8", xml_declaration=True, standalone=True)
+                       if entry.filename in changed else source.read(entry))
             target.writestr(entry, content)
+
+
+def _validated_drug(drug):
+    fields = {"source_name": "tên gốc", "strength": "hàm lượng", "unit": "đơn vị tính"}
+    if (not isinstance(drug, dict) or not fields.keys() <= drug.keys()
+            or drug.keys() - fields.keys() - {"source_runs", "strength_runs"}):
+        raise ValueError("Thông tin thuốc mới không hợp lệ.")
+    result = {}
+    for key, label in fields.items():
+        text = drug[key]
+        if key != "source_name" and text == "":
+            result[key] = ""
+            continue
+        if _validated_edit_text(text, label, limit=32767) != text:
+            raise ValueError(f"{label.capitalize()} có khoảng trắng ở đầu hoặc cuối.")
+        result[key] = text
+    for field, value in (("source_runs", "source_name"), ("strength_runs", "strength")):
+        if field in drug:
+            result[field] = _validate_runs(result[value], drug[field])
+    return result
 
 
 def _validated_edits(edits):
@@ -285,8 +351,9 @@ def _validated_edits(edits):
         raise ValueError("Danh sách thay đổi danh mục không hợp lệ.")
     result = {}
     for edit in edits:
-        if (not isinstance(edit, dict) or set(edit) - {"code", "name", "name_runs", "group"}
-                or ("name" not in edit and ("group" not in edit or "name_runs" in edit))):
+        if (not isinstance(edit, dict) or set(edit) - {"code", "name", "name_runs", "group", "new"}
+                or not ("name" in edit or "group" in edit or "new" in edit)
+                or ("name_runs" in edit and "name" not in edit)):
             raise ValueError("Thông tin thay đổi thuốc không hợp lệ.")
         code = edit.get("code")
         if not isinstance(code, str) or not code or code != code.strip():
@@ -296,7 +363,11 @@ def _validated_edits(edits):
         name = _validated_edit_text(edit["name"], "tên hiển thị") if "name" in edit else None
         group = _validated_edit_text(edit["group"], "phân nhóm") if "group" in edit else None
         runs = _validate_runs(name, edit["name_runs"]) if "name_runs" in edit else None
-        result[code] = name, runs, group
+        drug = None
+        if "new" in edit:
+            _validated_edit_text(code, "mã dược")
+            drug = _validated_drug(edit["new"])
+        result[code] = name, runs, group, drug
     return result
 
 
@@ -310,9 +381,14 @@ def _save_edits(path, expected_digest, edits, *, sync):
         if hashlib.sha256(original).hexdigest() != expected_digest:
             raise CatalogConflictError("Danh mục đã thay đổi. Hãy tìm và chọn lại thuốc trước khi lưu.")
         snapshot = _snapshot_for(original)
-        changes = {}
-        for code, (name, runs, group) in validated.items():
+        changes, additions = {}, []
+        for code, (name, runs, group, drug) in validated.items():
             current = snapshot["by_code"].get(code)
+            if drug is not None:
+                if current is not None:
+                    raise CatalogConflictError(f"Mã {code} đã có trong danh mục. Hãy tìm lại thuốc trước khi sửa.")
+                additions.append((code, drug, name, runs or (), group))
+                continue
             if sync and (current is None or code in snapshot["ambiguous"]):
                 raise CatalogConflictError(f"Mã {code} chưa có hoặc có nhiều thông tin nhận diện khác nhau.")
             if current is None:
@@ -322,11 +398,11 @@ def _save_edits(path, expected_digest, edits, *, sync):
             regroup = group is not None and any(raw != group for _, raw in snapshot["rows_by_code"][code])
             if rename or regroup:
                 changes[code] = (name if rename else None, runs or (), group if regroup else None)
-        if not changes:
+        if not changes and not additions:
             return snapshot, 0
         with tempfile.TemporaryDirectory(dir=path.parent, prefix=".catalog-") as tmp:
             new = Path(tmp) / path.name
-            _edit_workbook(original, new, snapshot, changes)
+            _edit_workbook(original, new, snapshot, changes, additions)
             updated = new.read_bytes()
             # Parse before replacing the live file so malformed edits cannot be published.
             updated_snapshot = _snapshot_for(updated)
@@ -336,7 +412,7 @@ def _save_edits(path, expected_digest, edits, *, sync):
                 raise CatalogConflictError("Mẫu tổng vừa được sửa. Hãy tìm và chọn lại thuốc trước khi lưu.")
             os.replace(backup, path.with_suffix(".xlsx.bak"))
             os.replace(new, path)
-        return updated_snapshot, len(changes)
+        return updated_snapshot, len(changes) + len(additions)
 
 
 def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None):
@@ -348,8 +424,18 @@ def update_catalog_drug(path, expected_digest, code, name, group, name_runs=None
     return {"revision": snapshot["revision"], "item": dict(snapshot["by_code"][code]), "changed": bool(count)}
 
 
+def add_catalog_drug(path, expected_digest, code, source_name, strength, unit, group, name=""):
+    """Append one drug from the local editor without replacing an existing code."""
+    edit = {"code": code, "new": {"source_name": source_name, "strength": strength, "unit": unit},
+            "group": group}
+    if name != "":
+        edit["name"] = name
+    snapshot, count = _save_edits(path, expected_digest, [edit], sync=False)
+    return {"revision": snapshot["revision"], "item": dict(snapshot["by_code"][code]), "changed": bool(count)}
+
+
 def apply_catalog_edits(path, expected_digest, edits):
-    """Apply matching codes as one workbook revision and one backup, or none."""
+    """Apply matching edits and explicit new codes as one revision and one backup, or none."""
     snapshot, count = _save_edits(path, expected_digest, edits, sync=True)
     return {"revision": snapshot["revision"], "changed": bool(count), "count": count}
 
@@ -385,46 +471,28 @@ def _extend_range(ref, old_end, new_end, absolute=False):
             f"{mark}{get_column_letter(last_col)}{mark}{new_end}")
 
 
+def _extend_filters(ws, workbook, old_end, new_end):
+    """Expand matching filters and indicate whether workbook.xml changed."""
+    filters = ws.find(SHEET + "autoFilter")
+    if filters is not None:
+        filters.set("ref", _extend_range(filters.get("ref"), old_end, new_end))
+    changed = False
+    for name in workbook.iter(SHEET + "definedName"):
+        if name.get("name") != "_xlnm._FilterDatabase":
+            continue
+        m = re.fullmatch(r"('Sheet2'|Sheet2)!(\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+)", name.text or "")
+        if m:
+            ref = m[1] + "!" + _extend_range(m[2], old_end, new_end, absolute=True)
+            if name.text != ref:
+                name.text = ref
+                changed = True
+    return changed
+
+
 def _append_to_workbook(original, destination, rows):
-    with ZipFile(io.BytesIO(original)) as source, ZipFile(destination, "w") as target:
-        workbook = etree.fromstring(source.read("xl/workbook.xml"))
-        sheets = workbook.find(SHEET + "sheets")
-        sheet = next(s for s in sheets if s.get("name") == "Sheet2")
-        relations = etree.fromstring(source.read("xl/_rels/workbook.xml.rels"))
-        rel = next(r for r in relations if r.get("Id") == sheet.get(REL))
-        path = posixpath.normpath(posixpath.join("xl", rel.get("Target"))).lstrip("/")
-        ws = etree.fromstring(source.read(path))
-        data = ws.find(SHEET + "sheetData")
-        last = data[-1] if len(data) else None
-        old_end = int(last.get("r")) if last is not None else 0
-        new_end = old_end + len(rows)
-        if new_end > 1048576:
-            raise ValueError("Sheet2 đã hết dòng trống.")
-        for i, (code, name, group, unit) in enumerate(rows, old_end + 1):
-            row = etree.SubElement(data, SHEET + "row", r=str(i))
-            for col, value in (("B", code), ("C", name), ("I", unit), ("O", group)):
-                if value:
-                    cell = etree.SubElement(row, SHEET + "c", r=f"{col}{i}", t="inlineStr")
-                    etree.SubElement(etree.SubElement(cell, SHEET + "is"), SHEET + "t").text = value
-        dimension = ws.find(SHEET + "dimension")
-        if dimension is not None:
-            c1, r1, c2, r2 = range_boundaries(dimension.get("ref"))
-            dimension.set("ref", f"{get_column_letter(min(2, c1))}{r1}:{get_column_letter(max(15, c2))}{max(new_end, r2)}")
-        filters = ws.find(SHEET + "autoFilter")
-        if filters is not None:
-            filters.set("ref", _extend_range(filters.get("ref"), old_end, new_end))
-        changed = {path: ws}
-        for name in workbook.iter(SHEET + "definedName"):
-            if name.get("name") != "_xlnm._FilterDatabase":
-                continue
-            m = re.fullmatch(r"('Sheet2'|Sheet2)!(\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+)", name.text or "")
-            if m:
-                name.text = m[1] + "!" + _extend_range(m[2], old_end, new_end, absolute=True)
-                changed["xl/workbook.xml"] = workbook
-        for entry in source.infolist():
-            content = (etree.tostring(changed[entry.filename], encoding="UTF-8", xml_declaration=True, standalone=True)
-                       if entry.filename in changed else source.read(entry))
-            target.writestr(entry, content)
+    additions = [(code, {"source_name": name, "unit": unit, "strength": ""}, None, (), group)
+                 for code, name, group, unit in rows]
+    _edit_workbook(original, destination, None, {}, additions)
 
 
 @contextmanager

@@ -459,7 +459,13 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
   </header>
   <div class="drug-catalog-body">
     <section class="drug-catalog-browser" aria-label="Tìm và chọn thuốc">
-      <label for="drugCatalogSearch">Tìm mã dược hoặc tên thuốc</label>
+      <div class="drug-catalog-tools">
+        <label for="drugCatalogSearch">Tìm mã dược hoặc tên thuốc</label>
+        <button class="ghost" id="drugCatalogAdd" type="button" aria-haspopup="dialog" aria-controls="drugAddDialog" hidden>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>
+          Thêm thuốc
+        </button>
+      </div>
       <div class="drug-catalog-search">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
         <input id="drugCatalogSearch" type="search" maxlength="255" placeholder="Nhập mã dược hoặc tên…" autocomplete="off" spellcheck="false" aria-describedby="drugCatalogCount" autofocus>
@@ -506,6 +512,38 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
       </form>
     </section>
   </div>
+</dialog>
+<dialog id="drugAddDialog" aria-labelledby="drugAddTitle">
+  <form id="drugAddForm" autocomplete="off">
+    <h2 id="drugAddTitle">Thêm thuốc mới</h2>
+    <p id="drugAddHint">Kiểm tra mã dược và tên gốc theo phiếu trước khi lưu.</p>
+    <fieldset id="drugAddFields">
+      <label>Mã dược *
+        <input type="text" id="drugAddCode" name="code" maxlength="255" spellcheck="false" required autofocus>
+      </label>
+      <label>Phân nhóm *
+        <input type="text" id="drugAddGroup" name="group" maxlength="255" list="drugCatalogGroups" placeholder="Chọn hoặc nhập nhóm" required>
+      </label>
+      <label class="drug-add-wide">Tên gốc *
+        <input type="text" id="drugAddSource" name="source_name" maxlength="255" required>
+      </label>
+      <label>Hàm lượng
+        <input type="text" id="drugAddStrength" name="strength" maxlength="255" placeholder="Ví dụ 500 mg">
+      </label>
+      <label>Đơn vị tính *
+        <input type="text" id="drugAddUnit" name="unit" maxlength="255" placeholder="Ví dụ Viên" required>
+      </label>
+      <label class="drug-add-wide">Tên hiển thị
+        <input type="text" id="drugAddName" name="name" maxlength="255" aria-describedby="drugAddNameHint">
+      </label>
+    </fieldset>
+    <p id="drugAddNameHint">Để trống để dùng tên gốc và hàm lượng. Bạn có thể in đậm từng phần sau khi lưu.</p>
+    <p id="drugAddError" role="alert" hidden></p>
+    <div class="drug-catalog-actions">
+      <button type="button" class="ghost" id="drugAddClose">Hủy</button>
+      <button type="submit" class="go" id="drugAddSave">Thêm thuốc</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="catalogSyncDialog" aria-labelledby="catalogSyncTitle">
   <form id="catalogSyncForm">

@@ -1725,6 +1725,37 @@ class Regressions(unittest.TestCase):
                 thread.join()
                 server.server_close()
 
+    def test_add_catalog_drug_validates_new_code_and_notifies_publisher(self):
+        route = "/api/catalog/drugs/add"
+        with self.editable_catalog() as root, patch.object(self.appmod, "catalog_sync") as sync:
+            path = root / "Mau tong.xlsx"
+            before = path.read_bytes()
+            sync.role = "publish"
+            body = dict(revision=self.catalog_get()["revision"], code="000010", source_name="Thuốc mới",
+                        unit="Lọ", strength="10 mg", group="Nhóm 1")
+            self.assertEqual(self.client.post(route, json=body).status_code, 403)
+            with self.appmod.LOCK:
+                self.assertEqual(self.post(route, json=body).status_code, 409)
+            sync.role = "receive"
+            self.assertEqual(self.post(route, json=body).status_code, 403)
+            sync.role = "publish"
+            for key in ("code", "source_name", "unit", "group"):
+                self.assertEqual(self.post(route, json=dict(body, **{key: "  "})).status_code, 400)
+            for invalid in ({"code": "NS001"}, {"revision": "stale"}):
+                self.assertEqual(self.post(route, json=dict(body, **invalid)).status_code, 409)
+            self.assertEqual(path.read_bytes(), before)
+            sync.wake.assert_not_called()
+            added = self.post(route, json=body)
+            self.assertEqual(added.status_code, 200, added.json)
+            sync.wake.assert_called_once()
+            self.assertEqual(added.json["item"]["name"], "Thuốc mới 10 mg")
+            self.assertEqual(added.json["item"]["code"], "000010")
+            self.assertEqual(path.with_suffix(".xlsx.bak").read_bytes(), before)
+            self.assertEqual(self.catalog_get("000010")["items"][0], added.json["item"])
+            retry = self.post(route, json=dict(body, revision=added.json["revision"]))
+            self.assertEqual(retry.status_code, 409)
+            self.assertEqual(self.catalog_get("000010")["matched"], 1)
+
     def test_catalog_sync_uses_local_session_and_receiver_is_read_only(self):
         module = self.appmod
         base = '/api/catalog/sync'

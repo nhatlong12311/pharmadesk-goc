@@ -49,6 +49,10 @@ function readDrugName(editor) {
   const group = $('drugCatalogGroup');
   const bold = $('drugCatalogBold');
   const save = $('drugCatalogSave');
+  const add = $('drugCatalogAdd');
+  const addDialog = $('drugAddDialog');
+  const addForm = $('drugAddForm');
+  const addError = $('drugAddError');
   const groupHint = $('drugCatalogGroupHint');
   const defaultGroupHint = groupHint.textContent;
   const nameError = $('drugCatalogNameError');
@@ -68,6 +72,8 @@ function readDrugName(editor) {
   let lastTrigger = null;
   let receiving = false;
   let refreshSelected = false;
+  let latestRevision = '';
+  let adding = false;
 
   const dirty = () => !!selected && (JSON.stringify(readDrugName(name)) !== JSON.stringify(selected.item.name_runs)
     || group.value !== selected.item.group);
@@ -75,6 +81,14 @@ function readDrugName(editor) {
   const refreshSync = initCatalogSync(dirty, (status, updated) => {
     const wasReceiving = receiving;
     receiving = status.role === 'receive';
+    add.hidden = receiving;
+    $('drugAddHint').textContent = status.role === 'publish'
+      ? 'Các máy đã ghép sẽ tự nhận thuốc mới. Hãy kiểm tra mã dược và tên gốc trước khi lưu.'
+      : 'Kiểm tra mã dược và tên gốc theo phiếu trước khi lưu.';
+    if (addDialog.open && receiving) {
+      addError.textContent = 'Máy này đã chuyển sang chế độ nhận. Hãy thêm thuốc trên máy chủ.';
+      addError.hidden = false;
+    }
     const banner = $('catalogSyncBanner');
     banner.hidden = status.role === 'off';
     const text = (receiving
@@ -124,6 +138,9 @@ function readDrugName(editor) {
     group.setAttribute('aria-invalid', String(invalidGroup));
     groupHint.textContent = invalidGroup ? 'Hãy chọn hoặc nhập phân nhóm.' : defaultGroupHint;
     $('drugCatalogClose').disabled = saving;
+    add.disabled = locked || loading || !latestRevision || changed;
+    add.title = changed ? 'Hãy lưu hoặc bỏ thay đổi trước khi thêm thuốc.' : '';
+    $('drugAddSave').disabled = adding || receiving || loading || !latestRevision;
     $('catalogSyncOpen').disabled = locked;
     $('drugCatalogRetry').disabled = locked || loading;
     $('drugCatalogReload').disabled = locked || loading;
@@ -186,6 +203,7 @@ function readDrugName(editor) {
   }
 
   function drawResults(data) {
+    latestRevision = data.revision;
     const fragment = document.createDocumentFragment();
     for (const item of data.items) {
       const row = document.createElement('li');
@@ -293,6 +311,7 @@ function readDrugName(editor) {
       return;
     }
     lastTrigger = event.currentTarget;
+    latestRevision = '';
     selected = null;
     refreshSelected = false;
     search.value = group.value = '';
@@ -368,6 +387,61 @@ function readDrugName(editor) {
     buttons[target].focus();
   });
   $('drugCatalogRetry').addEventListener('click', searchDrugs);
+
+  const hasNewDrug = () => addDialog.open && [...addForm.querySelectorAll('input')].some(input => input.value.trim());
+  add.addEventListener('click', () => {
+    if (add.hidden || add.disabled || dirty()) return;
+    addForm.reset();
+    addError.hidden = true;
+    addDialog.showModal();
+  });
+  function cancelAdd(event) {
+    event.preventDefault();
+    if (!adding && (!hasNewDrug() || confirm('Bỏ thông tin thuốc mới chưa lưu?'))) addDialog.close();
+  }
+  addDialog.addEventListener('cancel', cancelAdd);
+  $('drugAddClose').addEventListener('click', cancelAdd);
+  addForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!addDialog.open || adding || receiving || loading || !latestRevision) return;
+    const values = {revision: latestRevision};
+    for (const input of addForm.querySelectorAll('input')) {
+      values[input.name] = input.value.trim();
+      if (input.required && !values[input.name]) {
+        addError.textContent = 'Hãy điền đủ các trường có dấu *.';
+        addError.hidden = false;
+        input.focus();
+        return;
+      }
+    }
+    adding = true;
+    addError.hidden = true;
+    $('drugAddFields').disabled = $('drugAddClose').disabled = true;
+    $('drugAddSave').textContent = 'Đang lưu…';
+    updateControls();
+    try {
+      const result = await post('/api/catalog/drugs/add', values);
+      if (!result.ok) throw new Error(result.msg || 'Chưa thêm được thuốc.');
+      addDialog.close();
+      search.value = result.item.code;
+      refreshSelected = false;
+      selectItem(result.item, result.revision, false);
+      document.dispatchEvent(new CustomEvent('pharmadesk:catalog-updated', {detail: {code: result.item.code}}));
+      notice('Đã thêm mã ' + result.item.code + '. Bấm Tổng hợp lại để cập nhật kết quả.', 'success');
+      form.scrollIntoView({block: 'nearest'});
+    } catch (error) {
+      addError.textContent = error.message || 'Chưa xác nhận được việc lưu. Hãy kiểm tra lại mã dược.';
+      addError.hidden = false;
+      addError.scrollIntoView({block: 'nearest'});
+    } finally {
+      adding = false;
+      $('drugAddFields').disabled = $('drugAddClose').disabled = false;
+      $('drugAddSave').textContent = 'Thêm thuốc';
+      // Refresh a stale revision without losing the new drug fields on conflict.
+      searchDrugs();
+    }
+  });
+
   function toggleBold() {
     if (saving || reloading || receiving || !selected) return;
     name.focus({preventScroll: true});
@@ -490,7 +564,7 @@ function readDrugName(editor) {
     }
   });
   window.addEventListener('beforeunload', event => {
-    if (!dialog.open || (!dirty() && !saving)) return;
+    if (!dialog.open || (!dirty() && !saving && !adding && !hasNewDrug())) return;
     event.preventDefault();
     event.returnValue = '';
   });

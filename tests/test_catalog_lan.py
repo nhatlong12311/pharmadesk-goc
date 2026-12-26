@@ -55,6 +55,23 @@ class CatalogLanTests(unittest.TestCase):
         if os.name != "nt":
             self.assertEqual((self.root / "CatalogServer.pem").stat().st_mode & 0o077, 0)
 
+    def test_row_details_require_pairing_and_same_snapshot(self):
+        peer = self.pair()
+        digest, data = self.snapshot()
+        rows = {"001": {"source_name": "Tên gốc", "strength": "5 mg", "unit": "Viên"},
+                "002": {"source_name": "Khác", "strength": "", "unit": "Chai"}}
+        from json import loads
+        with patch.object(self.server, "snapshot", return_value=(digest, data, rows)) as snapshot:
+            with self.assertRaises(ValueError):
+                lan.pull(dict(peer, token=secrets.token_hex(32)), digest, self.port, codes=["001"])
+            snapshot.assert_not_called()
+            self.assertEqual(loads(lan.pull(peer, digest, self.port, codes=["001"])), {"001": rows["001"]})
+            with self.assertRaisesRegex(ValueError, "thay đổi"):
+                lan.pull(peer, "a" * 64, self.port, codes=["001"])
+            for codes in ([], ["001", "001"], ["missing"], ["001"] * (lan.ROW_BATCH + 1)):
+                with self.subTest(codes=codes), self.assertRaises(ValueError):
+                    lan.pull(peer, digest, self.port, codes=codes)
+
     def test_certificate_change_rejected_before_any_http_request(self):
         peer = self.pair()
         other = self.start_server(self.root / "other-machine")
