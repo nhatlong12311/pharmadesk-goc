@@ -1,4 +1,4 @@
-# PharmaDesk gốc V4.0
+# PharmaDesk gốc V4.3
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -25,11 +25,11 @@ Bấm **Lịch công tác** cạnh tên PharmaDesk để mở lịch Khoa Dượ
 Trên Windows, chọn biểu tượng **Z z z** (Ngủ xuất phiếu) cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
 Nếu cần lọc, bật **Lọc theo khoa** và nhập tên khoa trong FPT. Khi tắt **Xuất RPT**,
 chọn vị trí tiêu đề cột **Nơi lĩnh** để macro bấm sắp xếp một lần trước F5 mỗi vòng.
-Khi tắt cả **Lọc theo khoa** và **Xuất RPT**, macro làm hết phiếu của từng khoa rồi mới chuyển khoa.
-Sau F5, macro kiểm tra mã và khoa trên dòng đang chọn, bỏ qua mã đã gửi lệnh lưu trong phiên
-và đối chiếu mã khi mở phiếu. Nếu không đọc được bảng hoặc mã thay đổi, macro bỏ lượt trước khi lưu.
-Khi chạy liên tục mà không đọc được khoa sau F5, macro chạy lại ngay bằng
-**Esc → Ctrl+W → Enter → Ctrl+N**. Macro nhấn Enter một lần sau Ctrl+W mà không đọc nội dung hộp thoại FPT.
+Khi tắt cả **Lọc theo khoa** và **Xuất RPT**, macro ưu tiên các phiếu còn lại của khoa đang làm.
+Nếu thiếu tên khoa hoặc cột **Nơi lĩnh**, macro tiếp tục theo mã phiếu và giữ nguyên khoa đang nhớ.
+Nếu FPT không cho đọc bảng, macro nhấn Enter rồi đọc mã ở ô **Số phiếu lĩnh**.
+Mã phải khớp với dòng đã chọn nếu đọc được, giữ nguyên trước Ctrl+S và chưa từng được thử lưu
+trong phiên. Nếu mã trống, bị rút gọn hoặc thay đổi, macro bỏ lượt và không gửi Ctrl+S.
 Bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
 **Xuất dược nội bộ** rồi nhấn **F10** để chạy, **F12** để dừng. Khi bật xuất,
 file hoàn chỉnh xuất hiện trong thư mục nguồn của Tổng hợp phiếu tại thời điểm mở macro

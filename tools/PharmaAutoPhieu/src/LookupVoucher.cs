@@ -62,7 +62,6 @@ namespace PharmaAutoPhieu
         {
             if (row == null || String.IsNullOrEmpty(row.Code)) throw Unreadable();
             if (kind == "grid") return row.Code;
-            if (String.IsNullOrEmpty(row.Department)) throw Unreadable();
             return row.Encode();
         }
 
@@ -94,7 +93,7 @@ namespace PharmaAutoPhieu
                     int role = Convert.ToInt32(node.get_accRole(0));
                     if (role == 0x03 || role == 0x19) continue; // scrollbar / column header
                     if (role != 0x1C) throw Unreadable();
-                    var row = ReadRow(node, true);
+                    var row = ReadRow(node);
                     recognized = true;
                     if (row != null) yield return row; // WinForms exposes its header as a row.
                 }
@@ -121,12 +120,12 @@ namespace PharmaAutoPhieu
             {
                 IntPtr window;
                 if (WindowFromAccessibleObject(node, out window) < 0 || Native.Root(window) != dialog) break;
-                if (Convert.ToInt32(node.get_accRole(0)) == 0x1C) return ReadRow(node, false);
+                if (Convert.ToInt32(node.get_accRole(0)) == 0x1C) return ReadRow(node);
             }
             throw Unreadable();
         }
 
-        private static VoucherRow ReadRow(IAccessible row, bool requireDepartment)
+        private static VoucherRow ReadRow(IAccessible row)
         {
             int count = row.accChildCount, obtained;
             if (count < 1 || count > 256) throw Unreadable();
@@ -154,12 +153,12 @@ namespace PharmaAutoPhieu
                 }
                 if (VoucherRow.IsDepartment(header))
                 {
-                    if (department != null) throw Unreadable();
-                    department = owner.get_accValue(id) ?? "";
+                    // Ambiguous department headers must not obscure a unique code.
+                    department = department == null ? owner.get_accValue(id) ?? "" : "";
                 }
             }
             if (headerRow && !data) return null;
-            if (number == null || (requireDepartment && department == null)) throw Unreadable();
+            if (number == null) throw Unreadable();
             return new VoucherRow(number, department);
         }
 

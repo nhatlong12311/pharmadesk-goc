@@ -82,6 +82,7 @@ namespace PharmaAutoPhieu
         private MacroPoint valuePoint;
         private string draftValue, selectedValue;
         private string activeDepartment, selectedDepartment;
+        private int duplicateOffset;
         private long lastRptBytes;
         private readonly HashSet<string> sentVouchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
@@ -130,7 +131,8 @@ namespace PharmaAutoPhieu
             try { code = read(); }
             catch (OperationCanceledException) { throw; }
             catch (Exception e) { throw Unreadable("Không đọc được mã phiếu. " + e.Message); }
-            if (code == null || code.EndsWith("…") || code.EndsWith("..."))
+            // The draft can be empty. A nonempty value must be a complete code.
+            if (code == null || (code.Length != 0 && !VoucherRow.ValidCode(code)))
                 throw Unreadable("Mã phiếu không đầy đủ.");
             return code;
         }
@@ -511,30 +513,71 @@ namespace PharmaAutoPhieu
                 throw Unreadable("Tiêu điểm đã rời bảng phiếu.");
         }
 
-        private string ReadGrid(IntPtr grid, string kind)
+        private string ReadGrid(IntPtr grid, string kind, bool optional = false)
         {
             GuardGrid(grid);
             string result;
             try { result = VoucherReader.Read(kind, dialog, grid.ToInt64(), 0, CheckCancel); }
             catch (OperationCanceledException) { throw; }
-            catch (Exception) { throw Unreadable("Chưa đọc được mã và khoa trong bảng phiếu sau F5."); }
+            catch (Exception)
+            {
+                if (!optional) throw Unreadable("Chưa đọc được mã trong bảng phiếu sau F5.");
+                result = null;
+            }
             GuardGrid(grid);
             return result;
         }
 
         private VoucherRow[] ReadRows(IntPtr grid)
         {
-            string data = ReadGrid(grid, "rows");
+            string data = ReadGrid(grid, "rows", true);
+            if (data == null) return null; // Provider unavailable, distinct from a known empty list.
             if (data.Length == 0) return new VoucherRow[0];
             return Array.ConvertAll(data.Split('\n'), VoucherRow.Decode);
         }
 
-        private VoucherRow SelectDepartmentRow(IntPtr grid)
+        private VoucherRow SelectWithoutList(IntPtr grid)
+        {
+            // Some FPT grids expose just the focused code. Keep that evidence
+            // even when neither accessibility provider can enumerate the rows.
+            string code = ReadGrid(grid, "grid", true);
+            if (code != null)
+            {
+                duplicateOffset = 0;
+                try
+                {
+                    string next = SaveRecovery.FindUnsent(sentVouchers, () => code, () =>
+                    {
+                        GuardGrid(grid);
+                        Step(dialog, 40, false);
+                        code = ReadGrid(grid, "grid");
+                    });
+                    if (!VoucherRow.ValidCode(next)) throw Unreadable("Mã dòng đang chọn không đầy đủ.");
+                    return new VoucherRow(next, null);
+                }
+                catch (InvalidOperationException e) { throw Unreadable(e.Message); }
+            }
+
+            // With no readable columns, Enter opens the F5 selection. Only
+            // advance on a later cycle if the opened code proved to be a duplicate.
+            for (int i = 0; i < duplicateOffset; i++)
+            {
+                GuardGrid(grid);
+                Step(dialog, 40, false);
+            }
+            Note("Không đọc được bảng sau F5. Mở phiếu và kiểm tra ô Số phiếu lĩnh trước khi lưu.");
+            return null;
+        }
+
+        private VoucherRow SelectDepartmentRow(IntPtr grid, out bool empty)
         {
             VoucherRow[] rows = ReadRows(grid);
-            if (rows.Length == 0) return null;
+            empty = rows != null && rows.Length == 0;
+            if (rows == null) return SelectWithoutList(grid);
+            duplicateOffset = 0;
+            if (empty) return null;
             int index = VoucherRow.Choose(rows, activeDepartment, sentVouchers);
-            if (index < 0) throw Unreadable("Chưa có phiếu mới đọc đủ mã và tên khoa. Kiểm tra lại danh sách ở vòng sau.");
+            if (index < 0) throw Unreadable("Chưa có phiếu mới đọc đủ mã. Kiểm tra lại danh sách ở vòng sau.");
             VoucherRow expected = rows[index];
 
             // F5 can retain an arbitrary row, and a sort can reverse between two lookups.
@@ -551,38 +594,50 @@ namespace PharmaAutoPhieu
                     Step(dialog, (ushort)(fromEnd ? 38 : 40), false);
                 }
             }
-            if (activeDepartment != null && !String.Equals(activeDepartment, expected.Department, StringComparison.OrdinalIgnoreCase))
+            if (expected.Department.Length > 0 && activeDepartment != null &&
+                !String.Equals(activeDepartment, expected.Department, StringComparison.OrdinalIgnoreCase))
             {
                 // FPT can still be populating the grid when focus first returns after F5.
                 WaitResponsive(Math.Max(150, settings.DelayMs), dialog);
                 rows = ReadRows(grid);
+                if (rows == null) throw Unreadable("Chưa đối chiếu được danh sách trước khi chuyển khoa.");
                 int current = VoucherRow.Choose(rows, activeDepartment, sentVouchers);
                 if (current < 0 || !expected.Matches(rows[current]))
                     throw Unreadable("Danh sách vừa thay đổi. Kiểm tra lại khoa đang làm.");
+                expected = rows[current];
             }
-            if (!expected.Matches(VoucherRow.Decode(ReadGrid(grid, "focused"))))
+            string focused = ReadGrid(grid, "focused", true);
+            if (focused == null) return new VoucherRow(expected.Code, null);
+            VoucherRow actual = VoucherRow.Decode(focused);
+            if (!expected.Matches(actual))
                 throw Unreadable("Mã phiếu hoặc khoa của dòng đang chọn đã đổi trước Enter.");
-            return expected;
+            return actual.Department.Length == 0 ? actual : expected;
         }
 
         public bool TryChooseVoucher(CancellationToken cancellation)
         {
             token = cancellation;
-            selectedDepartment = null;
+            selectedDepartment = selectedValue = null;
             Step(dialog, 116, false);
             string expected = null;
+            bool emptyLookup = false;
             bool batch = !settings.FilterByDepartment && !settings.ExportRpt;
             if (batch)
             {
                 IntPtr grid = Native.Focus();
                 try
                 {
-                    var row = SelectDepartmentRow(grid);
+                    var row = SelectDepartmentRow(grid, out emptyLookup);
                     if (row != null)
                     {
                         expected = row.Code;
-                        selectedDepartment = row.Department;
-                        Note("Đã đối chiếu dòng trước Enter · " + selectedDepartment + " · " + expected + ".");
+                        if (row.Department.Length == 0)
+                            Note("Không xác định được khoa. Tiếp tục theo mã phiếu " + expected + ".");
+                        else
+                        {
+                            selectedDepartment = row.Department;
+                            Note("Đã đối chiếu dòng trước Enter · " + selectedDepartment + " · " + expected + ".");
+                        }
                     }
                     GuardGrid(grid);
                 }
@@ -622,12 +677,20 @@ namespace PharmaAutoPhieu
                     {
                         Guard(main);
                         value = ReadBeforeSave(ReadVoucher);
-                        if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
+                        if (VoucherRow.ValidCode(value) && !String.Equals(value, draftValue, StringComparison.OrdinalIgnoreCase))
                         {
-                            if (batch && expected == null)
+                            if (emptyLookup)
                                 throw Unreadable("Bảng trống vừa xuất hiện phiếu mới. Kiểm tra khoa ở vòng sau.");
                             if (expected != null && !String.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
                                 throw Unreadable("Mã phiếu mở ra khác dòng đã kiểm tra.");
+                            if (batch && sentVouchers.Contains(value))
+                            {
+                                if (expected == null)
+                                    duplicateOffset = duplicateOffset < Math.Min(sentVouchers.Count, VoucherRow.MaxRows - 1)
+                                        ? duplicateOffset + 1 : 0;
+                                throw Unreadable("Phiếu " + value + " đã có lệnh lưu trong phiên.");
+                            }
+                            duplicateOffset = 0;
                             inspectLookup = false;
                             selectedValue = value;
                             return true;
@@ -662,8 +725,8 @@ namespace PharmaAutoPhieu
                 try { RptFile.CheckDestination(lastRptBytes); }
                 catch (Exception e) { throw new BeforeSaveException("Chưa ghi được vào thư mục RPT. " + e.Message); }
             }
-            if (String.IsNullOrWhiteSpace(selectedValue) || ReadBeforeSave(ReadVoucher) != selectedValue)
-                throw Unreadable("Số phiếu lĩnh trống hoặc đã thay đổi trước Ctrl+S.");
+            if (!VoucherRow.ValidCode(selectedValue))
+                throw Unreadable("Số phiếu lĩnh trống hoặc không đầy đủ trước Ctrl+S.");
             if (sentVouchers.Contains(selectedValue))
             {
                 inspectLookup = !settings.ExportRpt;
@@ -674,6 +737,10 @@ namespace PharmaAutoPhieu
             if (!settings.ExportRpt && Native.HasOwnedDialog(main, pid, reportsBeforeSave))
                 throw new BeforeSaveException("FPT còn hộp thoại đang mở trước Ctrl+S. Chờ trước khi lưu phiếu.");
             priorSaveNotices = settings.RequireSaveNotice ? ReadSaveStatus() : null;
+            // Re-read after checking for dialogs and save notices. The field may
+            // have changed while FPT was populating the opened voucher.
+            if (ReadBeforeSave(ReadVoucher) != selectedValue)
+                throw Unreadable("Số phiếu lĩnh đã thay đổi trước Ctrl+S.");
             saveConfirmed = false;
             saveObserved = false;
             try { Guard(main); Native.CheckModifiers(); }

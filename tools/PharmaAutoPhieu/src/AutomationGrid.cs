@@ -41,7 +41,7 @@ namespace PharmaAutoPhieu
                 pattern = (TablePattern)root.GetCurrentPattern(TablePattern.Pattern);
                 Count = pattern.Current.RowCount;
                 int columns = pattern.Current.ColumnCount;
-                if (Count < 0 || Count > VoucherRow.MaxRows || columns < 2 || columns > 256) throw Unreadable();
+                if (Count < 0 || Count > VoucherRow.MaxRows || columns < 1 || columns > 256) throw Unreadable();
                 var headers = pattern.Current.GetColumnHeaders();
                 if (headers == null || headers.Length != columns) throw Unreadable();
                 for (int i = 0; i < columns; i++)
@@ -54,11 +54,10 @@ namespace PharmaAutoPhieu
                     }
                     if (VoucherRow.IsDepartment(name))
                     {
-                        if (department >= 0) throw Unreadable();
-                        department = i;
+                        department = department == -1 ? i : -2; // Ambiguous name: use the code only.
                     }
                 }
-                if (code < 0 || department < 0 || code == department) throw Unreadable();
+                if (code < 0 || code == department) throw Unreadable();
             }
 
             internal GridItemPattern.GridItemPatternInformation Item(AutomationElement cell)
@@ -84,7 +83,7 @@ namespace PharmaAutoPhieu
             internal VoucherRow Row(int row)
             {
                 if (row < 0 || row >= Count || pattern.Current.RowCount != Count) throw Unreadable();
-                return new VoucherRow(Value(row, code), Value(row, department));
+                return new VoucherRow(Value(row, code), department >= 0 ? Value(row, department) : null);
             }
         }
 
