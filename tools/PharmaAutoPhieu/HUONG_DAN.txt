@@ -31,9 +31,14 @@ gọn, hoặc đã ở dòng cuối, macro chờ 30 giây rồi kiểm tra lại
 thể điều chỉnh danh sách trên FPT trong lúc chờ.
 Macro chỉ thao tác trên hộp thoại thuộc đúng cửa sổ FPT đang ở trước. Macro
 có thể bấm Hủy/Đóng, hoặc OK duy nhất trên thông báo lưu thành công, xuất
-xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện. Khi phục hồi trước hoặc
-sau khi lưu, nếu FPT không cung cấp nút để đóng thông báo, macro gửi Esc
-một lần. Nếu hộp vẫn mở, hãy xử lý trên FPT. F12/Dừng vẫn dùng được.
+xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện.
+Với câu hỏi Yes/No có Yes mặc định, macro nhấn Enter. Khi gặp thông báo
+lạ của FPT, macro nhấn Enter → Esc rồi tiếp tục vòng lặp. Nếu Enter đã
+đóng thông báo, phím Esc được gửi về màn hình Xuất dược nội bộ. Macro
+không gửi phím sang ứng dụng khác hay tự xác nhận hộp lưu của Crystal.
+Khi tắt Xuất RPT và Chờ xác nhận lưu, macro xử lý ngay thông báo sau
+Ctrl+S và ghi lại mã để đối chiếu, không gửi lại lệnh lưu. Nếu hộp vẫn
+mở sau Enter → Esc, hãy xử lý trên FPT. F12/Dừng vẫn dùng được.
 Chế độ THỬ 1 VÒNG vẫn chỉ chạy một lượt, dừng trước Ctrl+S và báo lỗi ngay.
 
 TRÌNH TỰ MỖI VÒNG
@@ -118,9 +123,8 @@ Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu
 Khi bắt đầu vòng mới, macro nhấn Esc → Ctrl+W. Nếu FPT tự vẽ hộp thoại
 đóng phiếu khiến Windows không đọc được các nút, macro gửi Enter một lần
 để chọn nút mặc định rồi chờ về màn hình xuất để nhấn Ctrl+N. Cách này
-áp dụng cả khi hết phiếu và sau khi lưu. Nếu đọc được nút, macro vẫn chọn
-Có/Yes khi hết phiếu hoặc khi được hỏi bỏ qua, chọn Không/No khi FPT hỏi
-lưu thay đổi. Nếu FPT hiện hộp khác yêu cầu nhập liệu hoặc có cảnh báo
+áp dụng cả khi hết phiếu và sau khi lưu. Nếu hộp vẫn hiện, macro nhấn Esc.
+Khi hết phiếu, nếu No đang được chọn và FPT hiện nút Yes, macro chọn Yes. Nếu FPT hiện hộp khác yêu cầu nhập liệu hoặc có cảnh báo
 xóa hay ghi đè mà macro đọc được, macro gửi Esc thay vì xác nhận.
 Khi FPT không hỏi, macro gửi Enter một lần, trừ khi hết phiếu thì chuyển
 thẳng sang Ctrl+N. Macro không gửi phím khi bạn chuyển sang ứng dụng khác.

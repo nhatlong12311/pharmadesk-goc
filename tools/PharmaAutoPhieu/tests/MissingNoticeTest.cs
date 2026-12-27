@@ -68,6 +68,20 @@ internal static class MissingNoticeTest
         }
     }
 
+    private sealed class SavePopup : Form
+    {
+        internal string Steps = "";
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == Keys.Enter) { Steps += "Enter"; return true; }
+            if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
+            Steps += "Esc";
+            DialogResult = DialogResult.Cancel;
+            return true;
+        }
+    }
+
     private sealed class Hospital : Form
     {
         internal readonly TextBox Field = new TextBox { Location = new Point(20, 40), Width = 150 };
@@ -164,7 +178,15 @@ internal static class MissingNoticeTest
             {
                 Saves.Add(Field.Text);
                 Console.WriteLine("Received Ctrl+S for " + Field.Text);
-                return true; // Simulate a responsive FPT screen that saves silently.
+                if (Field.Text == "SIM-1")
+                {
+                    using (var popup = new SavePopup { Text = "FPT · Thông báo mới" })
+                    {
+                        popup.ShowDialog(this);
+                        SavedSteps.Add(popup.Steps);
+                    }
+                }
+                return true; // The other vouchers save silently.
             }
             if (keys == (Keys.Control | Keys.M)) throw new Exception("Unexpected report shortcut");
             if (keys == (Keys.Control | Keys.N)) { Field.Clear(); Field.Focus(); return true; }
@@ -277,7 +299,7 @@ internal static class MissingNoticeTest
                 await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
                     "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
-                Require(hospital.SavedSteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
+                Require(hospital.SavedSteps.SequenceEqual(new[] { "EnterEsc", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
                     "Wrong restart after SIM-1: " + String.Join(", ", hospital.SavedSteps));
                 Require(waits == 1, "Unexpected additional countdown with confirmation disabled");
                 PressKey(hospital, Keys.F12);

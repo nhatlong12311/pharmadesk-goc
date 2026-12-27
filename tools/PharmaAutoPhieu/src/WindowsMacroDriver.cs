@@ -249,42 +249,72 @@ namespace PharmaAutoPhieu
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
+            escapedNotice = IntPtr.Zero;
             closingVoucher = emptyVoucher = false;
         }
 
         private bool TryConfirmClose(IntPtr window, Action check, out string detail)
         {
             detail = "Đang chờ trở về màn hình xuất sau Ctrl+W.";
-            if (closeDispatched || !OwnedByMain(window) || Native.GetWindow(window, 4) != main ||
-                IsLookupWindow(window) || RptExporter.IsReportWindow(window, pid)) return false;
+            if (closeDispatched || !IsFptNotice(window)) return false;
 
             // Keep the operator's explicit Yes/No choices when available. FPT
             // also draws prompts without exposing their buttons to Windows.
             bool failed, canceled;
+            closeDispatched = true;
             if (!Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
             {
                 check();
-                Guard(window);
-                if (!OwnedByMain(window) || Native.GetWindow(window, 4) != main) return false;
-                closeDispatched = true;
-                Native.Press(13, false);
+                if (!IsFptNotice(window)) return false;
+                Press(window, 13, false);
                 detail = "Đã gửi Enter sau Ctrl+W.";
+                // Some custom prompts consume Enter but stay open until Esc.
+                WaitAfterEnter(window, check);
+                if (Native.Root(Native.GetForegroundWindow()) == window && OwnedByMain(window))
+                {
+                    return TryAdvanceNotice(window, check, false, out detail);
+                }
             }
-            else closeDispatched = true;
             return true;
         }
 
-        private bool TryEscapeNotice(IntPtr window, Action check, out string detail)
+        private void WaitAfterEnter(IntPtr window, Action check)
         {
-            // Escape a remaining FPT notice once. Never accept an unknown
-            // default action, cancel a Crystal export or type into another app.
-            detail = "Chờ đóng thông báo FPT: " + DescribePreviewWait(window) + ".";
-            if (window == escapedNotice || HasPendingWork() || !OwnedByMain(window) ||
-                Native.GetWindow(window, 4) != main || RptExporter.IsReportWindow(window, pid)) return false;
+            // Let FPT switch focus before choosing where the trailing Esc goes.
+            var elapsed = Stopwatch.StartNew();
+            int delay = Math.Max(200, settings.DelayMs);
+            while (elapsed.ElapsedMilliseconds < delay)
+            {
+                check();
+                IntPtr active = Native.Root(Native.GetForegroundWindow());
+                if (active != IntPtr.Zero && active != main && active != window) break;
+                Thread.Sleep(25);
+            }
             check();
-            Press(window, 27, false);
+        }
+
+        private bool IsFptNotice(IntPtr window)
+        {
+            return OwnedByMain(window) && Native.GetWindow(window, 4) == main &&
+                Native.IsWindowVisible(window) && Native.IsWindowEnabled(window) &&
+                !IsLookupWindow(window) && !RptExporter.IsReportWindow(window, pid);
+        }
+
+        private bool TryAdvanceNotice(IntPtr window, Action check, bool enter, out string detail)
+        {
+            detail = "Chờ đóng thông báo FPT: " + DescribePreviewWait(window) + ".";
+            if (window == escapedNotice || HasPendingWork() || !IsFptNotice(window)) return false;
+            check();
             escapedNotice = window;
-            detail = "Đã gửi Esc để thoát thông báo FPT.";
+            if (enter)
+            {
+                Press(window, 13, false);
+                WaitAfterEnter(window, check);
+            }
+            IntPtr active = Native.Root(Native.GetForegroundWindow());
+            if (active != main && (active != window || !IsFptNotice(active))) return false;
+            Press(active, 27, false);
+            detail = enter ? "Đã gửi Enter → Esc cho thông báo FPT." : "Đã gửi Esc để thoát thông báo FPT.";
             return true;
         }
 
@@ -544,6 +574,23 @@ namespace PharmaAutoPhieu
                     string detail;
                     if (Native.TryAcknowledgeSaveSuccess(active, pid, main, CheckCancel, out detail))
                         ConfirmSave();
+                    else if (!settings.ExportRpt && !settings.RequireSaveNotice && watch.ElapsedMilliseconds >= settle &&
+                        IsFptNotice(active) && active != escapedNotice)
+                    {
+                        // Do not wait through a timeout and a retry countdown for
+                        // a prompt that can be handled on the current voucher.
+                        bool failed, canceled;
+                        if (Native.TryDismissDialog(active, pid, main, CheckCancel, DialogContext.FptNotice,
+                            out failed, out canceled, out detail) || TryAdvanceNotice(active, CheckCancel, true, out detail))
+                        {
+                            Note(detail);
+                            WaitForMain(active, "thoát thông báo sau Ctrl+S");
+                            escapedNotice = IntPtr.Zero;
+                            saveObserved = true;
+                            Note("Đã gửi Ctrl+S cho phiếu " + selectedValue + ". Chưa có xác nhận lưu, cần đối chiếu trên FPT.");
+                            return;
+                        }
+                    }
                 }
                 if (settings.RequireSaveNotice && !saveConfirmed && active == main &&
                     Native.IsWindowEnabled(main) && watch.ElapsedMilliseconds >= nextStatusRead)
@@ -786,16 +833,17 @@ namespace PharmaAutoPhieu
                             else if (closingVoucher && phase == RecoveryPhase.BeforeSave)
                             {
                                 if (!TryConfirmClose(active, check, out detail) &&
-                                    !TryEscapeNotice(active, check, out detail)) return RecoveryOutcome.Wait;
+                                    !TryAdvanceNotice(active, check, false, out detail)) return RecoveryOutcome.Wait;
                             }
                             else
                             {
                                 bool operationFailed, canceled;
-                                if (!Native.TryDismissDialog(active, pid, main, check, DialogContext.Recovery,
+                                var context = phase == RecoveryPhase.ExportPending ? DialogContext.Recovery : DialogContext.FptNotice;
+                                if (!Native.TryDismissDialog(active, pid, main, check, context,
                                     out operationFailed, out canceled, out detail))
                                 {
                                     if (phase == RecoveryPhase.ExportPending ||
-                                        !TryEscapeNotice(active, check, out detail)) return RecoveryOutcome.Wait;
+                                        !TryAdvanceNotice(active, check, true, out detail)) return RecoveryOutcome.Wait;
                                     canceled = true;
                                 }
                                 failedOperationNotice |= operationFailed || (canceled && phase == RecoveryPhase.SavePending);

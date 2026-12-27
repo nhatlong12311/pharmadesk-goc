@@ -8,7 +8,7 @@ using System.Text;
 
 namespace PharmaAutoPhieu
 {
-    internal enum DialogContext { Recovery, CloseVoucher, CloseEmptyVoucher, SaveSuccess }
+    internal enum DialogContext { Recovery, FptNotice, CloseVoucher, CloseEmptyVoucher, SaveSuccess }
 
     internal static class Native
     {
@@ -127,19 +127,21 @@ namespace PharmaAutoPhieu
             string[] choices = buttons.Select(button => button.Value).ToArray();
             operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
-            if ((emptyVoucher || context == DialogContext.CloseVoucher) &&
+            if ((emptyVoucher || context == DialogContext.CloseVoucher || context == DialogContext.FptNotice) &&
                 (hasInput || RecoveryRules.IsDestructivePrompt(Title(window), labels)))
             {
-                // A different prompt interrupted Ctrl+W. Escape instead of
-                // submitting a form or accepting deletion/overwrite.
+                // Do not submit an input form or agree to deletion/overwrite.
                 check();
                 if (!OwnedBy(window, main, pid) || Root(GetForegroundWindow()) != window || !IsWindowEnabled(window))
-                    throw new WorkflowException("FPT đã chuyển cửa sổ sau Ctrl+W.");
+                    throw new WorkflowException("FPT đã chuyển cửa sổ.");
                 Press(27, false);
                 operationCanceled = true;
-                detail = "Đã gửi Esc để thoát hộp thoại khác sau Ctrl+W.";
+                detail = "Đã gửi Esc để thoát hộp thoại khác của FPT.";
                 return true;
             }
+            if (context != DialogContext.SaveSuccess && context != DialogContext.Recovery &&
+                choices.Any(RecoveryRules.IsNo) && buttons.Any(b => RecoveryRules.IsYes(b.Value) && b.Key == Focus()))
+                return false; // Let Enter activate the focused Yes.
             if (emptyVoucher)
             {
                 // The operator chooses Yes for an empty draft regardless of FPT's wording.

@@ -52,40 +52,79 @@ internal static class WindowsRecoveryTests
         return popup;
     }
 
-    private sealed class CustomNotice : Form
+    private sealed class MainScreen : Form
     {
         internal int Escapes;
-
-        internal CustomNotice()
-        {
-            Text = "Synthetic FPT notice";
-            Controls.Add(new Label { Text = "Danh sách vừa được làm mới.", AutoSize = true });
-        }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
             if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
             Escapes++;
-            Form owner = Owner;
-            Close();
-            owner.Activate();
             return true;
         }
     }
 
-    private static async Task Exercise(Form main)
+    private sealed class CustomNotice : Form
+    {
+        internal string Steps = "";
+
+        internal CustomNotice(bool yesNo)
+        {
+            Text = "Synthetic FPT notice";
+            Controls.Add(new Label { Text = yesNo ? "Tiếp tục tìm phiếu?" : "Danh sách vừa được làm mới.", AutoSize = true });
+            if (!yesNo) return;
+            var yes = new Button { Text = "Yes", Top = 40 };
+            var no = new Button { Text = "No", Top = 40, Left = 90 };
+            yes.Click += delegate { Steps += "Yes"; Dismiss(); };
+            no.Click += delegate { Steps += "No"; Dismiss(); };
+            Controls.Add(yes);
+            Controls.Add(no);
+            AcceptButton = yes;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == Keys.Enter)
+            {
+                Steps += "Enter";
+                if (AcceptButton == null) return true; // Stay open until Escape.
+            }
+            if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
+            Steps += "Esc";
+            Dismiss();
+            return true;
+        }
+
+        private void Dismiss()
+        {
+            Form owner = Owner;
+            Close();
+            owner.Activate();
+        }
+    }
+
+    private static async Task Exercise(MainScreen main)
     {
         var settings = new MacroSettings { MainTitle = "Synthetic FPT", ScreenTitle = "Xuất dược nội bộ",
             ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true } };
         var driver = new WindowsMacroDriver(settings, Console.WriteLine);
         Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready, "Cannot bind synthetic main");
-        using (var notice = new CustomNotice())
+        using (var notice = new CustomNotice(false))
         {
             notice.Show(main);
             notice.Activate();
             Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
-                notice.Escapes == 1 && GetForegroundWindow() == main.Handle,
-                "A custom FPT notice should receive one Escape and return to the main screen");
+                notice.Steps == "EnterEsc" && main.Escapes == 0 && GetForegroundWindow() == main.Handle,
+                "A persistent FPT notice should receive Enter followed by Escape exactly once: " + notice.Steps);
+        }
+        using (var prompt = new CustomNotice(true))
+        {
+            prompt.Show(main);
+            prompt.Activate();
+            Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
+                prompt.Steps == "EnterYes" && main.Escapes == 1 && GetForegroundWindow() == main.Handle,
+                "Enter should select the default Yes, then Escape should reach the main screen: " +
+                prompt.Steps + ", main Escapes=" + main.Escapes);
         }
         var field = new TextBox { Text = "TEST-01", Location = new Point(15, 15), Width = 150 };
         main.Controls.Add(field);
@@ -254,7 +293,7 @@ internal static class WindowsRecoveryTests
             return 0;
         }
         using (var context = new ApplicationContext())
-        using (var main = new Form { Text = MainTitle })
+        using (var main = new MainScreen { Text = MainTitle })
         using (var guard = new System.Windows.Forms.Timer { Interval = 60000 })
         {
             guard.Tick += delegate { Console.Error.WriteLine("Synthetic FPT window test timed out"); context.ExitThread(); };
