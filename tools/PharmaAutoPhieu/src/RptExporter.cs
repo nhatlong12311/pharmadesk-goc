@@ -127,6 +127,12 @@ namespace PharmaAutoPhieu
         private static readonly Regex OtherFormat = Pattern(@"\*\.(rptr|xlsx?|pdf)(?=[)\s]|$)");
 
 
+        internal static bool IsExportDialog(IntPtr window)
+        {
+            string title = Native.Title(window);
+            return SaveDialogTitle.IsMatch(title) || ProgressTitle.IsMatch(title);
+        }
+
         internal static bool IsReportWindow(IntPtr window, uint pid)
         {
             return window != IntPtr.Zero && Native.IsWindowVisible(window) &&
