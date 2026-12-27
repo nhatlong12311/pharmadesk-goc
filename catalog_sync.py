@@ -256,12 +256,15 @@ class CatalogSync:
         if manual:
             self._manual.clear()
         now = _local_now()
-        if now.hour in RECEIVE_HOURS and now.minute == 0:
-            slot = now.isoformat(timespec="hours")
+        # After startup or sleep, only the latest elapsed slot today matters.
+        # One pull includes every change, even when both checks were missed.
+        hour = next((h for h in reversed(RECEIVE_HOURS) if h <= now.hour), None)
+        if hour is not None:
+            slot = now.replace(hour=hour).isoformat(timespec="hours")
             previous = self._settings.get("last_check", "")
             if previous[:10] != slot[:10] or slot > previous:
                 # Claim the slot before any I/O with the server. A failed request
-                # or a restart during this minute must not start another check.
+                # or a restart before the next slot must not start another check.
                 self._settings = dict(self._settings, last_check=slot)
                 try:
                     atomic_write_json(self.config, self._settings)

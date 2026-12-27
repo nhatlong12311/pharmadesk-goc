@@ -724,6 +724,9 @@ internal static class MacroEngineTests
 
     private static void RecoveryDiscardRules()
     {
+        Equal(false, RecoveryRules.IsDestructivePrompt("FPT · Kết thúc lượt xuất", new string[0]));
+        Equal(true, RecoveryRules.IsDestructivePrompt("Ghi đè", new string[0]));
+        Equal(true, RecoveryRules.IsDestructivePrompt("Thông báo", new[] { "Bạn có muốn xóa phiếu hay không?" }));
         Equal(true, RecoveryRules.CanDiscardChanges(new[] { "Do you want to save changes?" }, new[] { "Yes", "No", "Cancel" }));
         Equal(true, RecoveryRules.CanDiscardChanges(new[] { "Bạn có muốn lưu dữ liệu không?" }, new[] { "Có", "Không" }));
         Equal(false, RecoveryRules.CanDiscardChanges(new[] { "Delete all records?" }, new[] { "Yes", "No" }));

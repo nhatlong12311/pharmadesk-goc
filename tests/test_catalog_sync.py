@@ -123,7 +123,51 @@ class CatalogSyncTests(unittest.TestCase):
         self.lan.pair.assert_called_once()
 
     @patch("catalog_sync._local_now")
-    def test_missed_or_failed_checks_wait_for_next_slot_unless_requested(self, now):
+    def test_late_start_catches_up_each_missed_slot_once(self, now):
+        host = self.publish()
+        client = self.receive(host)
+        now.return_value = datetime(2026, 1, 5, 7, 59)
+        client.tick()
+        self.lan.pull.reset_mock()
+        for hour, slot in [(9, 8), (16, 15)]:
+            self.edit(host, group=f"Nhóm {slot}")
+            host.tick()
+            now.return_value = datetime(2026, 1, 5, hour, 23)
+            client = self.restart(client)
+            client.tick()
+            self.lan.pull.assert_called_once()
+            self.assertEqual(export_catalog(client.template)[1]["001"]["group"], f"Nhóm {slot}")
+            self.lan.pull.reset_mock()
+            now.return_value += timedelta(hours=1)
+            client = self.restart(client)
+            client.tick()
+            self.lan.pull.assert_not_called()
+
+    @patch("catalog_sync._local_now")
+    def test_catch_up_only_latest_slot_today_after_sleep_or_late_start(self, now):
+        host = self.publish()
+        client = self.receive(host)
+        now.return_value = datetime(2026, 1, 5, 7, 59)
+        client.tick()
+        self.lan.pull.reset_mock()
+        now.return_value = datetime(2026, 1, 6, 7, 59)
+        client = self.restart(client)
+        client.tick()  # No catch-up from yesterday.
+        self.lan.pull.assert_not_called()
+        for day in (6, 7):
+            now.return_value = datetime(2026, 1, day, 16, 30)
+            if day == 7:
+                client = self.restart(client)
+            client.tick()  # First day the PC wakes, second day PharmaDesk starts late.
+            client.tick()
+            client = self.restart(client)
+            client.tick()
+            self.lan.pull.assert_called_once()
+            self.assertEqual(json.loads(client.config.read_bytes())["last_check"], f"2026-01-{day:02d}T15")
+            self.lan.pull.reset_mock()
+
+    @patch("catalog_sync._local_now")
+    def test_failed_check_waits_for_next_slot_unless_requested(self, now):
         host = self.publish()
         client = self.receive(host)
         now.return_value = datetime(2026, 1, 5, 7, 59)
@@ -138,7 +182,7 @@ class CatalogSyncTests(unittest.TestCase):
             client = self.restart(client)
             client.tick()
             offline.assert_called_once()
-        for hour, minute in [(8, 1), (14, 59), (15, 1), (19, 0)]:
+        for hour, minute in [(8, 1), (14, 59)]:
             now.return_value = datetime(2026, 1, 5, hour, minute)
             client = self.restart(client)
             client.tick()
@@ -147,7 +191,7 @@ class CatalogSyncTests(unittest.TestCase):
         self.assertEqual(client.status()["applied"], 1)
         client.tick()
         self.lan.pull.assert_called_once()
-        now.return_value = datetime(2026, 1, 6, 8)
+        now.return_value = datetime(2026, 1, 5, 15)
         client.tick()
         self.assertEqual(self.lan.pull.call_count, 2)
 

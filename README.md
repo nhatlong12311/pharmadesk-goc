@@ -101,7 +101,9 @@ Cập nhật PharmaDesk gốc trên tất cả máy. Tính năng này mặc đ�
 
 **Lịch đồng bộ**
 
-Máy nhận lấy danh mục ngay khi ghép thành công. Sau đó, máy chỉ tự kiểm tra lúc **08:00** và **15:00** hằng ngày theo đồng hồ của máy nhận. Hãy mở PharmaDesk trên cả hai máy vào hai thời điểm này. Nếu ứng dụng đang đóng hoặc mất kết nối, máy nhận giữ danh mục gần nhất và chờ lần kế tiếp. Mở lại PharmaDesk ngoài hai giờ trên sẽ không tự kiểm tra bù. Khi cần cập nhật sớm, vào **Đồng bộ** trên máy nhận và bấm **Đồng bộ ngay**. Bạn cũng có thể xem thời điểm cập nhật gần nhất tại đây.
+Máy nhận lấy danh mục ngay khi ghép thành công, sau đó tự kiểm tra lúc **08:00** và **15:00** hằng ngày theo đồng hồ của máy nhận. Nếu máy đang tắt, đang ngủ hoặc chưa mở PharmaDesk, máy sẽ kiểm tra bù **một lần** cho mốc gần nhất trong ngày khi hoạt động trở lại. Mở lần đầu lúc 09:00 thì máy kiểm tra bù buổi sáng và vẫn kiểm tra lúc 15:00. Mở lần đầu lúc 16:00 thì chỉ cần một lượt để lấy tất cả thay đổi. Mở lại nhiều lần không làm máy kiểm tra trùng.
+
+Hãy giữ PharmaDesk mở trên máy chủ khi máy nhận kiểm tra. Nếu không kết nối được, máy nhận giữ danh mục gần nhất và chờ mốc kế tiếp. Bạn có thể vào **Đồng bộ** trên máy nhận để xem lần cập nhật gần nhất hoặc bấm **Đồng bộ ngay**.
 
 Cập nhật cả máy chủ lẫn máy nhận để tự thêm thuốc. Nếu đã ghép từ bản 4.2.40, giữ nguyên cài đặt và thư mục cũ. Sau khi nâng cấp, máy nhận lấy cả những mã còn thiếu từ trước, kể cả khi đã tắt máy lúc bạn thêm thuốc. Máy nhận còn dùng bản 4.2.40 vẫn chỉ đồng bộ tên và nhóm của mã có sẵn.
 

@@ -89,8 +89,8 @@ namespace PharmaAutoPhieu
         private bool inspectLookup, closingVoucher, emptyVoucher;
         private bool awaitingLookup;
 
-        private IntPtr emptyClosePrompt;
-        private bool emptyCloseConfirmed;
+        private bool closeDispatched;
+        private IntPtr escapedNotice;
 
         private DialogContext CloseContext
         {
@@ -230,20 +230,22 @@ namespace PharmaAutoPhieu
 
             Press(main, 87, true);
             closingVoucher = true;
-            emptyCloseConfirmed = false;
-            emptyClosePrompt = IntPtr.Zero;
+            closeDispatched = false;
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
-                if (!emptyVoucher) Press(main, 13, false);
+                if (!emptyVoucher)
+                {
+                    closeDispatched = true;
+                    Press(main, 13, false);
+                }
                 WaitResponsive(Math.Max(100, settings.DelayMs), main);
             }
             else
             {
-                if (emptyVoucher) emptyClosePrompt = target;
                 string detail;
                 if (!TryConfirmClose(target, CheckCancel, out detail))
-                    throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
+                    throw new WorkflowException(detail);
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
@@ -252,35 +254,37 @@ namespace PharmaAutoPhieu
 
         private bool TryConfirmClose(IntPtr window, Action check, out string detail)
         {
-            if (emptyVoucher && emptyCloseConfirmed)
-            {
-                detail = "Đã xác nhận đóng phiếu trống. Đang chờ FPT trở về màn hình xuất.";
-                return false;
-            }
+            detail = "Đang chờ trở về màn hình xuất sau Ctrl+W.";
+            if (closeDispatched || !OwnedByMain(window) || Native.GetWindow(window, 4) != main ||
+                IsLookupWindow(window) || RptExporter.IsReportWindow(window, pid)) return false;
 
+            // Keep the operator's explicit Yes/No choices when available. FPT
+            // also draws prompts without exposing their buttons to Windows.
             bool failed, canceled;
-            if (Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
+            if (!Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
             {
-                emptyCloseConfirmed = emptyVoucher;
-                return true;
+                check();
+                Guard(window);
+                if (!OwnedByMain(window) || Native.GetWindow(window, 4) != main) return false;
+                closeDispatched = true;
+                Native.Press(13, false);
+                detail = "Đã gửi Enter sau Ctrl+W.";
             }
+            else closeDispatched = true;
+            return true;
+        }
 
-            // FPT can draw its own Yes/No controls. Enter activates the focused Yes.
-            if (!emptyVoucher || window != emptyClosePrompt || !OwnedByMain(window) ||
-                !String.Equals(Native.Title(window).Trim(), "FPT eHospital Management System", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            IntPtr focus = Native.Focus();
-            string caption;
-            if (focus != IntPtr.Zero && focus != window && Native.Root(focus) == window &&
-                Native.TryText(focus, 80, out caption) && (RecoveryRules.IsNo(caption) || RecoveryRules.IsCancel(caption)))
-                return false;
-
+        private bool TryEscapeNotice(IntPtr window, Action check, out string detail)
+        {
+            // Escape a remaining FPT notice once. Never accept an unknown
+            // default action, cancel a Crystal export or type into another app.
+            detail = "Chờ đóng thông báo FPT: " + DescribePreviewWait(window) + ".";
+            if (window == escapedNotice || HasPendingWork() || !OwnedByMain(window) ||
+                Native.GetWindow(window, 4) != main || RptExporter.IsReportWindow(window, pid)) return false;
             check();
-            Guard(window);
-            emptyCloseConfirmed = true;
-            Native.Press(13, false);
-            detail = "Đã gửi Enter để chọn Yes và bỏ qua phiếu trống.";
+            Press(window, 27, false);
+            escapedNotice = window;
+            detail = "Đã gửi Esc để thoát thông báo FPT.";
             return true;
         }
 
@@ -707,7 +711,7 @@ namespace PharmaAutoPhieu
                     }
                     main = candidate;
                     pid = Native.Pid(candidate);
-                    dialog = openedReport = IntPtr.Zero;
+                    dialog = openedReport = escapedNotice = IntPtr.Zero;
                     awaitingLookup = false;
                     reportsBeforeSave = null;
                     closingVoucher = emptyVoucher = false;
@@ -781,7 +785,8 @@ namespace PharmaAutoPhieu
                             }
                             else if (closingVoucher && phase == RecoveryPhase.BeforeSave)
                             {
-                                if (!TryConfirmClose(active, check, out detail)) return RecoveryOutcome.Wait;
+                                if (!TryConfirmClose(active, check, out detail) &&
+                                    !TryEscapeNotice(active, check, out detail)) return RecoveryOutcome.Wait;
                             }
                             else
                             {
@@ -789,8 +794,9 @@ namespace PharmaAutoPhieu
                                 if (!Native.TryDismissDialog(active, pid, main, check, DialogContext.Recovery,
                                     out operationFailed, out canceled, out detail))
                                 {
-                                    detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";
-                                    return RecoveryOutcome.Wait;
+                                    if (phase == RecoveryPhase.ExportPending ||
+                                        !TryEscapeNotice(active, check, out detail)) return RecoveryOutcome.Wait;
+                                    canceled = true;
                                 }
                                 failedOperationNotice |= operationFailed || (canceled && phase == RecoveryPhase.SavePending);
                                 exportCanceled |= canceled && phase == RecoveryPhase.ExportPending;
@@ -821,6 +827,7 @@ namespace PharmaAutoPhieu
                             return RecoveryOutcome.Wait;
                         }
                         Guard(main);
+                        escapedNotice = IntPtr.Zero;
                         if (closingVoucher) emptyVoucher = false;
                         closingVoucher = false;
                         awaitingLookup = false;

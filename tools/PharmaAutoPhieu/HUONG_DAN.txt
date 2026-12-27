@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.18
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.19
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -31,8 +31,9 @@ gọn, hoặc đã ở dòng cuối, macro chờ 30 giây rồi kiểm tra lại
 thể điều chỉnh danh sách trên FPT trong lúc chờ.
 Macro chỉ thao tác trên hộp thoại thuộc đúng cửa sổ FPT đang ở trước. Macro
 có thể bấm Hủy/Đóng, hoặc OK duy nhất trên thông báo lưu thành công, xuất
-xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện. Khi không xác định được
-nút an toàn, macro tiếp tục chờ. F12/Dừng vẫn dùng được trong lúc chờ.
+xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện. Khi phục hồi trước hoặc
+sau khi lưu, nếu FPT không cung cấp nút để đóng thông báo, macro gửi Esc
+một lần. Nếu hộp vẫn mở, hãy xử lý trên FPT. F12/Dừng vẫn dùng được.
 Chế độ THỬ 1 VÒNG vẫn chỉ chạy một lượt, dừng trước Ctrl+S và báo lỗi ngay.
 
 TRÌNH TỰ MỖI VÒNG
@@ -114,22 +115,19 @@ trỏ vào chính ô chứa mã phiếu trong FPT rồi nhấn Ctrl+Alt+F10 mộ
 Nếu FPT chưa cung cấp giá trị của ô cho Windows, macro chưa gửi Ctrl+S;
 phiên chạy liên tục chờ 30 giây rồi thử lại. Nếu cần chọn lại điểm, Dừng/F12 trước.
 Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu trong một phiên.
-Khi hết phiếu, macro nhấn Esc → Ctrl+W. Nếu FPT hỏi, macro chọn Yes/Có,
-không đối chiếu nội dung cảnh báo. Với hộp “FPT eHospital Management System”
-có Yes mặc định mà Windows không đọc được nút, macro gửi Enter đúng một lần.
-Khi hộp đã đóng và màn hình xuất trở lại, macro nhấn Ctrl+N
-để tìm phiếu mới ngay. Nếu FPT không hỏi, macro chuyển thẳng sang Ctrl+N.
-Với các lượt khác, sau Ctrl+W, nếu FPT không có hộp thoại, macro gửi Enter một lần.
-Nếu xuất hiện đúng câu hỏi “Bạn có muốn bỏ qua hay không?”, macro chọn Có/Yes
-để bỏ thay đổi. Với câu hỏi lưu thay đổi đã nhận diện, macro chọn Không/No.
-Macro chọn đúng nút theo nội dung, rồi chờ về màn hình xuất trước khi gửi Ctrl+N.
+Khi bắt đầu vòng mới, macro nhấn Esc → Ctrl+W. Nếu FPT tự vẽ hộp thoại
+đóng phiếu khiến Windows không đọc được các nút, macro gửi Enter một lần
+để chọn nút mặc định rồi chờ về màn hình xuất để nhấn Ctrl+N. Cách này
+áp dụng cả khi hết phiếu và sau khi lưu. Nếu đọc được nút, macro vẫn chọn
+Có/Yes khi hết phiếu hoặc khi được hỏi bỏ qua, chọn Không/No khi FPT hỏi
+lưu thay đổi. Nếu FPT hiện hộp khác yêu cầu nhập liệu hoặc có cảnh báo
+xóa hay ghi đè mà macro đọc được, macro gửi Esc thay vì xác nhận.
+Khi FPT không hỏi, macro gửi Enter một lần, trừ khi hết phiếu thì chuyển
+thẳng sang Ctrl+N. Macro không gửi phím khi bạn chuyển sang ứng dụng khác.
 Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
-Ngoài bước xác nhận Ctrl+W → Enter, macro chỉ xử lý các hộp thoại thuộc FPT
-đã nhận diện rõ. Nếu gặp hộp thoại chưa biết hoặc đổi sang cửa sổ khác,
-phiên chạy liên tục giữ bước hiện tại, chờ 30 giây rồi kiểm tra lại.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.18 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.19 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 

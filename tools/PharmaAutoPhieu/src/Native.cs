@@ -97,7 +97,7 @@ namespace PharmaAutoPhieu
         {
             operationFailure = false;
             operationCanceled = false;
-            detail = "Chưa nhận diện được nút đóng an toàn.";
+            detail = "Chờ đóng thông báo FPT.";
             check();
             if (!OwnedBy(window, main, pid) || !IsWindowVisible(window) ||
                 !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
@@ -115,7 +115,7 @@ namespace PharmaAutoPhieu
                 if (!IsWindowVisible(child) || Pid(child) != pid || Root(child) != window) continue;
                 string kind = Class(child);
                 bool button = kind.IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool label = !emptyVoucher && SaveNotice.IsLabel(kind);
+                bool label = SaveNotice.IsLabel(kind);
                 hasInput |= kind.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     kind.IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0;
                 if ((!button || !IsWindowEnabled(child)) && !label) continue;
@@ -127,6 +127,19 @@ namespace PharmaAutoPhieu
             string[] choices = buttons.Select(button => button.Value).ToArray();
             operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
+            if ((emptyVoucher || context == DialogContext.CloseVoucher) &&
+                (hasInput || RecoveryRules.IsDestructivePrompt(Title(window), labels)))
+            {
+                // A different prompt interrupted Ctrl+W. Escape instead of
+                // submitting a form or accepting deletion/overwrite.
+                check();
+                if (!OwnedBy(window, main, pid) || Root(GetForegroundWindow()) != window || !IsWindowEnabled(window))
+                    throw new WorkflowException("FPT đã chuyển cửa sổ sau Ctrl+W.");
+                Press(27, false);
+                operationCanceled = true;
+                detail = "Đã gửi Esc để thoát hộp thoại khác sau Ctrl+W.";
+                return true;
+            }
             if (emptyVoucher)
             {
                 // The operator chooses Yes for an empty draft regardless of FPT's wording.
@@ -142,6 +155,8 @@ namespace PharmaAutoPhieu
                 select = RecoveryRules.IsYes;
             else if (context == DialogContext.CloseVoucher && !hasInput && RecoveryRules.CanDiscardChanges(labels, choices, Title(window)))
                 select = RecoveryRules.IsNo;
+            else if (context == DialogContext.CloseVoucher)
+                return false; // Use the ordinary Ctrl+W → Enter sequence.
             else if (!choices.Any(RecoveryRules.IsCancel))
             {
                 if (choices.Any(RecoveryRules.IsClose)) select = RecoveryRules.IsClose;

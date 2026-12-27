@@ -47,10 +47,16 @@ internal static class MissingNoticeTest
     {
         internal int Enters;
 
-        internal FptClosePrompt()
+        internal FptClosePrompt(string title)
         {
-            Text = "FPT eHospital Management System";
-            Controls.Add(new Label { Text = "Bạn có muốn bỏ qua hay không?", AutoSize = true });
+            Text = title;
+            ClientSize = new Size(300, 100);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.DrawString("Kết thúc lượt tìm hiện tại?\n\n[Có]    Không", Font, Brushes.Black, 12, 12);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
@@ -70,6 +76,7 @@ internal static class MissingNoticeTest
         internal readonly List<string> Saves = new List<string>();
         internal int OpenRequests, LateLookupEscapes;
         internal readonly List<string> EmptySteps = new List<string>();
+        internal readonly List<string> SavedSteps = new List<string>();
         private int lookups, next;
         private bool empty;
 
@@ -121,7 +128,7 @@ internal static class MissingNoticeTest
                     }
                     else if (lookups == 3)
                     {
-                        using (var prompt = new FptClosePrompt())
+                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống"))
                         {
                             var choice = prompt.ShowDialog(this);
                             EmptySteps.Add("Enter x" + prompt.Enters);
@@ -135,6 +142,23 @@ internal static class MissingNoticeTest
                     EmptySteps.Add("Ctrl+N");
                     empty = false;
                 }
+            }
+            if (!empty && Field.Text == "SIM-1")
+            {
+                if (keys == Keys.Escape) SavedSteps.Add("Esc");
+                if (keys == Keys.Enter) SavedSteps.Add("Unexpected Enter");
+                if (keys == (Keys.Control | Keys.W))
+                {
+                    SavedSteps.Add("Ctrl+W");
+                    using (var prompt = new FptClosePrompt("FPT · Kết thúc lượt xuất"))
+                    {
+                        var choice = prompt.ShowDialog(this);
+                        SavedSteps.Add("Enter x" + prompt.Enters);
+                        SavedSteps.Add(choice.ToString());
+                    }
+                    return true;
+                }
+                if (keys == (Keys.Control | Keys.N)) SavedSteps.Add("Ctrl+N");
             }
             if (keys == (Keys.Control | Keys.S))
             {
@@ -253,6 +277,8 @@ internal static class MissingNoticeTest
                 await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
                     "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
+                Require(hospital.SavedSteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
+                    "Wrong restart after SIM-1: " + String.Join(", ", hospital.SavedSteps));
                 Require(waits == 1, "Unexpected additional countdown with confirmation disabled");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();

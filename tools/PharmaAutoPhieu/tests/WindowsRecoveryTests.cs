@@ -52,12 +52,41 @@ internal static class WindowsRecoveryTests
         return popup;
     }
 
+    private sealed class CustomNotice : Form
+    {
+        internal int Escapes;
+
+        internal CustomNotice()
+        {
+            Text = "Synthetic FPT notice";
+            Controls.Add(new Label { Text = "Danh sách vừa được làm mới.", AutoSize = true });
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
+            Escapes++;
+            Form owner = Owner;
+            Close();
+            owner.Activate();
+            return true;
+        }
+    }
+
     private static async Task Exercise(Form main)
     {
         var settings = new MacroSettings { MainTitle = "Synthetic FPT", ScreenTitle = "Xuất dược nội bộ",
             ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true } };
         var driver = new WindowsMacroDriver(settings, Console.WriteLine);
         Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready, "Cannot bind synthetic main");
+        using (var notice = new CustomNotice())
+        {
+            notice.Show(main);
+            notice.Activate();
+            Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
+                notice.Escapes == 1 && GetForegroundWindow() == main.Handle,
+                "A custom FPT notice should receive one Escape and return to the main screen");
+        }
         var field = new TextBox { Text = "TEST-01", Location = new Point(15, 15), Width = 150 };
         main.Controls.Add(field);
         field.Focus();
