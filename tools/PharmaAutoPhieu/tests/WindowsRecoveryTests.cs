@@ -129,8 +129,89 @@ internal static class WindowsRecoveryTests
         }
     }
 
+    private static async Task CheckDepartmentBatch(MainScreen main)
+    {
+        var settings = new MacroSettings {
+            MainTitle = "Synthetic FPT", ScreenTitle = "Xuất dược nội bộ",
+            ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true },
+            VoucherField = new MacroPoint { Captured = true, X = 22, Y = 22,
+                Width = main.ClientSize.Width, Height = main.ClientSize.Height },
+            FilterByDepartment = false, ExportRpt = false, RequireSaveNotice = false
+        };
+        var driver = new WindowsMacroDriver(settings, Console.WriteLine);
+        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready, "Cannot bind batch test");
+        using (var field = new TextBox { Location = new Point(15, 15), Width = 150 })
+        using (var lookup = new Form { Text = "List of Values", Width = 430, Height = 230 })
+        using (var grid = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false })
+        {
+            main.Controls.Add(field);
+            lookup.Controls.Add(grid);
+            grid.Columns.Add("number", "Số chứng từ");
+            grid.Columns.Add("department", "Nơi lĩnh");
+            var saved = new List<string>();
+            int commands = 0, searches = 0, opens = 0;
+            bool race = false;
+            field.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.KeyData != (Keys.Control | Keys.S)) return;
+                saved.Add(field.Text);
+                e.SuppressKeyPress = true;
+            };
+            grid.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.KeyCode == Keys.F5)
+                {
+                    // Simulate FPT retaining a selection in the wrong department.
+                    grid.CurrentCell = grid.Rows[searches++ == 1 ? 0 : grid.Rows.Count - 1].Cells[0];
+                    e.SuppressKeyPress = true;
+                }
+                if (e.KeyCode != Keys.Enter) return;
+                opens++;
+                field.Text = race ? "OTHER-99" : (string)grid.CurrentRow.Cells[0].Value;
+                e.SuppressKeyPress = true;
+                lookup.Hide();
+                main.Activate();
+                field.Focus();
+            };
+
+            // F5 initially highlights B. Then B sorts first while A still has a pending voucher.
+            // Keep the sent rows visible to verify switching after A is exhausted.
+            string[] expected = { "A-01", "A-02", "B-01" };
+            for (int i = 0; i <= expected.Length; i++)
+            {
+                race = i == expected.Length;
+                field.Clear();
+                field.Focus();
+                await Task.Run(() => driver.NewVoucher(None));
+                grid.Rows.Clear();
+                grid.Columns[1].HeaderText = i == 0 ? "Nơi lĩnh" : "Tên khoa";
+                if (i != 0) { grid.Rows.Add("B-01", "Khoa B"); grid.Rows.Add("B-02", "Khoa B"); }
+                grid.Rows.Add("A-01", "Khoa A");
+                grid.Rows.Add("A-02", "Khoa A");
+                if (i == 0) grid.Rows.Add("B-01", "Khoa B");
+                lookup.Show(main);
+                lookup.Activate();
+                grid.Focus();
+                Field("dialog").SetValue(driver, lookup.Handle);
+                if (race)
+                {
+                    try { await Task.Run(() => driver.TryChooseVoucher(None)); throw new Exception("Opened wrong voucher"); }
+                    catch (Exception e) { Require(e.GetType().Name == "SkipVoucherException", e.ToString()); }
+                    Require(field.Text == "OTHER-99" && String.IsNullOrEmpty((string)Field("selectedValue").GetValue(driver)) &&
+                        saved.Count == i && commands == i, "Changed selection was saved or reused");
+                    break;
+                }
+                Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == expected[i],
+                    "Expected " + expected[i] + " after F5, got " + field.Text);
+                await Task.Run(() => driver.SaveOnce(None, () => commands++));
+                Require(commands == i + 1 && saved.Count == commands && saved[i] == expected[i], "Wrong Ctrl+S sequence");
+            }
+            Require(searches == 4 && opens == 4, "Expected one F5 and one Enter per lookup");
+            Console.WriteLine("PASS unfiltered department batches, changed F5 focus and mismatched voucher.");
+        }
+    }
+
     private static async Task Exercise(MainScreen main)
     {
+        await CheckDepartmentBatch(main);
         var settings = new MacroSettings { MainTitle = "Synthetic FPT", ScreenTitle = "Xuất dược nội bộ",
             ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true } };
         var driver = new WindowsMacroDriver(settings, Console.WriteLine);
