@@ -459,7 +459,7 @@ namespace PharmaAutoPhieu
                 switch (target)
                 {
                     case CaptureTarget.VoucherField:
-                        VoucherField.Read(Native.Root(Native.GetForegroundWindow()), point);
+                        VoucherField.Read(Native.Root(Native.GetForegroundWindow()), point, delegate { });
                         settings.VoucherField = point; message = "Đã chọn ô Số phiếu lĩnh."; break;
                     case CaptureTarget.Export:
                         settings.ExportButtonPoint = point; message = "Đã lưu vị trí nút Export."; break;

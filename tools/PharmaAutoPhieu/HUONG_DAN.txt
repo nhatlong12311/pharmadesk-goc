@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.19
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.20
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -26,9 +26,9 @@ màn hình xuất ra trước. Macro giữ lịch sử mã trong suốt phiên c
 Khi một mã từng được gửi hoặc thử gửi Ctrl+S xuất hiện lại ở đầu danh sách,
 macro đợi rồi kiểm tra mã của dòng đang chọn sau F5. Với bảng đọc được cột
 Số chứng từ hoặc Số phiếu lĩnh, macro đi xuống qua các mã đã thử, đối chiếu
-mã mới với ô Số phiếu lĩnh trước khi lưu. Nếu không đọc được mã, mã bị rút
-gọn, hoặc đã ở dòng cuối, macro kiểm tra lại khi danh sách sẵn sàng. Khi cần bạn có
-thể điều chỉnh danh sách trên FPT trong lúc chờ.
+mã mới với ô Số phiếu lĩnh trước khi lưu. Nếu không đọc được mã hoặc mã bị
+rút gọn, macro bỏ qua lượt đó và bắt đầu vòng mới. Nếu đã ở dòng cuối,
+macro kiểm tra lại khi danh sách sẵn sàng.
 Macro chỉ thao tác trên hộp thoại thuộc đúng cửa sổ FPT đang ở trước. Macro
 có thể bấm Hủy/Đóng, hoặc OK duy nhất trên thông báo lưu thành công, xuất
 xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện.
@@ -117,22 +117,25 @@ Trước khi mở danh sách, macro ghi nhận giá trị ô Số phiếu lĩnh 
 Sau F5 → Enter, macro đợi ô đó nhận giá trị khác và kiểm tra lại ngay trước Ctrl+S.
 Nếu bố cục FPT không cho tự nhận ô cạnh nút ..., bấm Ô SỐ PHIẾU LĨNH,
 trỏ vào chính ô chứa mã phiếu trong FPT rồi nhấn Ctrl+Alt+F10 một lần.
-Nếu FPT chưa cung cấp giá trị của ô cho Windows, macro chưa gửi Ctrl+S;
-macro tự kiểm tra lại ngay. Nếu cần chọn lại điểm, Dừng/F12 trước.
-Macro dùng mã này để chặn gửi Ctrl+S hai lần cho cùng một phiếu trong một phiên.
-Khi bắt đầu vòng mới, macro nhấn Esc → Ctrl+W. Nếu FPT tự vẽ hộp thoại
-đóng phiếu khiến Windows không đọc được các nút, macro gửi Enter một lần
-để chọn nút mặc định rồi chờ về màn hình xuất để nhấn Ctrl+N. Cách này
-áp dụng cả khi hết phiếu và sau khi lưu. Nếu hộp vẫn hiện, macro nhấn Esc.
-Khi hết phiếu, nếu No đang được chọn và FPT hiện nút Yes, macro chọn Yes.
-Nếu FPT yêu cầu nhập liệu hoặc có cảnh báo xóa hay ghi đè mà macro đọc
-được, macro gửi Esc thay vì xác nhận.
-Khi FPT không hỏi, macro gửi Enter một lần, trừ khi hết phiếu thì chuyển
-thẳng sang Ctrl+N. Macro không gửi phím khi bạn chuyển sang ứng dụng khác.
+Trong chế độ chạy liên tục, nếu không đọc được mã trước khi lưu, macro
+bỏ qua lượt đó, ghi nhật ký và tự bắt đầu vòng mới. Macro không nhấn Ctrl+S,
+không xuất RPT và không đánh dấu mã đã lưu. Nếu FPT vẫn đưa cùng dòng lên
+đầu danh sách, macro có thể gặp lại phiếu này. Khi lỗi lặp lại, nhấn F12
+và chọn lại vị trí ô Số phiếu lĩnh.
+Nếu Windows không trả kết quả đọc mã trong 3,5 giây, macro dừng riêng lượt
+đọc đó. Khi đã gửi Ctrl+S, macro giữ lịch sử mã trong suốt phiên và không
+gửi lại lệnh lưu dù lần đọc sau bị lỗi.
+
+KHI HẾT PHIẾU
+Esc → Ctrl+W → Enter → Ctrl+N. Macro nhấn Enter đúng một lần sau Ctrl+W
+ngay cả khi FPT không hiện hộp thoại. Nếu FPT hỏi, Enter chọn phương án
+mặc định của FPT. Macro không đọc câu hỏi hay chọn nút theo nhãn.
+Macro chờ màn hình Xuất dược nội bộ trở lại trước khi gửi Ctrl+N.
+Nếu chuyển sang ứng dụng khác, macro không gửi phím vào ứng dụng đó.
 Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.19 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.20 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 

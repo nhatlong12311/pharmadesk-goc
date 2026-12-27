@@ -56,6 +56,12 @@ namespace PharmaAutoPhieu
         public string DepartmentName;
     }
 
+    // Only raised before dispatch. No save or export needs to be resumed.
+    internal sealed class SkipVoucherException : Exception
+    {
+        internal SkipVoucherException(string message) : base(message) { }
+    }
+
     internal sealed class BeforeSaveException : Exception
     {
         internal BeforeSaveException(string message) : base(message) { }
@@ -234,7 +240,7 @@ namespace PharmaAutoPhieu
                             }
                             if (!selected)
                             {
-                                Note("Chưa chọn được phiếu. Bắt đầu vòng mới bằng Esc → Ctrl+W → Yes/Có nếu được hỏi → Ctrl+N.");
+                                Note("Chưa chọn được phiếu. Bắt đầu vòng mới bằng Esc → Ctrl+W → Enter → Ctrl+N.");
                                 continue;
                             }
 
@@ -272,12 +278,19 @@ namespace PharmaAutoPhieu
                     catch (Exception error)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (error is BeforeSaveException)
+                        if (error is BeforeSaveException || error is SkipVoucherException)
                         {
                             sendingSave = false;
                             phase = RecoveryPhase.BeforeSave;
                         }
                         if (options.PreviewOnly) throw;
+                        if (error is SkipVoucherException)
+                        {
+                            Note("Bỏ qua lượt này, không gửi Ctrl+S. " + error.Message);
+                            recoveryCount = 0;
+                            recovering = false;
+                            continue;
+                        }
                         recoveryReason = "Vòng " + iteration + ", bước " + step + ": " + error.Message;
                         Note("Thử phục hồi ngay. " + recoveryReason);
                         recovering = true;

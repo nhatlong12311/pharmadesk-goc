@@ -42,20 +42,28 @@ internal static class MissingNoticeTest
         }
     }
 
-    // This dialog accepts Enter on the default Yes and exposes no native button handles.
+    // Record the key itself, so clicking Yes instead of sending Enter also fails.
     private sealed class FptClosePrompt : Form
     {
         internal int Enters;
 
-        internal FptClosePrompt(string title)
+        internal FptClosePrompt(string title, bool standardButtons = false)
         {
             Text = title;
             ClientSize = new Size(300, 100);
+            if (!standardButtons) return;
+            Controls.Add(new Label { Text = "Kết thúc lượt tìm hiện tại?", AutoSize = true });
+            var yes = new Button { Text = "Yes", Top = 40, DialogResult = DialogResult.Yes };
+            var no = new Button { Text = "No", Top = 40, Left = 90, DialogResult = DialogResult.No };
+            Controls.Add(yes);
+            Controls.Add(no);
+            AcceptButton = yes;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            if (AcceptButton != null) return;
             e.Graphics.DrawString("Kết thúc lượt tìm hiện tại?\n\n[Có]    Không", Font, Brushes.Black, 12, 12);
         }
 
@@ -63,6 +71,7 @@ internal static class MissingNoticeTest
         {
             if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
             Enters++;
+            if (AcceptButton != null) return base.ProcessCmdKey(ref msg, keys);
             DialogResult = DialogResult.Yes;
             return true;
         }
@@ -91,6 +100,7 @@ internal static class MissingNoticeTest
         internal int OpenRequests, LateLookupEscapes;
         internal readonly List<string> EmptySteps = new List<string>();
         internal readonly List<string> SavedSteps = new List<string>();
+        internal bool Unreadable, SkippedUnreadable;
         private int lookups, next;
         private bool empty;
 
@@ -118,7 +128,15 @@ internal static class MissingNoticeTest
                 lookups++;
                 empty = lookups <= 3;
                 if (lookups == 1 || lookups == 3) return; // No rows; F5/Enter leaves the lookup open.
-                if (!empty) Field.Text = "SIM-" + (++next); // The second empty lookup closes itself.
+                if (lookups == 4)
+                {
+                    // A real selected voucher, but the captured point now hits
+                    // the form background rather than the value field.
+                    Unreadable = true;
+                    Field.Top = Open.Top + 60;
+                    Field.Text = "SIM-UNREADABLE";
+                }
+                else if (!empty) Field.Text = "SIM-" + (++next); // The second empty lookup closes itself.
                 List.Hide();
                 Activate();
                 Field.Focus();
@@ -130,19 +148,13 @@ internal static class MissingNoticeTest
             if (empty)
             {
                 if (keys == Keys.Escape) EmptySteps.Add("Esc");
-                if (keys == Keys.Enter) EmptySteps.Add("Unexpected Enter");
+                if (keys == Keys.Enter) EmptySteps.Add("Enter");
                 if (keys == (Keys.Control | Keys.W))
                 {
                     EmptySteps.Add("Ctrl+W");
-                    if (lookups == 1)
+                    if (lookups == 1 || lookups == 3)
                     {
-                        var choice = MessageBox.Show(this, "Kết thúc lượt tìm hiện tại?", "FPT",
-                            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-                        EmptySteps.Add(choice.ToString());
-                    }
-                    else if (lookups == 3)
-                    {
-                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống"))
+                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống", lookups == 1))
                         {
                             var choice = prompt.ShowDialog(this);
                             EmptySteps.Add("Enter x" + prompt.Enters);
@@ -156,6 +168,12 @@ internal static class MissingNoticeTest
                     EmptySteps.Add("Ctrl+N");
                     empty = false;
                 }
+            }
+            if (Unreadable && keys == (Keys.Control | Keys.N))
+            {
+                SkippedUnreadable = Saves.Count == 0;
+                Unreadable = false;
+                Field.Top = Open.Top;
             }
             if (!empty && Field.Text == "SIM-1")
             {
@@ -253,6 +271,7 @@ internal static class MissingNoticeTest
             string message = status.Text;
             if (message.StartsWith("Chờ thử lại lần") || message.Contains("00:30")) sawCountdown = true;
             if (!message.StartsWith("Đang thử phục hồi ")) return;
+            if (hospital.Unreadable) return; // The failed pre-save read can also trigger immediate recovery.
             recoveries.Add(message);
             recoveryStarted = clock.ElapsedMilliseconds;
             recoveryTicks = ticks;
@@ -302,8 +321,11 @@ internal static class MissingNoticeTest
                     hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
                 Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);
                 await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
-                Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
-                    "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
+                Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N",
+                    "Esc", "Ctrl+W", "Enter", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
+                Require(hospital.SkippedUnreadable && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2" }),
+                    "Empty or unreadable voucher was saved, or the next valid one was missed: " + String.Join(", ", hospital.Saves));
+                Console.WriteLine("PASS empty-list restarts and automatic skip of unreadable voucher before SIM-1.");
                 Require(hospital.SavedSteps.SequenceEqual(new[] { "EnterEsc", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
                     "Wrong restart after SIM-1: " + String.Join(", ", hospital.SavedSteps));
                 Require(!sawCountdown && recoveries.Count == 1, "Unexpected recovery with confirmation disabled");

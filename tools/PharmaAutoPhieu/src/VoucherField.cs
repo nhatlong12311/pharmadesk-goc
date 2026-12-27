@@ -22,7 +22,7 @@ namespace PharmaAutoPhieu
                 Height = lookup.Height, Dpi = lookup.Dpi };
         }
 
-        internal static string Read(IntPtr main, MacroPoint point)
+        internal static string Read(IntPtr main, MacroPoint point, Action check)
         {
             var pos = new Native.POINT(point.X, point.Y);
             Native.RECT client;
@@ -36,7 +36,13 @@ namespace PharmaAutoPhieu
                 kind.IndexOf("textbox", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 kind.IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0) && Native.TryText(field, out text))
                 return text.Trim();
-            var element = AutomationElement.FromPoint(new System.Windows.Point(pos.X, pos.Y));
+            return VoucherReader.Read("field", main, pos.X, pos.Y, check);
+        }
+
+        internal static string ReadAccessible(IntPtr main, int x, int y)
+        {
+            if (Native.Root(Native.WindowFromPoint(new Native.POINT(x, y))) != main) throw Missing();
+            var element = AutomationElement.FromPoint(new System.Windows.Point(x, y));
             object pattern;
             if (element != null && element.Current.ProcessId == Native.Pid(main) &&
                 (element.Current.ControlType == ControlType.Edit || element.Current.ControlType == ControlType.ComboBox) &&
