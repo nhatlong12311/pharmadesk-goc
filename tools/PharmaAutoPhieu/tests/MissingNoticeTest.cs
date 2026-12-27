@@ -47,10 +47,16 @@ internal static class MissingNoticeTest
     {
         internal int Enters;
 
-        internal FptClosePrompt()
+        internal FptClosePrompt(string title)
         {
-            Text = "FPT eHospital Management System";
-            Controls.Add(new Label { Text = "Bạn có muốn bỏ qua hay không?", AutoSize = true });
+            Text = title;
+            ClientSize = new Size(300, 100);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.DrawString("Kết thúc lượt tìm hiện tại?\n\n[Có]    Không", Font, Brushes.Black, 12, 12);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
@@ -58,6 +64,20 @@ internal static class MissingNoticeTest
             if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
             Enters++;
             DialogResult = DialogResult.Yes;
+            return true;
+        }
+    }
+
+    private sealed class SavePopup : Form
+    {
+        internal string Steps = "";
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == Keys.Enter) { Steps += "Enter"; return true; }
+            if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
+            Steps += "Esc";
+            DialogResult = DialogResult.Cancel;
             return true;
         }
     }
@@ -70,6 +90,7 @@ internal static class MissingNoticeTest
         internal readonly List<string> Saves = new List<string>();
         internal int OpenRequests, LateLookupEscapes;
         internal readonly List<string> EmptySteps = new List<string>();
+        internal readonly List<string> SavedSteps = new List<string>();
         private int lookups, next;
         private bool empty;
 
@@ -82,7 +103,7 @@ internal static class MissingNoticeTest
             Controls.Add(Field);
             Controls.Add(Open);
             Open.Click += delegate {
-                if (++OpenRequests == 1) return; // The first click times out; FPT shows that lookup during the countdown.
+                if (++OpenRequests == 1) return; // Simulate the lookup appearing just as recovery begins.
                 List.Show(this);
                 List.Activate();
             };
@@ -121,7 +142,7 @@ internal static class MissingNoticeTest
                     }
                     else if (lookups == 3)
                     {
-                        using (var prompt = new FptClosePrompt())
+                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống"))
                         {
                             var choice = prompt.ShowDialog(this);
                             EmptySteps.Add("Enter x" + prompt.Enters);
@@ -136,11 +157,36 @@ internal static class MissingNoticeTest
                     empty = false;
                 }
             }
+            if (!empty && Field.Text == "SIM-1")
+            {
+                if (keys == Keys.Escape) SavedSteps.Add("Esc");
+                if (keys == Keys.Enter) SavedSteps.Add("Unexpected Enter");
+                if (keys == (Keys.Control | Keys.W))
+                {
+                    SavedSteps.Add("Ctrl+W");
+                    using (var prompt = new FptClosePrompt("FPT · Kết thúc lượt xuất"))
+                    {
+                        var choice = prompt.ShowDialog(this);
+                        SavedSteps.Add("Enter x" + prompt.Enters);
+                        SavedSteps.Add(choice.ToString());
+                    }
+                    return true;
+                }
+                if (keys == (Keys.Control | Keys.N)) SavedSteps.Add("Ctrl+N");
+            }
             if (keys == (Keys.Control | Keys.S))
             {
                 Saves.Add(Field.Text);
                 Console.WriteLine("Received Ctrl+S for " + Field.Text);
-                return true; // Simulate a responsive FPT screen that saves silently.
+                if (Field.Text == "SIM-1")
+                {
+                    using (var popup = new SavePopup { Text = "FPT · Thông báo mới" })
+                    {
+                        popup.ShowDialog(this);
+                        SavedSteps.Add(popup.Steps);
+                    }
+                }
+                return true; // The other vouchers save silently.
             }
             if (keys == (Keys.Control | Keys.M)) throw new Exception("Unexpected report shortcut");
             if (keys == (Keys.Control | Keys.N)) { Field.Clear(); Field.Focus(); return true; }
@@ -199,19 +245,25 @@ internal static class MissingNoticeTest
         Require(!Member<CheckBox>(macro, "exportRpt").Checked, "Expected no-RPT mode");
 
         var clock = Stopwatch.StartNew();
-        int waits = 0, ticks = 0;
-        bool waiting = false;
-        long waitStarted = -1, recoveryStarted = -1;
+        var recoveries = new List<string>();
+        int ticks = 0, recoveryTicks = 0;
+        bool sawCountdown = false;
+        long recoveryStarted = -1;
         status.TextChanged += delegate {
-            bool showingCountdown = status.Text.StartsWith("Chờ thử lại lần");
-            if (showingCountdown && !waiting)
+            string message = status.Text;
+            if (message.StartsWith("Chờ thử lại lần") || message.Contains("00:30")) sawCountdown = true;
+            if (!message.StartsWith("Đang thử phục hồi ")) return;
+            recoveries.Add(message);
+            recoveryStarted = clock.ElapsedMilliseconds;
+            recoveryTicks = ticks;
+            Console.WriteLine(message);
+            // React here, before the driver finishes its short main-window stability check.
+            if (recoveries.Count == 1 && hospital.OpenRequests == 1 && hospital.Saves.Count == 0)
             {
-                waits++;
-                waitStarted = clock.ElapsedMilliseconds;
-                Console.WriteLine(status.Text);
+                hospital.List.Show(hospital);
+                hospital.List.Activate();
             }
-            if (status.Text.StartsWith("Đang thử phục hồi")) recoveryStarted = clock.ElapsedMilliseconds;
-            waiting = showingCountdown;
+            else if (hospital.Saves.Count == 3) stop.PerformClick();
         };
 
         Func<bool, Task> start = async requireNotice => {
@@ -223,9 +275,13 @@ internal static class MissingNoticeTest
             PressKey(hospital, Keys.F10);
             await WaitFor(running, 3000, "F10 did not start the macro");
         };
-        Func<Task> awaitCountdown = async () => {
-            await WaitFor(() => waiting, 35000, "Expected a recovery countdown", running);
-            Require(status.Text.Contains("xác nhận lưu mới"), "Unexpected recovery reason: " + status.Text);
+        Func<int, string, Task> awaitRecovery = async (number, reason) => {
+            // Includes the driver's 15 s timeout for the lookup or save notice,
+            // but never enough time for an additional 30 s retry delay.
+            await WaitFor(() => sawCountdown || recoveries.Count >= number, 28000, "Recovery did not start promptly");
+            Require(!sawCountdown, "Unexpected retry countdown");
+            string message = recoveries[number - 1];
+            Require(message.Contains("lần 1") && message.Contains(reason), "Unexpected recovery: " + message);
         };
         Func<Task> awaitStop = async () => {
             await WaitFor(() => !running(), 3000, "The macro did not stop");
@@ -239,47 +295,38 @@ internal static class MissingNoticeTest
             try
             {
                 await start(false);
-                await WaitFor(() => waiting, 28000, "Lookup did not enter retry countdown", running);
-                Require(status.Text.Contains("Số phiếu lĩnh") && status.Text.Contains("00:30") &&
-                    hospital.OpenRequests == 1 && hospital.Saves.Count == 0, "Unexpected lookup retry: " + status.Text);
-                long lookupWaitStarted = waitStarted;
-                hospital.List.Show(hospital);
-                hospital.List.Activate();
-                await WaitFor(() => hospital.OpenRequests == 2, 45000, "Late lookup blocked the next cycle", running);
-                long lookupWaitMs = recoveryStarted - lookupWaitStarted;
-                Require(lookupWaitMs >= 29000 && lookupWaitMs < 40000 && hospital.LateLookupEscapes == 1 &&
+                await awaitRecovery(1, "Số phiếu lĩnh");
+                await WaitFor(() => hospital.OpenRequests == 2, 12000, "Late lookup blocked the next cycle", running);
+                long lookupWaitMs = clock.ElapsedMilliseconds - recoveryStarted;
+                Require(lookupWaitMs < 12000 && hospital.LateLookupEscapes == 1 &&
                     hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
                 Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);
                 await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Yes", "Ctrl+N",
                     "Esc", "Ctrl+W", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
-                Require(waits == 1, "Unexpected additional countdown with confirmation disabled");
+                Require(hospital.SavedSteps.SequenceEqual(new[] { "EnterEsc", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
+                    "Wrong restart after SIM-1: " + String.Join(", ", hospital.SavedSteps));
+                Require(!sawCountdown && recoveries.Count == 1, "Unexpected recovery with confirmation disabled");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();
 
                 await start(true);
-                await awaitCountdown();
-                int ticksBeforeStop = ticks;
-                await Task.Delay(1700);
-                Require(ticks - ticksBeforeStop >= 3 && stop.Enabled && running(), "UI blocked during countdown");
-                stop.PerformClick();
+                await awaitRecovery(2, "xác nhận lưu mới");
                 await awaitStop();
                 Require(hospital.Saves.Count == 3, "Stop allowed an extra save");
 
                 await start(true);
-                await awaitCountdown();
-                int ticksBeforeRecovery = ticks;
-                long startTime = waitStarted;
-                await WaitFor(() => hospital.Saves.Count == 5, 65000, "Recovery did not advance to the next voucher", running);
-                long waitMs = recoveryStarted - startTime;
-                Require(waitMs >= 29000 && waitMs < 45000 && ticks - ticksBeforeRecovery > 65,
+                await awaitRecovery(3, "xác nhận lưu mới");
+                await WaitFor(() => hospital.Saves.Count == 5, 12000, "Recovery did not advance to the next voucher", running);
+                long waitMs = clock.ElapsedMilliseconds - recoveryStarted;
+                Require(waitMs < 12000 && ticks - recoveryTicks >= 3,
                     "Unexpected recovery timing or blocked UI: " + waitMs + " ms");
                 Require(log.Text.Contains("SIM-4: kết quả lưu chưa xác minh"), "Missing unverified voucher in the log");
-                Console.WriteLine("Resumed after {0} ms with {1} UI timer ticks", waitMs, ticks - ticksBeforeRecovery);
-                await awaitCountdown();
+                Console.WriteLine("Resumed after {0} ms with {1} UI timer ticks", waitMs, ticks - recoveryTicks);
+                await awaitRecovery(4, "xác nhận lưu mới");
                 PressKey(hospital, Keys.F12);
                 await awaitStop();
-                Require(waits == 4 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5" }),
+                Require(!sawCountdown && recoveries.Count == 4 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5" }),
                     "Unexpected retry or save sequence: " + String.Join(", ", hospital.Saves));
                 Console.WriteLine("PASS no-RPT GUI recovery and cancellation after a missing save notice.");
             }

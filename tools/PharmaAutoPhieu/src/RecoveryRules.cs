@@ -44,6 +44,11 @@ namespace PharmaAutoPhieu
             @"\b(?:xóa|xoá|delete|ghi đè|overwrite|hủy phiếu|huỷ phiếu)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        internal static bool IsDestructivePrompt(string title, IEnumerable<string> labels)
+        {
+            return DestructiveTitle.IsMatch(title ?? "") || labels.Any(label => DestructiveTitle.IsMatch(Normalize(label)));
+        }
+
         internal static string Normalize(string text)
         { return Regex.Replace((text ?? "").Replace("&", "").Trim(), @"\s+", " "); }
 

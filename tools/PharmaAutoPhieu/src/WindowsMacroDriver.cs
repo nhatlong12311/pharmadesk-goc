@@ -89,8 +89,8 @@ namespace PharmaAutoPhieu
         private bool inspectLookup, closingVoucher, emptyVoucher;
         private bool awaitingLookup;
 
-        private IntPtr emptyClosePrompt;
-        private bool emptyCloseConfirmed;
+        private bool closeDispatched;
+        private IntPtr escapedNotice;
 
         private DialogContext CloseContext
         {
@@ -230,57 +230,95 @@ namespace PharmaAutoPhieu
 
             Press(main, 87, true);
             closingVoucher = true;
-            emptyCloseConfirmed = false;
-            emptyClosePrompt = IntPtr.Zero;
+            closeDispatched = false;
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
-                if (!emptyVoucher) Press(main, 13, false);
+                if (!emptyVoucher)
+                {
+                    closeDispatched = true;
+                    Press(main, 13, false);
+                }
                 WaitResponsive(Math.Max(100, settings.DelayMs), main);
             }
             else
             {
-                if (emptyVoucher) emptyClosePrompt = target;
                 string detail;
                 if (!TryConfirmClose(target, CheckCancel, out detail))
-                    throw new WorkflowException("Hộp thoại sau Ctrl+W chưa có lựa chọn an toàn. Sẽ chờ rồi kiểm tra lại.");
+                    throw new WorkflowException(detail);
                 Note(detail);
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
+            escapedNotice = IntPtr.Zero;
             closingVoucher = emptyVoucher = false;
         }
 
         private bool TryConfirmClose(IntPtr window, Action check, out string detail)
         {
-            if (emptyVoucher && emptyCloseConfirmed)
-            {
-                detail = "Đã xác nhận đóng phiếu trống. Đang chờ FPT trở về màn hình xuất.";
-                return false;
-            }
+            detail = "Đang chờ trở về màn hình xuất sau Ctrl+W.";
+            if (closeDispatched || !IsFptNotice(window)) return false;
 
+            // Keep the operator's explicit Yes/No choices when available. FPT
+            // also draws prompts without exposing their buttons to Windows.
             bool failed, canceled;
-            if (Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
+            closeDispatched = true;
+            if (!Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
             {
-                emptyCloseConfirmed = emptyVoucher;
-                return true;
+                check();
+                if (!IsFptNotice(window)) return false;
+                Press(window, 13, false);
+                detail = "Đã gửi Enter sau Ctrl+W.";
+                // Some custom prompts consume Enter but stay open until Esc.
+                WaitAfterEnter(window, check);
+                if (Native.Root(Native.GetForegroundWindow()) == window && OwnedByMain(window))
+                {
+                    return TryAdvanceNotice(window, check, false, out detail);
+                }
             }
+            return true;
+        }
 
-            // FPT can draw its own Yes/No controls. Enter activates the focused Yes.
-            if (!emptyVoucher || window != emptyClosePrompt || !OwnedByMain(window) ||
-                !String.Equals(Native.Title(window).Trim(), "FPT eHospital Management System", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            IntPtr focus = Native.Focus();
-            string caption;
-            if (focus != IntPtr.Zero && focus != window && Native.Root(focus) == window &&
-                Native.TryText(focus, 80, out caption) && (RecoveryRules.IsNo(caption) || RecoveryRules.IsCancel(caption)))
-                return false;
-
+        private void WaitAfterEnter(IntPtr window, Action check)
+        {
+            // Let FPT switch focus before choosing where the trailing Esc goes.
+            var elapsed = Stopwatch.StartNew();
+            int delay = Math.Max(200, settings.DelayMs);
+            while (elapsed.ElapsedMilliseconds < delay)
+            {
+                check();
+                IntPtr active = Native.Root(Native.GetForegroundWindow());
+                if (active != IntPtr.Zero && active != main && active != window) break;
+                Thread.Sleep(25);
+            }
             check();
-            Guard(window);
-            emptyCloseConfirmed = true;
-            Native.Press(13, false);
-            detail = "Đã gửi Enter để chọn Yes và bỏ qua phiếu trống.";
+        }
+
+        private bool IsFptNotice(IntPtr window)
+        {
+            if (!OwnedByMain(window)) return false;
+            IntPtr owner = Native.GetWindow(window, 4);
+            return (owner == main || (owner == dialog && IsLookupWindow(owner))) &&
+                Native.IsWindowVisible(window) && Native.IsWindowEnabled(window) &&
+                !IsLookupWindow(window) && !RptExporter.IsReportWindow(window, pid) &&
+                !RptExporter.IsExportDialog(window);
+        }
+
+        private bool TryAdvanceNotice(IntPtr window, Action check, bool enter, out string detail)
+        {
+            detail = "Chờ đóng thông báo FPT: " + DescribePreviewWait(window) + ".";
+            if (window == escapedNotice || HasPendingWork() || !IsFptNotice(window)) return false;
+            check();
+            escapedNotice = window;
+            if (enter)
+            {
+                Press(window, 13, false);
+                WaitAfterEnter(window, check);
+            }
+            IntPtr active = Native.Root(Native.GetForegroundWindow());
+            if (active != main && !(active == dialog && IsLookupWindow(active)) &&
+                (active != window || !IsFptNotice(active))) return false;
+            Press(active, 27, false);
+            detail = enter ? "Đã gửi Enter → Esc cho thông báo FPT." : "Đã gửi Esc để thoát thông báo FPT.";
             return true;
         }
 
@@ -349,7 +387,7 @@ namespace PharmaAutoPhieu
                     return;
                 }
                 // Foreground focus or the lookup title can be momentarily absent while FPT opens it.
-                if (watch.ElapsedMilliseconds >= 15000)
+                if (watch.ElapsedMilliseconds >= 15000 || (watch.ElapsedMilliseconds >= 500 && IsFptNotice(active)))
                     throw new WorkflowException("Chưa mở được hộp Số phiếu lĩnh sau khi bấm nút cạnh ô số phiếu. Cửa sổ trước mặt: " + DescribePreviewWait(active) + ".");
                 Thread.Sleep(30);
             }
@@ -469,7 +507,8 @@ namespace PharmaAutoPhieu
                     }
                     throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Chưa gửi Ctrl+S.");
                 }
-                if (watch.ElapsedMilliseconds >= 10000)
+                if (watch.ElapsedMilliseconds >= 10000 ||
+                    (active != dialog && watch.ElapsedMilliseconds >= 500 && IsFptNotice(active)))
                 {
                     if (active != dialog)
                         throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi chọn phiếu. Cửa sổ trước mặt: " + DescribePreviewWait(active) + ".");
@@ -540,6 +579,24 @@ namespace PharmaAutoPhieu
                     string detail;
                     if (Native.TryAcknowledgeSaveSuccess(active, pid, main, CheckCancel, out detail))
                         ConfirmSave();
+                    else if (watch.ElapsedMilliseconds >= settle && IsFptNotice(active) && active != escapedNotice)
+                    {
+                        // Let the recovery state machine retain the pending save
+                        // when the workflow requires a receipt or report.
+                        if (settings.ExportRpt || settings.RequireSaveNotice)
+                            throw new WorkflowException("FPT hiện thông báo sau Ctrl+S. Đang kiểm tra lượt lưu.");
+                        bool failed, canceled;
+                        if (Native.TryDismissDialog(active, pid, main, CheckCancel, DialogContext.FptNotice,
+                            out failed, out canceled, out detail) || TryAdvanceNotice(active, CheckCancel, true, out detail))
+                        {
+                            Note(detail);
+                            WaitForMain(active, "thoát thông báo sau Ctrl+S");
+                            escapedNotice = IntPtr.Zero;
+                            saveObserved = true;
+                            Note("Đã gửi Ctrl+S cho phiếu " + selectedValue + ". Chưa có xác nhận lưu, cần đối chiếu trên FPT.");
+                            return;
+                        }
+                    }
                 }
                 if (settings.RequireSaveNotice && !saveConfirmed && active == main &&
                     Native.IsWindowEnabled(main) && watch.ElapsedMilliseconds >= nextStatusRead)
@@ -707,7 +764,7 @@ namespace PharmaAutoPhieu
                     }
                     main = candidate;
                     pid = Native.Pid(candidate);
-                    dialog = openedReport = IntPtr.Zero;
+                    dialog = openedReport = escapedNotice = IntPtr.Zero;
                     awaitingLookup = false;
                     reportsBeforeSave = null;
                     closingVoucher = emptyVoucher = false;
@@ -760,7 +817,7 @@ namespace PharmaAutoPhieu
                             ClosePreview(active);
                             continue;
                         }
-                        if (!dismissed.Add(active))
+                        if (active == escapedNotice || !dismissed.Add(active))
                         {
                             detail = "Đã yêu cầu đóng hộp thoại nhưng FPT chưa phản hồi; sẽ kiểm tra lại sau.";
                             return RecoveryOutcome.Wait;
@@ -781,17 +838,21 @@ namespace PharmaAutoPhieu
                             }
                             else if (closingVoucher && phase == RecoveryPhase.BeforeSave)
                             {
-                                if (!TryConfirmClose(active, check, out detail)) return RecoveryOutcome.Wait;
+                                if (!TryConfirmClose(active, check, out detail) &&
+                                    !TryAdvanceNotice(active, check, false, out detail)) return RecoveryOutcome.Wait;
                             }
                             else
                             {
                                 bool operationFailed, canceled;
-                                if (!Native.TryDismissDialog(active, pid, main, check, DialogContext.Recovery,
+                                var context = IsFptNotice(active) ? DialogContext.FptNotice : DialogContext.Recovery;
+                                if (!Native.TryDismissDialog(active, pid, main, check, context,
                                     out operationFailed, out canceled, out detail))
                                 {
-                                    detail = "Hộp thoại chưa có nút hủy/đóng an toàn hoặc thông báo chưa nhận diện: " + DescribePreviewWait(active) + ".";
-                                    return RecoveryOutcome.Wait;
+                                    if (context != DialogContext.FptNotice ||
+                                        !TryAdvanceNotice(active, check, true, out detail)) return RecoveryOutcome.Wait;
+                                    canceled = true;
                                 }
+                                if (context == DialogContext.FptNotice) escapedNotice = active;
                                 failedOperationNotice |= operationFailed || (canceled && phase == RecoveryPhase.SavePending);
                                 exportCanceled |= canceled && phase == RecoveryPhase.ExportPending;
                             }
@@ -821,6 +882,7 @@ namespace PharmaAutoPhieu
                             return RecoveryOutcome.Wait;
                         }
                         Guard(main);
+                        escapedNotice = IntPtr.Zero;
                         if (closingVoucher) emptyVoucher = false;
                         closingVoucher = false;
                         awaitingLookup = false;

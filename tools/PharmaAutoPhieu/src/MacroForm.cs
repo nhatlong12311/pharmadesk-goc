@@ -71,7 +71,7 @@ namespace PharmaAutoPhieu
                 else ShowReadiness();
                 ReportHotkeyProblems();
                 Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
-                Log("Khi phiên chạy liên tục bị gián đoạn, tự thử lại sau 30 giây. Dừng/F12 hủy cả thời gian chờ.");
+                Log("Khi bị gián đoạn, macro tự phục hồi ngay. Thông báo lạ của FPT dùng Enter → Esc. Dừng/F12 để kết thúc.");
             };
         }
 
@@ -193,7 +193,7 @@ namespace PharmaAutoPhieu
             flow.Padding = new Padding(10, 0, 8, 0);
             root.Controls.Add(flow, 0, 2);
             Action updateFlow = delegate {
-                flow.Text = "Esc → Ctrl+W → xác nhận → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
+                flow.Text = "Esc → Ctrl+W → Enter → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
                     (filterByDepartment.Checked ? "\nF6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3" : "") +
                     (exportRpt.Checked ? "\n" : "\nBấm Nơi lĩnh 1 lần → ") + "F5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
             };
@@ -219,7 +219,7 @@ namespace PharmaAutoPhieu
             runButton.Click += delegate { StartRun(false, false); };
             previewButton.Click += delegate { StartRun(true, false); };
             stopButton.Click += delegate { RequestStop(); };
-            tips.SetToolTip(runButton, "Chạy liên tục; khi bị gián đoạn, chờ 30 giây rồi tự thử lại. Dừng/F12 để kết thúc.");
+            tips.SetToolTip(runButton, "Chạy liên tục và tự phục hồi ngay khi bị gián đoạn. Dừng/F12 để kết thúc.");
             tips.SetToolTip(stopButton, "Dừng phiên chạy, kể cả lúc đang chờ thử lại.");
             actions.Controls.Add(runButton, 0, 0);
             actions.Controls.Add(previewButton, 1, 0);

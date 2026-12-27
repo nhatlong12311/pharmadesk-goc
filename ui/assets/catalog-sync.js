@@ -12,7 +12,7 @@ function initCatalogSync(hasDraft, onStatus) {
   const now = $('catalogSyncNow');
   const error = $('catalogSyncError');
   const base = '/api/catalog/sync';
-  const scheduleHint = 'Mỗi máy nhận tự kiểm tra lúc 08:00 và 15:00 hằng ngày theo đồng hồ của máy.';
+  const scheduleHint = 'Máy nhận tự kiểm tra lúc 08:00 và 15:00 theo giờ trên máy. Nếu mở PharmaDesk muộn, máy kiểm tra bù một lần cho mốc gần nhất trong ngày.';
   let current = null;
   let timer, expiry;
   let sequence = 0;
@@ -48,7 +48,7 @@ function initCatalogSync(hasDraft, onStatus) {
         : 'Khi tắt đồng bộ, máy này giữ danh mục gần nhất.',
       publish: 'Thêm và sửa thuốc trên máy này. Giữ PharmaDesk mở khi chia sẻ. ' + scheduleHint,
       receive: scheduleHint + (active
-        ? ' Nếu lúc đó PharmaDesk đang đóng hoặc mất kết nối, hãy chờ lần kế tiếp hoặc bấm Đồng bộ ngay.'
+        ? ' Nếu mất kết nối, chờ lần kế tiếp hoặc bấm Đồng bộ ngay.'
         : ' Ngay khi ghép xong, máy sẽ thêm thuốc còn thiếu và cập nhật tên hiển thị, chữ đậm, phân nhóm cho các mã khớp. Thuốc riêng và phiếu đã tạo vẫn được giữ lại.')
     }[role.value];
     $('catalogSyncPairHint').textContent = active

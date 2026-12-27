@@ -88,7 +88,9 @@ namespace PharmaAutoPhieu
 
     public sealed class MacroEngine
     {
-        public const int RetryDelayMilliseconds = 30 * 1000;
+        // The first recovery probe is immediate. Only repeated probes yield
+        // briefly if FPT is still busy, so a missing window cannot spin the CPU.
+        public const int RetryDelayMilliseconds = 250;
         private readonly IMacroDriver driver;
         private readonly Action<string> log;
         private readonly Action<string> status;
@@ -131,14 +133,16 @@ namespace PharmaAutoPhieu
                     {
                         if (recovering)
                         {
-                            WaitForRetry(++recoveryCount, recoveryReason, token);
+                            if (++recoveryCount > 1) wait(RetryDelayMilliseconds, token);
+                            token.ThrowIfCancellationRequested();
                             step = "phục hồi " + PhaseName(phase);
-                            Report("Đang thử phục hồi " + PhaseName(phase) + ". F12 để dừng.");
+                            Report("Đang thử phục hồi " + PhaseName(phase) + " lần " + recoveryCount +
+                                " · " + recoveryReason + " F12 để dừng.");
                             string detail = "Driver chưa hỗ trợ phục hồi ở bước hiện tại.";
                             RecoveryOutcome outcome = recovery == null ? RecoveryOutcome.Wait :
                                 recovery.TryRecover(phase, report, token, out detail);
                             token.ThrowIfCancellationRequested();
-                            if (!String.IsNullOrWhiteSpace(detail)) Note(detail);
+                            if (!String.IsNullOrWhiteSpace(detail) && detail != recoveryReason) Note(detail);
                             if (outcome == RecoveryOutcome.SkipVoucher)
                             {
                                 if (report != null)
@@ -275,7 +279,7 @@ namespace PharmaAutoPhieu
                         }
                         if (options.PreviewOnly) throw;
                         recoveryReason = "Vòng " + iteration + ", bước " + step + ": " + error.Message;
-                        Note("Tạm chờ phục hồi. " + recoveryReason);
+                        Note("Thử phục hồi ngay. " + recoveryReason);
                         recovering = true;
                     }
                 }
@@ -299,20 +303,6 @@ namespace PharmaAutoPhieu
                     message += " Ctrl+S đã hoặc có thể đã được gửi nhưng chưa xác nhận kết quả của phiếu hiện tại. Kiểm tra phiếu trong FPT.";
                 Note(message); Report(message);
                 throw new MacroRunException(message, error, result.Prepared, result.SaveCommands, saveUncertain, canceled);
-            }
-        }
-
-        private void WaitForRetry(int attempt, string reason, CancellationToken token)
-        {
-            Note("Thử phục hồi lần " + attempt + " sau " + (RetryDelayMilliseconds / 1000) + " giây. " + reason);
-            for (int remaining = RetryDelayMilliseconds; remaining > 0; remaining -= 1000)
-            {
-                token.ThrowIfCancellationRequested();
-                int seconds = remaining / 1000;
-                Report("Chờ thử lại lần " + attempt + " sau " + (seconds / 60).ToString("00") + ":" +
-                    (seconds % 60).ToString("00") + " · " + reason + " F12 để dừng.");
-                wait(Math.Min(1000, remaining), token);
-                token.ThrowIfCancellationRequested();
             }
         }
 
