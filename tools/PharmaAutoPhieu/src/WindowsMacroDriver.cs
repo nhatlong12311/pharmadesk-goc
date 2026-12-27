@@ -82,7 +82,8 @@ namespace PharmaAutoPhieu
         private MacroPoint valuePoint;
         private string draftValue, selectedValue;
         private string activeDepartment, selectedDepartment;
-        private int duplicateOffset;
+        // -1 follows F5. A duplicate on an unreadable grid starts a scan from Home.
+        private int duplicateOffset = -1;
         private long lastRptBytes;
         private readonly HashSet<string> sentVouchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
@@ -543,7 +544,14 @@ namespace PharmaAutoPhieu
             string code = ReadGrid(grid, "grid", true);
             if (code != null)
             {
-                duplicateOffset = 0;
+                duplicateOffset = -1;
+                if (sentVouchers.Contains(code))
+                {
+                    // F5 may have retained the last row while earlier rows are still new.
+                    GuardGrid(grid);
+                    Step(dialog, 36, true);
+                    code = ReadGrid(grid, "grid");
+                }
                 try
                 {
                     string next = SaveRecovery.FindUnsent(sentVouchers, () => code, () =>
@@ -560,6 +568,11 @@ namespace PharmaAutoPhieu
 
             // With no readable columns, Enter opens the F5 selection. Only
             // advance on a later cycle if the opened code proved to be a duplicate.
+            if (duplicateOffset >= 0)
+            {
+                GuardGrid(grid);
+                Step(dialog, 36, true); // Ctrl+Home, independent of the F5 selection
+            }
             for (int i = 0; i < duplicateOffset; i++)
             {
                 GuardGrid(grid);
@@ -574,7 +587,7 @@ namespace PharmaAutoPhieu
             VoucherRow[] rows = ReadRows(grid);
             empty = rows != null && rows.Length == 0;
             if (rows == null) return SelectWithoutList(grid);
-            duplicateOffset = 0;
+            duplicateOffset = -1;
             if (empty) return null;
             int index = VoucherRow.Choose(rows, activeDepartment, sentVouchers);
             if (index < 0) throw Unreadable("Chưa có phiếu mới đọc đủ mã. Kiểm tra lại danh sách ở vòng sau.");
@@ -690,7 +703,7 @@ namespace PharmaAutoPhieu
                                         ? duplicateOffset + 1 : 0;
                                 throw Unreadable("Phiếu " + value + " đã có lệnh lưu trong phiên.");
                             }
-                            duplicateOffset = 0;
+                            duplicateOffset = -1;
                             inspectLookup = false;
                             selectedValue = value;
                             return true;

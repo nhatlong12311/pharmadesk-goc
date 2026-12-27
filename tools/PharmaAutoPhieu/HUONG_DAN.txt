@@ -59,7 +59,8 @@ Nếu tên khoa bị trống, bị rút gọn hoặc không có cột Nơi lĩnh
 macro tiếp tục theo mã phiếu. Các khoa có thể xen kẽ trong lúc này. Khi đọc
 được tên khoa trở lại, macro tiếp tục ưu tiên khoa đã nhớ.
 Nếu FPT không cho đọc bảng, macro nhấn Enter rồi đọc mã ở ô Số phiếu lĩnh.
-Nếu mở lại mã đã thử lưu, macro bỏ lượt và thử dòng kế tiếp ở vòng sau.
+Nếu mở lại mã đã thử lưu, macro bỏ lượt. Vòng sau, macro quay về đầu bảng
+và lần lượt thử từng dòng cho đến khi gặp mã mới.
 Mã trên phiếu phải khớp với mã đã đọc trong bảng nếu có. Macro kiểm tra lại
 mã ngay trước Ctrl+S. Mã trống, bị rút gọn, thay đổi hoặc đã thử lưu trong
 phiên đều không được gửi Ctrl+S. Xem lý do trong nhật ký.

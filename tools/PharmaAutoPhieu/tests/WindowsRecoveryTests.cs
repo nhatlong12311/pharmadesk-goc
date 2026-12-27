@@ -267,8 +267,12 @@ internal static class WindowsRecoveryTests
             Require(saved.Count == 5 && commands == 5 && history.SetEquals(new[] { "A-01", "A-02", "B-01", "C-01", "D-01" }),
                 "An invalid or duplicate fallback code was saved or reserved");
             Require((string)Field("activeDepartment").GetValue(driver) == "Khoa B", "Fallback changed the active department");
-            // F5 lands on the same duplicate again. Down must reach the next code.
+            // F5 keeps highlighting the duplicate. Restart at Home, then
+            // advance on the next cycle when the first row also proves to be sent.
             repeatFirst = true;
+            await showRow("a-01", "Khoa A");
+            grid.Rows.Add("D-04", "Khoa D");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "first row already sent");
             await showRow("a-01", "Khoa A");
             grid.Rows.Add("D-04", "Khoa D");
             Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-04",
@@ -276,6 +280,18 @@ internal static class WindowsRecoveryTests
             await Task.Run(() => driver.SaveOnce(None, () => commands++));
             Require(saved.Count == 6 && commands == 6 && saved[5] == "D-04" && history.Count == 6,
                 "The first new code after the duplicate did not save exactly once");
+            // F5 can also retain the final row. Down alone would keep reopening D-04.
+            repeatFirst = false;
+            await showRow("D-05", "Khoa D");
+            grid.Rows.Add("D-04", "Khoa D");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "last row already sent");
+            await showRow("D-05", "Khoa D");
+            grid.Rows.Add("D-04", "Khoa D");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-05",
+                "Last row duplicate blocked an earlier unsent code");
+            await Task.Run(() => driver.SaveOnce(None, () => commands++));
+            Require(saved.Count == 7 && commands == 7 && saved[6] == "D-05" && history.Count == 7 &&
+                searches == 14 && opens == 14, "Incorrect repeated-duplicate recovery");
             Console.WriteLine("PASS missing department, unavailable headers, fallback code checks and retained session history.");
         }
     }
