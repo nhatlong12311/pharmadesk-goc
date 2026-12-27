@@ -22,7 +22,14 @@ namespace PharmaAutoPhieu
         { return Regex.Replace((value ?? "").Normalize(NormalizationForm.FormC).Trim(), @"\s+", " "); }
 
         private static bool Complete(string value)
-        { return value.Length != 0 && !value.EndsWith("…") && !value.EndsWith("..."); }
+        {
+            // WinForms accessibility can expose an empty cell as a localized
+            // DataGridView_AccNullValue rather than an empty string.
+            return value.Length != 0 && !value.EndsWith("…") && !value.EndsWith("...") &&
+                !String.Equals(value, "(null)", StringComparison.OrdinalIgnoreCase) &&
+                !String.Equals(value, "(nulo)", StringComparison.OrdinalIgnoreCase) &&
+                value != "(なし)";
+        }
 
         internal static bool IsCode(string header)
         {
@@ -65,9 +72,11 @@ namespace PharmaAutoPhieu
             {
                 VoucherRow row = rows[i];
                 if (sent.Contains(row.Code)) continue;
-                if (!Complete(row.Code) || !Complete(row.Department))
+                bool hasDepartment = Complete(row.Department);
+                if (!hasDepartment && preferred.Length == 0) return -1;
+                if (!Complete(row.Code) || !hasDepartment)
                 {
-                    if (preferred.Length > 0 && (!Complete(row.Department) ||
+                    if (preferred.Length > 0 && (!hasDepartment ||
                         String.Equals(preferred, row.Department, StringComparison.OrdinalIgnoreCase))) incomplete = true;
                     continue;
                 }
