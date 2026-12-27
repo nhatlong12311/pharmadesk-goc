@@ -87,7 +87,7 @@ namespace PharmaAutoPhieu
         private bool saveReserved, saveDispatchCompleted, saveObserved, saveConfirmed, failedOperationNotice, exportCanceled, previewRequested;
         private HashSet<IntPtr> priorSaveNotices;
         private int confirmedSaves;
-        private bool inspectLookup, closingVoucher, emptyVoucher;
+        private bool inspectLookup, closingVoucher, useDefaultClose;
         private bool awaitingLookup;
 
         private bool closeDispatched;
@@ -120,7 +120,7 @@ namespace PharmaAutoPhieu
 
         private SkipVoucherException Unreadable(string reason)
         {
-            selectedValue = null;
+            selectedDepartment = selectedValue = null;
             return new SkipVoucherException(reason);
         }
 
@@ -268,10 +268,10 @@ namespace PharmaAutoPhieu
                 WaitForMain(target, "đóng hộp thoại sau Ctrl+W");
             }
             escapedNotice = IntPtr.Zero;
-            closingVoucher = emptyVoucher = false;
+            closingVoucher = useDefaultClose = false;
         }
 
-        private bool IsEmptyClosePrompt(IntPtr window)
+        private bool IsDefaultClosePrompt(IntPtr window)
         {
             // FPT can show a custom modal without publishing a Win32 owner.
             // In that case require a disabled main and the same FPT UI thread.
@@ -287,15 +287,15 @@ namespace PharmaAutoPhieu
         {
             detail = "Đang chờ trở về màn hình xuất sau Ctrl+W.";
             if (closeDispatched) return false;
-            if (emptyVoucher)
+            if (useDefaultClose)
             {
-                // An empty list always uses the default action, even if Windows
-                // cannot expose FPT's prompt, labels, buttons or focus.
+                // Empty or unreadable lookup: use Enter once, without inspecting
+                // the prompt's text or buttons. Still require the FPT window.
                 check();
-                if (!IsEmptyClosePrompt(window)) return false;
+                if (!IsDefaultClosePrompt(window)) return false;
                 closeDispatched = true;
                 Press(window, 13, false);
-                detail = "Hết phiếu. Đã gửi Enter sau Ctrl+W.";
+                detail = "Đã gửi Enter sau Ctrl+W để bắt đầu lượt mới.";
                 return true;
             }
             if (!IsFptNotice(window)) return false;
@@ -385,7 +385,7 @@ namespace PharmaAutoPhieu
                 }
                 else if (active != IntPtr.Zero && active != main)
                 {
-                    if (emptyVoucher ? IsEmptyClosePrompt(active) : OwnedByMain(active) && Native.IsWindowEnabled(active))
+                    if (useDefaultClose ? IsDefaultClosePrompt(active) : OwnedByMain(active) && Native.IsWindowEnabled(active))
                     {
                         Guard(active);
                         return active;
@@ -575,14 +575,28 @@ namespace PharmaAutoPhieu
             if (batch)
             {
                 IntPtr grid = Native.Focus();
-                var row = SelectDepartmentRow(grid);
-                if (row != null)
+                try
                 {
-                    expected = row.Code;
-                    selectedDepartment = row.Department;
-                    Note("Đã đối chiếu dòng trước Enter · " + selectedDepartment + " · " + expected + ".");
+                    var row = SelectDepartmentRow(grid);
+                    if (row != null)
+                    {
+                        expected = row.Code;
+                        selectedDepartment = row.Department;
+                        Note("Đã đối chiếu dòng trước Enter · " + selectedDepartment + " · " + expected + ".");
+                    }
+                    GuardGrid(grid);
                 }
-                GuardGrid(grid);
+                catch (SkipVoucherException)
+                {
+                    // The lookup is still open. BeginCycle will send Esc before Ctrl+W.
+                    useDefaultClose = true;
+                    throw;
+                }
+                catch (FormatException)
+                {
+                    useDefaultClose = true;
+                    throw Unreadable("Dữ liệu mã phiếu hoặc khoa sau F5 không đúng định dạng.");
+                }
             }
             else if (inspectLookup && !settings.ExportRpt)
             {
@@ -622,7 +636,7 @@ namespace PharmaAutoPhieu
                     } while (loading.ElapsedMilliseconds < 3000);
                     if (expected == null && String.IsNullOrWhiteSpace(draftValue) && String.IsNullOrWhiteSpace(value))
                     {
-                        emptyVoucher = true;
+                        useDefaultClose = true;
                         return false;
                     }
                     throw Unreadable("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu.");
@@ -633,7 +647,7 @@ namespace PharmaAutoPhieu
                     if (active != dialog)
                         throw new WorkflowException("FPT chưa trở về màn hình xuất sau khi chọn phiếu. Cửa sổ trước mặt: " + DescribePreviewWait(active) + ".");
                     Guard(dialog);
-                    emptyVoucher = true;
+                    useDefaultClose = true;
                     return false;
                 }
                 Thread.Sleep(30);
@@ -887,7 +901,7 @@ namespace PharmaAutoPhieu
                     dialog = openedReport = escapedNotice = IntPtr.Zero;
                     awaitingLookup = false;
                     reportsBeforeSave = null;
-                    closingVoucher = emptyVoucher = false;
+                    closingVoucher = useDefaultClose = false;
                     Note("Đã nhận lại cửa sổ FPT; giữ lịch sử mã phiếu trong phiên.");
                 }
                 if (!IsMainCandidate(main)) return RecoveryOutcome.Wait;
@@ -896,11 +910,12 @@ namespace PharmaAutoPhieu
                 {
                     check();
                     IntPtr active = Native.Root(Native.GetForegroundWindow());
-                    if (phase == RecoveryPhase.BeforeSave && closingVoucher && emptyVoucher &&
-                        active != main && !closeDispatched && TryConfirmClose(active, check, out detail))
+                    if (phase == RecoveryPhase.BeforeSave && closingVoucher && useDefaultClose && active != main)
                     {
+                        // Never reclassify this prompt or send Enter a second time during recovery.
+                        if (!TryConfirmClose(active, check, out detail)) return RecoveryOutcome.Wait;
                         Note(detail);
-                        WaitForMain(active, "đóng phiếu trống");
+                        WaitForMain(active, "đóng phiếu để bắt đầu lượt mới");
                         continue;
                     }
                     if (active != main && !OwnedByMain(active))
@@ -1010,7 +1025,7 @@ namespace PharmaAutoPhieu
                         }
                         Guard(main);
                         escapedNotice = IntPtr.Zero;
-                        if (closingVoucher) emptyVoucher = false;
+                        if (closingVoucher) useDefaultClose = false;
                         closingVoucher = false;
                         awaitingLookup = false;
                         dialog = IntPtr.Zero;

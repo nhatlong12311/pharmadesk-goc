@@ -24,6 +24,7 @@ internal static class MissingNoticeTest
         };
         internal Action Choose;
         internal Action Escape;
+        internal Action Search;
         private bool selecting;
 
         internal Lookup()
@@ -33,6 +34,7 @@ internal static class MissingNoticeTest
             Controls.Add(filter);
             Grid.Columns.Add("department", "Nơi lĩnh");
             Grid.Columns.Add("number", "Số chứng từ");
+            Grid.Columns[0].SortMode = DataGridViewColumnSortMode.NotSortable;
             Grid.Columns[0].Width = Grid.Columns[1].Width = 140;
             Grid.KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (LookupKey(e.KeyData)) e.SuppressKeyPress = true;
@@ -47,10 +49,11 @@ internal static class MissingNoticeTest
 
         private bool LookupKey(Keys keys)
         {
-            if (keys == Keys.Escape && Escape != null) { Escape(); return true; }
+            if (keys == Keys.Escape && Escape != null) { selecting = false; Escape(); return true; }
             if (keys == Keys.F6 || keys == Keys.F8) { filter.Focus(); return true; }
             if (keys == Keys.F5)
             {
+                Search();
                 selecting = true;
                 Grid.Focus();
                 if (Grid.Rows.Count > 0) Grid.CurrentCell = Grid.Rows[0].Cells[0];
@@ -59,6 +62,20 @@ internal static class MissingNoticeTest
             if (keys != Keys.Enter) return false; // Ctrl+Home, Up and Down use the grid's own navigation.
             if (selecting) { selecting = false; Choose(); }
             return true;
+        }
+    }
+
+    // A custom prompt can also receive Enter via the ordinary dialog reader's
+    // fallback. Detect cross-thread WM_GETTEXT independently of the keystroke.
+    private sealed class PromptLabel : Label
+    {
+        [DllImport("user32.dll")] private static extern bool InSendMessage();
+        internal bool Read;
+
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == 0x000D && InSendMessage()) Read = true;
+            base.WndProc(ref message);
         }
     }
 
@@ -119,10 +136,11 @@ internal static class MissingNoticeTest
         internal readonly List<string> Saves = new List<string>();
         internal int OpenRequests, LateLookupEscapes;
         internal readonly List<string> EmptySteps = new List<string>();
+        internal readonly List<string> DepartmentSteps = new List<string>();
         internal readonly List<string> SavedSteps = new List<string>();
         internal bool Unreadable, SkippedUnreadable;
-        private int lookups;
-        private bool empty;
+        private int lookups, departmentAttempts;
+        private bool empty, missingDepartment;
 
         internal Hospital()
         {
@@ -135,19 +153,32 @@ internal static class MissingNoticeTest
             Open.Click += delegate {
                 if (++OpenRequests == 1) return; // Simulate the lookup appearing just as recovery begins.
                 List.Grid.Rows.Clear();
-                if (lookups >= 3)
+                if (lookups == 5)
+                {
+                    // After SIM-1, first omit a name, then the column itself.
+                    // Once readable, retain the active department and skip SIM-1.
+                    missingDepartment = ++departmentAttempts <= 2;
+                    List.Grid.Columns[0].HeaderText = departmentAttempts == 2 ? "..." : "Nơi lĩnh";
+                    List.Grid.Rows.Add("Khoa Ngoại", "SIM-OTHER");
+                    List.Grid.Rows.Add("Khoa Nội", "SIM-1");
+                    List.Grid.Rows.Add(departmentAttempts == 1 ? "" : "Khoa Nội", "SIM-2");
+                }
+                else if (lookups >= 3)
                     List.Grid.Rows.Add("Khoa Nội", lookups == 3 ? "SIM-UNREADABLE" : "SIM-" + (lookups - 3));
                 List.Show(this);
                 List.Activate();
             };
+            List.Search = delegate { if (missingDepartment) DepartmentSteps.Add("F5"); };
             List.Escape = delegate {
                 if (OpenRequests == 1) LateLookupEscapes++;
                 if (empty) EmptySteps.Add("Esc");
+                if (missingDepartment) DepartmentSteps.Add("Esc");
                 List.Hide();
                 Activate();
                 Field.Focus();
             };
             List.Choose = delegate {
+                if (missingDepartment) DepartmentSteps.Add("Unexpected Enter in lookup");
                 lookups++;
                 empty = lookups <= 3;
                 Require(List.Grid.Focused && (List.Grid.CurrentRow == null) == empty, "F5 missed the voucher grid");
@@ -168,28 +199,32 @@ internal static class MissingNoticeTest
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
-            if (empty)
+            if (empty || missingDepartment)
             {
-                if (keys == Keys.Escape) EmptySteps.Add("Esc");
-                if (keys == Keys.Enter) EmptySteps.Add("Enter");
+                var steps = empty ? EmptySteps : DepartmentSteps;
+                if (keys == Keys.Escape) steps.Add("Esc");
+                if (keys == Keys.Enter) steps.Add("Enter");
                 if (keys == (Keys.Control | Keys.W))
                 {
-                    EmptySteps.Add("Ctrl+W");
-                    if (lookups == 1 || lookups == 3)
+                    steps.Add("Ctrl+W");
+                    if (lookups == 1 || lookups == 3 || departmentAttempts == 1)
                     {
-                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống", lookups == 1))
+                        using (var prompt = new FptClosePrompt(missingDepartment ? "FPT" : "FPT · Phiếu trống", lookups == 1))
+                        using (var label = new PromptLabel { Text = "FPT", Top = 70 })
                         {
+                            if (missingDepartment) prompt.Controls.Add(label);
                             var choice = prompt.ShowDialog(this);
-                            EmptySteps.Add("Enter x" + prompt.Enters);
-                            EmptySteps.Add(choice.ToString());
+                            if (label.Read) steps.Add("Unexpected prompt text read");
+                            steps.Add("Enter x" + prompt.Enters);
+                            steps.Add(choice.ToString());
                         }
                     }
                     return true;
                 }
                 if (keys == (Keys.Control | Keys.N))
                 {
-                    EmptySteps.Add("Ctrl+N");
-                    empty = false;
+                    steps.Add("Ctrl+N");
+                    missingDepartment = empty = false;
                 }
             }
             if (Unreadable && keys == (Keys.Control | Keys.N))
@@ -345,12 +380,16 @@ internal static class MissingNoticeTest
                 Require(lookupWaitMs < 12000 && hospital.LateLookupEscapes == 1 &&
                     hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
                 Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);
-                await WaitFor(() => hospital.Saves.Count == 2, 75000, "Silent save did not advance", running);
+                await WaitFor(() => hospital.Saves.Count == 1, 75000, "SIM-1 was not saved", running);
+                await WaitFor(() => hospital.Saves.Count == 2, 25000, "Missing department blocked SIM-2", running);
                 Require(hospital.EmptySteps.SequenceEqual(new[] { "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N",
                     "Esc", "Ctrl+W", "Enter", "Ctrl+N", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }), "Wrong empty-list restart: " + String.Join(", ", hospital.EmptySteps));
                 Require(hospital.SkippedUnreadable && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2" }),
                     "Empty or unreadable voucher was saved, or the next valid one was missed: " + String.Join(", ", hospital.Saves));
                 Console.WriteLine("PASS empty-list restarts and automatic skip of unreadable voucher before SIM-1.");
+                Require(hospital.DepartmentSteps.SequenceEqual(new[] { "F5", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N",
+                    "F5", "Esc", "Ctrl+W", "Enter", "Ctrl+N" }), "Wrong missing-department restart: " + String.Join(", ", hospital.DepartmentSteps));
+                Console.WriteLine("PASS missing department name and missing column restart without prompt inspection before SIM-2.");
                 Require(hospital.SavedSteps.SequenceEqual(new[] { "EnterEsc", "Esc", "Ctrl+W", "Enter x1", "Yes", "Ctrl+N" }),
                     "Wrong restart after SIM-1: " + String.Join(", ", hospital.SavedSteps));
                 Require(!sawCountdown && recoveries.Count == 1, "Unexpected recovery with confirmation disabled");

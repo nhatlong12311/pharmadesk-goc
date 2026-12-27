@@ -28,6 +28,8 @@ chọn vị trí tiêu đề cột **Nơi lĩnh** để macro bấm sắp xếp 
 Khi tắt cả **Lọc theo khoa** và **Xuất RPT**, macro làm hết phiếu của từng khoa rồi mới chuyển khoa.
 Sau F5, macro kiểm tra mã và khoa trên dòng đang chọn, bỏ qua mã đã gửi lệnh lưu trong phiên
 và đối chiếu mã khi mở phiếu. Nếu không đọc được bảng hoặc mã thay đổi, macro bỏ lượt trước khi lưu.
+Khi chạy liên tục mà không đọc được khoa sau F5, macro chạy lại ngay bằng
+**Esc → Ctrl+W → Enter → Ctrl+N**. Macro nhấn Enter một lần sau Ctrl+W mà không đọc nội dung hộp thoại FPT.
 Bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
 **Xuất dược nội bộ** rồi nhấn **F10** để chạy, **F12** để dừng. Khi bật xuất,
 file hoàn chỉnh xuất hiện trong thư mục nguồn của Tổng hợp phiếu tại thời điểm mở macro
