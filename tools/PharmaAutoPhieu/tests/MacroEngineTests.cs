@@ -48,6 +48,7 @@ internal static class MacroEngineTests
             Test("Only a settled no-RPT Save can abandon the old window", ReplacementPolicy);
             Test("Unfiltered lists finish one department before moving on", DepartmentOrder);
             Test("Changed, incomplete or similar departments are not interchangeable", DepartmentIdentity);
+            Test("An empty department cell cannot start a batch or cause a department switch", EmptyDepartment);
             Test("Duplicate rows advance only over identified reserved codes", ReservedRows);
             Test("Cancellation from a driver is never retried", DriverCancellation);
             Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
@@ -770,6 +771,22 @@ internal static class MacroEngineTests
             Equal(-1, VoucherRow.Choose(new[] { valid, missing }, "Khoa A", sent));
             Equal(1, VoucherRow.Choose(new[] { missing, valid }, "Khoa Nội", sent));
         }
+    }
+
+    private static void EmptyDepartment()
+    {
+        var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "A1" };
+        var current = new VoucherRow("A1", "Khoa Nội");
+        var other = new VoucherRow("B1", "Khoa Ngoại");
+        foreach (var name in new[] { "", "  ", "(null)", " (NULL) ", "(nulo)", "(なし)", "Khoa…" })
+        {
+            var missing = new VoucherRow("A2", name);
+            Equal(false, missing.Matches(missing));
+            Equal(-1, VoucherRow.Choose(new[] { missing, other }, null, sent));
+            Equal(-1, VoucherRow.Choose(new[] { other, current, missing }, "Khoa Nội", sent));
+        }
+        var next = new VoucherRow("A2", "Khoa Nội");
+        Equal(2, VoucherRow.Choose(new[] { other, current, next }, "Khoa Nội", sent));
     }
 
     private static void ReservedRows()

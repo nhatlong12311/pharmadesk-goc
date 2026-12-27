@@ -1,4 +1,4 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.21
+﻿PHARMAAUTOPHIẾU — MACRO 2.6.22
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -60,7 +60,11 @@ Macro dùng Ctrl+Home hoặc Ctrl+End và phím mũi tên trong bảng khi cần
 Trước Enter, macro đối chiếu cả mã và tên khoa trên dòng đang chọn. Khi phiếu
 mở ra, mã phải đúng với dòng đó và không đổi trước Ctrl+S. Nếu bảng thay đổi
 hoặc không đọc được cột Nơi lĩnh (Tên khoa) và Số chứng từ (Số phiếu lĩnh),
-macro bỏ lượt, không gửi Ctrl+S và thử lại. Có thể xem lý do trong nhật ký.
+macro bỏ lượt và không gửi Ctrl+S. Khi chạy liên tục, nếu không đọc được khoa
+sau F5, macro chạy lại ngay bằng Esc → Ctrl+W → Enter → Ctrl+N như khi hết phiếu.
+Sau Ctrl+W, macro chỉ nhấn Enter một lần trong FPT, không đọc nội dung hộp thoại.
+Enter chọn phương án mặc định của FPT. Khoa đang làm và lịch sử mã đã thử lưu
+vẫn được giữ lại. Có thể xem lý do bỏ lượt trong nhật ký.
 F12 kết thúc phiên. Lần chạy mới bắt đầu lại từ đầu danh sách đang hiển thị.
 
 CHỌN VỊ TRÍ CỘT NƠI LĨNH
@@ -148,7 +152,7 @@ Nếu chuyển sang ứng dụng khác, macro không gửi phím vào ứng dụ
 Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.21 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
+Bản 2.6.22 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
 CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
 Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
 
