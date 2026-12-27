@@ -8,7 +8,7 @@ using System.Text;
 
 namespace PharmaAutoPhieu
 {
-    internal enum DialogContext { Recovery, FptNotice, CloseVoucher, CloseEmptyVoucher, SaveSuccess }
+    internal enum DialogContext { Recovery, FptNotice, CloseVoucher, SaveSuccess }
 
     internal static class Native
     {
@@ -101,7 +101,6 @@ namespace PharmaAutoPhieu
             check();
             if (!OwnedBy(window, main, pid) || !IsWindowVisible(window) ||
                 !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
-            bool emptyVoucher = context == DialogContext.CloseEmptyVoucher;
             var labels = new List<string>();
             var buttons = new List<KeyValuePair<IntPtr, string>>();
             var children = Children(window, 129);
@@ -127,7 +126,7 @@ namespace PharmaAutoPhieu
             string[] choices = buttons.Select(button => button.Value).ToArray();
             operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
-            if ((emptyVoucher || context == DialogContext.CloseVoucher || context == DialogContext.FptNotice) &&
+            if ((context == DialogContext.CloseVoucher || context == DialogContext.FptNotice) &&
                 (hasInput || RecoveryRules.IsDestructivePrompt(Title(window), labels)))
             {
                 // Do not submit an input form or agree to deletion/overwrite.
@@ -139,15 +138,10 @@ namespace PharmaAutoPhieu
                 detail = "Đã gửi Esc để thoát hộp thoại khác của FPT.";
                 return true;
             }
-            if (context != DialogContext.SaveSuccess && context != DialogContext.Recovery &&
+            if (context == DialogContext.FptNotice &&
                 choices.Any(RecoveryRules.IsNo) && buttons.Any(b => RecoveryRules.IsYes(b.Value) && b.Key == Focus()))
                 return false; // Let Enter activate the focused Yes.
-            if (emptyVoucher)
-            {
-                // The operator chooses Yes for an empty draft regardless of FPT's wording.
-                select = RecoveryRules.IsYes;
-            }
-            else if (context == DialogContext.SaveSuccess)
+            if (context == DialogContext.SaveSuccess)
             {
                 if (hasInput || labels.Count == 0 || !labels.All(SaveNoticeRules.Matches) ||
                     !RecoveryRules.CanAcknowledge(Title(window), labels, choices)) return false;

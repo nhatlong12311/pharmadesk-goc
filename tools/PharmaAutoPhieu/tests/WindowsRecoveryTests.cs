@@ -39,6 +39,32 @@ internal static class WindowsRecoveryTests
         });
     }
 
+    private static void CheckBlockedReader(bool cancel)
+    {
+        var reader = typeof(WindowsMacroDriver).Assembly.GetType("PharmaAutoPhieu.VoucherReader", true);
+        var run = reader.GetMethod("Run", BindingFlags.Static | BindingFlags.NonPublic, null,
+            new[] { typeof(ProcessStartInfo), typeof(Action), typeof(int) }, null);
+        Require(run != null, "Missing isolated voucher reader");
+        var start = new ProcessStartInfo(Application.ExecutablePath, "--stuck-read")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        var elapsed = Stopwatch.StartNew();
+        Action check = () => {
+            if (cancel && elapsed.ElapsedMilliseconds >= 150) throw new OperationCanceledException();
+        };
+        try
+        {
+            run.Invoke(null, new object[] { start, check, cancel ? 5000 : 350 });
+            throw new Exception("A blocked reader returned a voucher code");
+        }
+        catch (TargetInvocationException e)
+        {
+            Require(cancel ? e.InnerException is OperationCanceledException : e.InnerException is TimeoutException,
+                "Unexpected reader failure: " + e.InnerException);
+            Require(elapsed.ElapsedMilliseconds >= (cancel ? 150 : 300) && elapsed.ElapsedMilliseconds < 2000,
+                "Blocked reader failed to respect cancellation or timeout: " + elapsed.ElapsedMilliseconds + " ms");
+        }
+    }
+
     private static Form Popup(Form owner, string message, Action<Form> onClick)
     {
         var popup = new Form { Text = "Synthetic FPT notice", ClientSize = new Size(280, 100) };
@@ -109,6 +135,10 @@ internal static class WindowsRecoveryTests
             ProcessName = Process.GetCurrentProcess().ProcessName, Lookup = new MacroPoint { Captured = true } };
         var driver = new WindowsMacroDriver(settings, Console.WriteLine);
         Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready, "Cannot bind synthetic main");
+        await Task.Run(() => CheckBlockedReader(false));
+        await Task.Run(() => CheckBlockedReader(true));
+        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready,
+            "A timed-out or canceled voucher reader blocked the next cycle");
         using (var notice = new CustomNotice(false))
         {
             notice.Show(main);
@@ -130,9 +160,6 @@ internal static class WindowsRecoveryTests
         main.Controls.Add(field);
         field.Focus();
         Field("selectedValue").SetValue(driver, field.Text);
-        Field("valuePoint").SetValue(driver, new MacroPoint { X = 22, Y = 22,
-            Width = main.ClientSize.Width, Height = main.ClientSize.Height, Captured = true });
-        // The changed value makes the post-save check fail after the real Ctrl+S input.
         int keys = 0, commands = 0;
         main.KeyPreview = true;
         main.KeyDown += delegate(object sender, KeyEventArgs e) {
@@ -140,6 +167,22 @@ internal static class WindowsRecoveryTests
             if (e.Control && e.KeyCode == Keys.M) throw new Exception("Unexpected report shortcut");
         };
         Environment.SetEnvironmentVariable("PHARMADESK_RPT_FOLDER", "missing-relative-test-folder");
+        // A resize made the selected code unreadable just before dispatch.
+        Field("valuePoint").SetValue(driver, new MacroPoint { X = 22, Y = 22,
+            Width = main.ClientSize.Width + 1, Height = main.ClientSize.Height, Captured = true });
+        try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Unreadable voucher saved"); }
+        catch (Exception e)
+        {
+            Require(e.GetType().Name == "BeforeSaveException" || e.GetType().Name == "SkipVoucherException", e.ToString());
+        }
+        Require(keys == 0 && commands == 0 && String.IsNullOrEmpty((string)Field("selectedValue").GetValue(driver)) &&
+            ((HashSet<string>)Field("sentVouchers").GetValue(driver)).Count == 0,
+            "An unreadable code was saved, reserved or reused");
+
+        // A later readable selection must still save. The field changes only after the real Ctrl+S input.
+        Field("selectedValue").SetValue(driver, field.Text);
+        Field("valuePoint").SetValue(driver, new MacroPoint { X = 22, Y = 22,
+            Width = main.ClientSize.Width, Height = main.ClientSize.Height, Captured = true });
         try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
         catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
         Require(commands == 1 && keys == 1, "Save must be dispatched exactly once");
@@ -281,6 +324,11 @@ internal static class WindowsRecoveryTests
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--stuck-read")
+        {
+            Thread.Sleep(12000);
+            return 0;
+        }
         int result = 1;
         Application.EnableVisualStyles();
         if (args.Length == 1 && args[0] == "--replacement")

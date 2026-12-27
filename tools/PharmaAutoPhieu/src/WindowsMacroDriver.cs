@@ -92,11 +92,6 @@ namespace PharmaAutoPhieu
         private bool closeDispatched;
         private IntPtr escapedNotice;
 
-        private DialogContext CloseContext
-        {
-            get { return emptyVoucher ? DialogContext.CloseEmptyVoucher : DialogContext.CloseVoucher; }
-        }
-        private PendingOperation<string> pendingRead;
         private RptExporter.Session exportSession;
 
         public WindowsMacroDriver(MacroSettings settings, Action<string> log = null)
@@ -118,18 +113,41 @@ namespace PharmaAutoPhieu
 
         private string ReadVoucher()
         {
-            IntPtr window = main;
-            MacroPoint point = valuePoint;
-            return ReadBounded(() => VoucherField.Read(window, point));
+            CheckCancel();
+            return VoucherField.Read(main, valuePoint, CheckCancel);
         }
 
-        private string ReadBounded(Func<string> read)
+        private SkipVoucherException Unreadable(string reason)
         {
-            if (pendingRead != null && pendingRead.IsRunning)
-                throw new WorkflowException("Lần đọc phiếu trước vẫn đang chờ FPT.");
-            pendingRead = new PendingOperation<string>(check => { check(); return read(); }, CheckCancel);
-            try { return pendingRead.Wait(CheckCancel, 3500, "FPT chưa trả giá trị ô Số phiếu lĩnh; sẽ thử lại sau."); }
-            finally { if (!pendingRead.IsRunning) pendingRead = null; }
+            selectedValue = null;
+            return new SkipVoucherException(reason);
+        }
+
+        private string ReadBeforeSave(Func<string> read)
+        {
+            string code;
+            try { code = read(); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { throw Unreadable("Không đọc được mã phiếu. " + e.Message); }
+            if (code == null || code.EndsWith("…") || code.EndsWith("..."))
+                throw Unreadable("Mã phiếu không đầy đủ.");
+            return code;
+        }
+
+        private void RequireSavedVoucher(string message)
+        {
+            // The save is already on record. An unreadable field must not
+            // trigger another save or keep retrying an unstarted export.
+            try
+            {
+                if (ReadVoucher() != selectedValue) throw new WorkflowException(message);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch
+            {
+                failedOperationNotice = true;
+                throw;
+            }
         }
 
         private HashSet<IntPtr> ReadSaveStatus()
@@ -149,6 +167,7 @@ namespace PharmaAutoPhieu
                 throw new WorkflowException("FPT chưa sẵn sàng hoặc có hộp thoại đang chặn. Chưa tiếp tục thao tác.");
             if (Native.Root(Native.GetForegroundWindow()) != window)
                 throw new WorkflowException("Đã chuyển sang cửa sổ khác hoặc có thông báo mới. Chưa tiếp tục thao tác.");
+            if (window != main && window != dialog) return;
             string title = Native.Title(window);
             if (window == main && (title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) < 0 || title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) < 0))
                 throw new WorkflowException("Hãy mở đúng màn hình Xuất dược nội bộ.");
@@ -234,11 +253,9 @@ namespace PharmaAutoPhieu
             IntPtr target = WaitAfterCloseVoucher();
             if (target == main)
             {
-                if (!emptyVoucher)
-                {
-                    closeDispatched = true;
-                    Press(main, 13, false);
-                }
+                closeDispatched = true;
+                Press(main, 13, false);
+                Note("Đã gửi Enter sau Ctrl+W trên màn hình xuất.");
                 WaitResponsive(Math.Max(100, settings.DelayMs), main);
             }
             else
@@ -253,16 +270,40 @@ namespace PharmaAutoPhieu
             closingVoucher = emptyVoucher = false;
         }
 
+        private bool IsEmptyClosePrompt(IntPtr window)
+        {
+            // FPT can show a custom modal without publishing a Win32 owner.
+            // In that case require a disabled main and the same FPT UI thread.
+            if (window == IntPtr.Zero || window == main || Native.Pid(window) != pid ||
+                !Native.IsWindowVisible(window) || !Native.IsWindowEnabled(window)) return false;
+            if (OwnedByMain(window)) return true;
+            uint ignored;
+            return !Native.IsWindowEnabled(main) &&
+                Native.GetWindowThreadProcessId(window, out ignored) == Native.GetWindowThreadProcessId(main, out ignored);
+        }
+
         private bool TryConfirmClose(IntPtr window, Action check, out string detail)
         {
             detail = "Đang chờ trở về màn hình xuất sau Ctrl+W.";
-            if (closeDispatched || !IsFptNotice(window)) return false;
+            if (closeDispatched) return false;
+            if (emptyVoucher)
+            {
+                // An empty list always uses the default action, even if Windows
+                // cannot expose FPT's prompt, labels, buttons or focus.
+                check();
+                if (!IsEmptyClosePrompt(window)) return false;
+                closeDispatched = true;
+                Press(window, 13, false);
+                detail = "Hết phiếu. Đã gửi Enter sau Ctrl+W.";
+                return true;
+            }
+            if (!IsFptNotice(window)) return false;
 
             // Keep the operator's explicit Yes/No choices when available. FPT
             // also draws prompts without exposing their buttons to Windows.
             bool failed, canceled;
             closeDispatched = true;
-            if (!Native.TryDismissDialog(window, pid, main, check, CloseContext, out failed, out canceled, out detail))
+            if (!Native.TryDismissDialog(window, pid, main, check, DialogContext.CloseVoucher, out failed, out canceled, out detail))
             {
                 check();
                 if (!IsFptNotice(window)) return false;
@@ -343,10 +384,13 @@ namespace PharmaAutoPhieu
                 }
                 else if (active != IntPtr.Zero && active != main)
                 {
-                    if (!OwnedByMain(active) || !Native.IsWindowEnabled(active))
-                        throw new WorkflowException("Có cửa sổ khác sau Ctrl+W. Chưa gửi Enter.");
-                    Guard(active);
-                    return active;
+                    if (emptyVoucher ? IsEmptyClosePrompt(active) : OwnedByMain(active) && Native.IsWindowEnabled(active))
+                    {
+                        Guard(active);
+                        return active;
+                    }
+                    // Ignore a transient foreground change rather than typing into
+                    // another application or abandoning this Ctrl+W immediately.
                 }
                 if (watch.ElapsedMilliseconds >= 8000)
                     throw new WorkflowException("FPT chưa trở về màn hình xuất sau Ctrl+W. Chưa gửi Enter.");
@@ -359,14 +403,17 @@ namespace PharmaAutoPhieu
             token = cancellation;
             Press(main, 78, true);
             WaitResponsive(Math.Max(180, settings.DelayMs * 2), main);
-            valuePoint = VoucherField.Resolve(main, settings);
-            draftValue = ReadVoucher();
-            selectedValue = null;
+            selectedValue = draftValue = null;
             saveReserved = saveDispatchCompleted = saveObserved = saveConfirmed = failedOperationNotice = exportCanceled = previewRequested = false;
             priorSaveNotices = null;
             reportsBeforeSave = null;
             openedReport = IntPtr.Zero;
             exportSession = null;
+            draftValue = ReadBeforeSave(() =>
+            {
+                valuePoint = VoucherField.Resolve(main, settings);
+                return ReadVoucher();
+            });
         }
         public void OpenLookup(CancellationToken cancellation)
         {
@@ -470,7 +517,8 @@ namespace PharmaAutoPhieu
                         throw new WorkflowException("Tiêu điểm đã rời bảng phiếu; chờ trước khi chọn dòng.");
                 };
                 expected = SaveRecovery.FindUnsent(sentVouchers,
-                    () => { guardGrid(); return ReadBounded(() => LookupVoucher.Read(lookup, grid)); },
+                    () => { guardGrid(); return ReadBeforeSave(() =>
+                        VoucherReader.Read("grid", lookup, grid.ToInt64(), 0, CheckCancel)); },
                     () => { guardGrid(); Step(lookup, 40, false); }); // Down within the verified grid
                 guardGrid();
             }
@@ -489,11 +537,11 @@ namespace PharmaAutoPhieu
                     do
                     {
                         Guard(main);
-                        value = ReadVoucher();
+                        value = ReadBeforeSave(ReadVoucher);
                         if (!String.IsNullOrWhiteSpace(value) && value != draftValue)
                         {
                             if (expected != null && !String.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
-                                throw new WorkflowException("Mã phiếu mở ra khác dòng đã kiểm tra. Chưa gửi Ctrl+S.");
+                                throw Unreadable("Mã phiếu mở ra khác dòng đã kiểm tra.");
                             inspectLookup = false;
                             selectedValue = value;
                             return true;
@@ -505,7 +553,7 @@ namespace PharmaAutoPhieu
                         emptyVoucher = true;
                         return false;
                     }
-                    throw new WorkflowException("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu. Chưa gửi Ctrl+S.");
+                    throw Unreadable("Hộp chọn đã đóng nhưng ô Số phiếu lĩnh chưa nhận phiếu.");
                 }
                 if (watch.ElapsedMilliseconds >= 10000 ||
                     (active != dialog && watch.ElapsedMilliseconds >= 500 && IsFptNotice(active)))
@@ -528,8 +576,8 @@ namespace PharmaAutoPhieu
                 try { RptFile.CheckDestination(lastRptBytes); }
                 catch (Exception e) { throw new BeforeSaveException("Chưa ghi được vào thư mục RPT. " + e.Message); }
             }
-            if (selectedValue == null || ReadVoucher() != selectedValue)
-                throw new BeforeSaveException("Số phiếu lĩnh đã thay đổi trước Ctrl+S.");
+            if (String.IsNullOrWhiteSpace(selectedValue) || ReadBeforeSave(ReadVoucher) != selectedValue)
+                throw Unreadable("Số phiếu lĩnh trống hoặc đã thay đổi trước Ctrl+S.");
             if (sentVouchers.Contains(selectedValue))
             {
                 inspectLookup = !settings.ExportRpt;
@@ -630,8 +678,7 @@ namespace PharmaAutoPhieu
                 if (readiness.Observe(watch.ElapsedMilliseconds, ready) && (!settings.RequireSaveNotice || saveConfirmed))
                 {
                     Guard(main);
-                    if (ReadVoucher() != selectedValue)
-                        throw new WorkflowException("Số phiếu trên màn hình đã đổi sau Ctrl+S. Kiểm tra phiếu trong FPT.");
+                    RequireSavedVoucher("Số phiếu trên màn hình đã đổi sau Ctrl+S. Kiểm tra phiếu trong FPT.");
                     Note("FPT đã ổn định sau Ctrl+S (" + watch.ElapsedMilliseconds + " ms).");
                     saveObserved = true;
                     return;
@@ -663,8 +710,7 @@ namespace PharmaAutoPhieu
                     if (report == IntPtr.Zero)
                     {
                         Guard(main);
-                        if (ReadVoucher() != selectedValue)
-                            throw new WorkflowException("Số phiếu lĩnh đã đổi trước khi mở Xem trước.");
+                        RequireSavedVoucher("Số phiếu lĩnh đã đổi trước khi mở Xem trước.");
                         if (!previewRequested)
                         {
                             previewRequested = true;
@@ -723,14 +769,12 @@ namespace PharmaAutoPhieu
         private void CancelPendingWork()
         {
             PendingWork.CancelAll();
-            if (pendingRead != null) pendingRead.Cancel();
             if (exportSession != null) exportSession.Cancel();
         }
 
         private bool HasPendingWork()
         {
-            return (pendingRead != null && pendingRead.IsRunning) ||
-                (exportSession != null && exportSession.HasPendingWork) || PendingWork.HasRunning;
+            return (exportSession != null && exportSession.HasPendingWork) || PendingWork.HasRunning;
         }
 
         public RecoveryOutcome TryRecover(RecoveryPhase phase, RptAttempt attempt, CancellationToken cancellation, out string detail)
@@ -750,7 +794,6 @@ namespace PharmaAutoPhieu
                 // Cancel future work first. A provider may be waiting for its own
                 // modal dialog, so allow only safe native dismissal while it drains.
                 if (HasPendingWork()) CancelPendingWork();
-                if (pendingRead != null && !pendingRead.IsRunning) pendingRead = null;
                 bool lost = main == IntPtr.Zero || !Native.IsWindow(main) || Native.Pid(main) != pid;
                 if (lost || (phase == RecoveryPhase.BeforeSave && !IsMainCandidate(main)))
                 {
@@ -776,6 +819,13 @@ namespace PharmaAutoPhieu
                 {
                     check();
                     IntPtr active = Native.Root(Native.GetForegroundWindow());
+                    if (phase == RecoveryPhase.BeforeSave && closingVoucher && emptyVoucher &&
+                        active != main && !closeDispatched && TryConfirmClose(active, check, out detail))
+                    {
+                        Note(detail);
+                        WaitForMain(active, "đóng phiếu trống");
+                        continue;
+                    }
                     if (active != main && !OwnedByMain(active))
                     {
                         detail = "Cửa sổ trước mặt chưa thuộc đúng phiên FPT; chờ rồi kiểm tra lại.";
@@ -945,12 +995,7 @@ namespace PharmaAutoPhieu
                         }
                     }
                     Guard(main);
-                    if (ReadVoucher() != selectedValue)
-                    {
-                        detail = "Số phiếu đã đổi; bỏ bước mở xem trước của phiếu " + (selectedValue ?? "chưa chọn") + ". Không gửi lại Ctrl+S.";
-                        Note(detail);
-                        return RecoveryOutcome.SkipVoucher;
-                    }
+                    RequireSavedVoucher("Số phiếu đã đổi trước khi thử mở lại Xem trước.");
                     check();
                     previewRequested = false;
                     detail = "FPT sẵn sàng trên cùng phiếu; sẽ thử mở lại bản xem trước, không gửi Ctrl+S.";

@@ -20,6 +20,8 @@ internal static class MacroEngineTests
             Test("Continuous mode starts each cycle with Esc, Ctrl+W and Enter", Continuous);
             Test("Continuous mode has no 200-cycle cap", ContinuousBeyondOldCap);
             Test("A lookup that stays open goes to the next cycle without saving", RetryLookup);
+            Test("An unreadable code skips the current voucher before dispatch", SkipUnreadable);
+            Test("A preview ends after a single unreadable selection", UnreadablePreview);
             Test("Department filter runs before selection in each cycle", FilterByDepartment);
             Test("RPT uses the typed department and never sorts", ExportFiltered);
             Test("Preview sort failure sends neither F5 nor Ctrl+S", SortFailure);
@@ -140,6 +142,34 @@ internal static class MacroEngineTests
             Equal(1, error.Prepared);
             Equal(1, error.SaveCommands);
         }
+    }
+
+    private static void SkipUnreadable()
+    {
+        foreach (string step in new[] { "New", "F5Enter", "CtrlS" })
+        foreach (bool export in new[] { false, true })
+        using (var stop = new CancellationTokenSource())
+        {
+            var driver = new FakeDriver { FailAt = step, FailuresRemaining = 1,
+                Failure = new SkipVoucherException("Unreadable"), CancelAt = "CtrlS", Stop = stop };
+            var result = RunUntilStop(driver, stop.Token, new MacroOptions { PreviewOnly = false, ExportRpt = export });
+            Equal(2, Count(driver, "EscCtrlWEnter"));
+            Equal(2, Count(driver, "New"));
+            Equal(0, driver.RecoveryPhases.Count);
+            Equal(0, driver.WaitCalls);
+            Equal(0, driver.Exports.Count);
+            Equal(1, result.SaveCommands);
+            Equal(false, result.SaveUncertain);
+        }
+    }
+
+    private static void UnreadablePreview()
+    {
+        var driver = new FakeDriver { FailAt = "F5Enter", Failure = new SkipVoucherException("Unreadable") };
+        var result = RunUntilStop(driver, CancellationToken.None, new MacroOptions());
+        Equal(Cycle, driver.Sequence);
+        Equal(0, result.SaveCommands);
+        Equal(0, driver.WaitCalls);
     }
 
     private static void FilterByDepartment()
