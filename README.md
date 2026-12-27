@@ -25,6 +25,9 @@ Bấm **Lịch công tác** cạnh tên PharmaDesk để mở lịch Khoa Dượ
 Trên Windows, chọn biểu tượng **Z z z** (Ngủ xuất phiếu) cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
 Nếu cần lọc, bật **Lọc theo khoa** và nhập tên khoa trong FPT. Khi tắt **Xuất RPT**,
 chọn vị trí tiêu đề cột **Nơi lĩnh** để macro bấm sắp xếp một lần trước F5 mỗi vòng.
+Khi tắt cả **Lọc theo khoa** và **Xuất RPT**, macro làm hết phiếu của từng khoa rồi mới chuyển khoa.
+Sau F5, macro kiểm tra mã và khoa trên dòng đang chọn, bỏ qua mã đã gửi lệnh lưu trong phiên
+và đối chiếu mã khi mở phiếu. Nếu không đọc được bảng hoặc mã thay đổi, macro bỏ lượt trước khi lưu.
 Bật **Xuất RPT** nếu muốn tạo báo cáo. Chuyển sang màn hình
 **Xuất dược nội bộ** rồi nhấn **F10** để chạy, **F12** để dừng. Khi bật xuất,
 file hoàn chỉnh xuất hiện trong thư mục nguồn của Tổng hợp phiếu tại thời điểm mở macro

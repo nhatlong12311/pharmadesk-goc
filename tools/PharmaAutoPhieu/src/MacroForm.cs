@@ -195,7 +195,8 @@ namespace PharmaAutoPhieu
             Action updateFlow = delegate {
                 flow.Text = "Esc → Ctrl+W → Enter → Ctrl+N → Số phiếu lĩnh → F6 Tổng hợp → F8 1 → Enter" +
                     (filterByDepartment.Checked ? "\nF6 Nơi lĩnh → F8 tên khoa → Enter → Alt+3" : "") +
-                    (exportRpt.Checked ? "\n" : "\nBấm Nơi lĩnh 1 lần → ") + "F5 → Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
+                    (exportRpt.Checked ? "\n" : "\nNơi lĩnh → ") + "F5 → " +
+                    (!exportRpt.Checked && !filterByDepartment.Checked ? "Chọn theo khoa → " : "") + "Enter → Ctrl+S" + (exportRpt.Checked ? " → Xem trước → Xuất RPT → Đóng Xem trước" : "") + " → Lặp lại";
             };
             filterByDepartment.CheckedChanged += delegate {
                 updateFlow(); UpdateControls();
@@ -324,7 +325,8 @@ namespace PharmaAutoPhieu
             requireSaveNotice.Enabled = filterByDepartment.Enabled = exportRpt.Enabled = !running;
             departmentName.Visible = filterByDepartment.Checked && !running;
             departmentSummary.Visible = !filterByDepartment.Checked || running;
-            departmentSummary.Text = filterByDepartment.Checked ? "Khoa: " + departmentName.Text.Trim() : "Áp dụng cho tất cả khoa";
+            departmentSummary.Text = filterByDepartment.Checked ? "Khoa: " + departmentName.Text.Trim() :
+                (export ? "Áp dụng cho tất cả khoa" : "Lần lượt tất cả khoa");
             previewButton.Enabled = !running && StartProblem(true) == null;
             runButton.Enabled = !running && StartProblem(false) == null;
             delay.Enabled = fastButton.Enabled = !running;

@@ -32,6 +32,8 @@ namespace PharmaAutoPhieu
             {
                 try
                 {
+                    // Drain larger lists while the worker runs so a full pipe cannot block it.
+                    var output = reader.StandardOutput.ReadToEndAsync();
                     while (!reader.WaitForExit(25))
                     {
                         check();
@@ -40,7 +42,7 @@ namespace PharmaAutoPhieu
                     }
                     check();
                     if (reader.ExitCode != 0) throw new WorkflowException("Không đọc được mã phiếu trong FPT.");
-                    string reply = reader.StandardOutput.ReadToEnd();
+                    string reply = output.GetAwaiter().GetResult();
                     if (!reply.StartsWith("OK:", StringComparison.Ordinal))
                         throw new WorkflowException("Thiếu kết quả đọc mã phiếu.");
                     return reply.Substring(3);
@@ -72,13 +74,13 @@ namespace PharmaAutoPhieu
                 string value = Task.Run(() =>
                 {
                     if (args[1] == "field") return VoucherField.ReadAccessible(target, checked((int)first), checked((int)second));
-                    if (args[1] == "grid") return LookupVoucher.Read(target, new IntPtr(first));
+                    if (args[1] == "grid" || args[1] == "rows" || args[1] == "focused")
+                        return LookupVoucher.Read(target, new IntPtr(first), args[1]);
                     throw new ArgumentException();
                 }).GetAwaiter().GetResult();
                 if (Native.Pid(target) != pid || Native.Root(Native.GetForegroundWindow()) != target) return 1;
-                // A bounded reply fits the anonymous pipe even before the parent reads it.
                 byte[] bytes = Encoding.UTF8.GetBytes("OK:" + value);
-                if (bytes.Length > 1024) return 1;
+                if (bytes.Length > (args[1] == "rows" ? 4 * 1024 * 1024 : 1024)) return 1;
                 using (var output = Console.OpenStandardOutput()) output.Write(bytes, 0, bytes.Length);
                 return 0;
             }

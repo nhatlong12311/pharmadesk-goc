@@ -46,6 +46,8 @@ internal static class MacroEngineTests
             Test("Skipping a voucher resets its recovery attempt counter", SkipResetsRecoveryCounter);
             Test("No-RPT skips an uncertain Save after repeated waits and saves another voucher", NoRptAfterTimeout);
             Test("Only a settled no-RPT Save can abandon the old window", ReplacementPolicy);
+            Test("Unfiltered lists finish one department before moving on", DepartmentOrder);
+            Test("Changed, incomplete or similar departments are not interchangeable", DepartmentIdentity);
             Test("Duplicate rows advance only over identified reserved codes", ReservedRows);
             Test("Cancellation from a driver is never retried", DriverCancellation);
             Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
@@ -725,6 +727,49 @@ internal static class MacroEngineTests
         Equal(false, SaveRecovery.CanRebind(RecoveryPhase.ExportPending, true, false));
         Equal(RecoveryOutcome.Ready, SaveRecovery.OnStableMain(true, true, false, true, false));
         Equal(RecoveryOutcome.SkipVoucher, SaveRecovery.OnStableMain(true, true, true, true, false));
+    }
+
+    private static void DepartmentOrder()
+    {
+        var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rows = new[] { new VoucherRow("A1", "Nội"), new VoucherRow("B1", "Nội 1"),
+            new VoucherRow("A2", " NỘI "), new VoucherRow("A3", "Nội"), new VoucherRow("C1", "Ngoại") };
+        Equal(0, VoucherRow.Choose(rows, null, sent));
+        sent.Add("a1");
+        Equal(2, VoucherRow.Choose(rows, "Nội", sent));
+        sent.Add("A2");
+        Array.Reverse(rows);
+        Equal(1, VoucherRow.Choose(rows, "Nội", sent));
+        sent.Add("A3");
+        Equal(0, VoucherRow.Choose(rows, "Nội", sent));
+        sent.Add("C1");
+        Equal(3, VoucherRow.Choose(rows, "Ngoại", sent));
+        sent.Add("B1");
+        Equal(-1, VoucherRow.Choose(rows, "Nội 1", sent));
+        Equal(-1, VoucherRow.Choose(new VoucherRow[0], "Nội", sent));
+    }
+
+    private static void DepartmentIdentity()
+    {
+        var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var valid = new VoucherRow("A-01", "Khoa  Nội");
+        Equal(true, valid.Matches(VoucherRow.Decode(valid.Encode())));
+        Equal(true, valid.Matches(new VoucherRow("a-01", " KHOA\tNỘI ".Normalize(System.Text.NormalizationForm.FormD))));
+        Equal(false, valid.Matches(new VoucherRow("A-02", "Khoa Nội")));
+        Equal(false, valid.Matches(new VoucherRow("A-01", "Khoa Nội 2")));
+        Equal(false, valid.Matches(new VoucherRow("A-01", "Khoa Noi")));
+        Equal(true, VoucherRow.IsDepartment(" Nơi lĩnh "));
+        Equal(true, VoucherRow.IsDepartment("Tên khoa"));
+        Equal(false, VoucherRow.IsDepartment("Mã khoa"));
+        Equal(true, VoucherRow.IsCode("Số chứng từ"));
+        Equal(true, VoucherRow.IsCode("Số phiếu lĩnh"));
+        foreach (var missing in new[] { new VoucherRow("P2", null), new VoucherRow("P2", "Khoa…"),
+            new VoucherRow("P...", "Khoa A"), new VoucherRow("", "Khoa A") })
+        {
+            Equal(-1, VoucherRow.Choose(new[] { missing }, null, sent));
+            Equal(-1, VoucherRow.Choose(new[] { valid, missing }, "Khoa A", sent));
+            Equal(1, VoucherRow.Choose(new[] { missing, valid }, "Khoa Nội", sent));
+        }
     }
 
     private static void ReservedRows()

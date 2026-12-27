@@ -18,7 +18,10 @@ internal static class MissingNoticeTest
     private sealed class Lookup : Form
     {
         private readonly TextBox filter = new TextBox { Location = new Point(20, 20) };
-        internal readonly Label Header = new Label { Text = "Nơi lĩnh", Location = new Point(20, 80), Size = new Size(120, 25) };
+        internal readonly DataGridView Grid = new DataGridView {
+            Location = new Point(20, 65), Size = new Size(340, 100),
+            ReadOnly = true, AllowUserToAddRows = false, MultiSelect = false
+        };
         internal Action Choose;
         internal Action Escape;
         private bool selecting;
@@ -28,15 +31,32 @@ internal static class MissingNoticeTest
             Text = "List of Values";
             ClientSize = new Size(380, 180);
             Controls.Add(filter);
-            Controls.Add(Header);
+            Grid.Columns.Add("department", "Nơi lĩnh");
+            Grid.Columns.Add("number", "Số chứng từ");
+            Grid.Columns[0].Width = Grid.Columns[1].Width = 140;
+            Grid.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (LookupKey(e.KeyData)) e.SuppressKeyPress = true;
+            };
+            Controls.Add(Grid);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            return LookupKey(keys) || base.ProcessCmdKey(ref msg, keys);
+        }
+
+        private bool LookupKey(Keys keys)
+        {
             if (keys == Keys.Escape && Escape != null) { Escape(); return true; }
             if (keys == Keys.F6 || keys == Keys.F8) { filter.Focus(); return true; }
-            if (keys == Keys.F5) { selecting = true; return true; }
-            if (keys != Keys.Enter) return base.ProcessCmdKey(ref msg, keys);
+            if (keys == Keys.F5)
+            {
+                selecting = true;
+                Grid.Focus();
+                if (Grid.Rows.Count > 0) Grid.CurrentCell = Grid.Rows[0].Cells[0];
+                return true;
+            }
+            if (keys != Keys.Enter) return false; // Ctrl+Home, Up and Down use the grid's own navigation.
             if (selecting) { selecting = false; Choose(); }
             return true;
         }
@@ -101,7 +121,7 @@ internal static class MissingNoticeTest
         internal readonly List<string> EmptySteps = new List<string>();
         internal readonly List<string> SavedSteps = new List<string>();
         internal bool Unreadable, SkippedUnreadable;
-        private int lookups, next;
+        private int lookups;
         private bool empty;
 
         internal Hospital()
@@ -114,6 +134,9 @@ internal static class MissingNoticeTest
             Controls.Add(Open);
             Open.Click += delegate {
                 if (++OpenRequests == 1) return; // Simulate the lookup appearing just as recovery begins.
+                List.Grid.Rows.Clear();
+                if (lookups >= 3)
+                    List.Grid.Rows.Add("Khoa Nội", lookups == 3 ? "SIM-UNREADABLE" : "SIM-" + (lookups - 3));
                 List.Show(this);
                 List.Activate();
             };
@@ -127,6 +150,7 @@ internal static class MissingNoticeTest
             List.Choose = delegate {
                 lookups++;
                 empty = lookups <= 3;
+                Require(List.Grid.Focused && (List.Grid.CurrentRow == null) == empty, "F5 missed the voucher grid");
                 if (lookups == 1 || lookups == 3) return; // No rows; F5/Enter leaves the lookup open.
                 if (lookups == 4)
                 {
@@ -134,9 +158,8 @@ internal static class MissingNoticeTest
                     // the form background rather than the value field.
                     Unreadable = true;
                     Field.Top = Open.Top + 60;
-                    Field.Text = "SIM-UNREADABLE";
                 }
-                else if (!empty) Field.Text = "SIM-" + (++next); // The second empty lookup closes itself.
+                if (!empty) Field.Text = (string)List.Grid.CurrentRow.Cells["number"].Value;
                 List.Hide();
                 Activate();
                 Field.Focus();
@@ -253,7 +276,9 @@ internal static class MissingNoticeTest
         settings.ScreenTitle = "Xuất dược nội bộ";
         settings.Lookup = PointFor(hospital, hospital.Open);
         settings.VoucherField = PointFor(hospital, hospital.Field);
-        settings.Department = PointFor(hospital.List, hospital.List.Header);
+        settings.Department = PointFor(hospital.List, hospital.List.Grid);
+        settings.Department.X += hospital.List.Grid.RowHeadersWidth + 50;
+        settings.Department.Y += 5;
 
         var notice = Member<CheckBox>(macro, "requireSaveNotice");
         var status = Member<Label>(macro, "status");
