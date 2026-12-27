@@ -47,8 +47,9 @@ internal static class MacroEngineTests
             Test("No-RPT skips an uncertain Save after repeated waits and saves another voucher", NoRptAfterTimeout);
             Test("Only a settled no-RPT Save can abandon the old window", ReplacementPolicy);
             Test("Unfiltered lists finish one department before moving on", DepartmentOrder);
-            Test("Changed, incomplete or similar departments are not interchangeable", DepartmentIdentity);
-            Test("An empty department cell cannot start a batch or cause a department switch", EmptyDepartment);
+            Test("Changed codes and different known departments are not interchangeable", DepartmentIdentity);
+            Test("A missing department falls back to a valid code without losing priority", EmptyDepartment);
+            Test("Code-only rows skip duplicate codes and reject incomplete codes", CodeOnlyRows);
             Test("Duplicate rows advance only over identified reserved codes", ReservedRows);
             Test("Cancellation from a driver is never retried", DriverCancellation);
             Test("Cancellation during recovery prevents subsequent input", CancelDuringRecovery);
@@ -764,8 +765,7 @@ internal static class MacroEngineTests
         Equal(false, VoucherRow.IsDepartment("Mã khoa"));
         Equal(true, VoucherRow.IsCode("Số chứng từ"));
         Equal(true, VoucherRow.IsCode("Số phiếu lĩnh"));
-        foreach (var missing in new[] { new VoucherRow("P2", null), new VoucherRow("P2", "Khoa…"),
-            new VoucherRow("P...", "Khoa A"), new VoucherRow("", "Khoa A") })
+        foreach (var missing in new[] { new VoucherRow("P...", "Khoa A"), new VoucherRow("", "Khoa A") })
         {
             Equal(-1, VoucherRow.Choose(new[] { missing }, null, sent));
             Equal(-1, VoucherRow.Choose(new[] { valid, missing }, "Khoa A", sent));
@@ -781,12 +781,33 @@ internal static class MacroEngineTests
         foreach (var name in new[] { "", "  ", "(null)", " (NULL) ", "(nulo)", "(なし)", "Khoa…" })
         {
             var missing = new VoucherRow("A2", name);
-            Equal(false, missing.Matches(missing));
-            Equal(-1, VoucherRow.Choose(new[] { missing, other }, null, sent));
-            Equal(-1, VoucherRow.Choose(new[] { other, current, missing }, "Khoa Nội", sent));
+            Equal("", missing.Department);
+            Equal(true, missing.Matches(VoucherRow.Decode(missing.Encode())));
+            Equal(true, missing.Matches(new VoucherRow("a2", "Khoa Nội")));
+            Equal(false, missing.Matches(other));
+            Equal(0, VoucherRow.Choose(new[] { missing, other }, null, sent));
+            Equal(2, VoucherRow.Choose(new[] { other, current, missing }, "Khoa Nội", sent));
+            Equal(1, VoucherRow.Choose(new[] { missing, new VoucherRow("A3", "Khoa Nội") }, "Khoa Nội", sent));
         }
         var next = new VoucherRow("A2", "Khoa Nội");
         Equal(2, VoucherRow.Choose(new[] { other, current, next }, "Khoa Nội", sent));
+    }
+
+    private static void CodeOnlyRows()
+    {
+        var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "A1" };
+        var selected = new VoucherRow("a1", null);
+        var valid = new VoucherRow("B2", "");
+        foreach (string bad in new[] { null, "", "  ", "(NULL)", "(nulo)", "(なし)", "P…", "P...", "P\t02", "P\n02" })
+        {
+            var invalid = new VoucherRow(bad, null);
+            Equal(false, VoucherRow.ValidCode(bad));
+            Equal(false, invalid.Matches(invalid));
+            Equal(-1, VoucherRow.Choose(new[] { selected, invalid }, null, sent));
+            Equal(2, VoucherRow.Choose(new[] { selected, invalid, valid }, "Khoa Nội", sent));
+        }
+        sent.Add("b2");
+        Equal(-1, VoucherRow.Choose(new[] { selected, valid }, "Khoa Nội", sent));
     }
 
     private static void ReservedRows()

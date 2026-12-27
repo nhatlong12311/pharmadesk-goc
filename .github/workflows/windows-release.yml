@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  WINDOWS_VERSION: 4.3.${{ github.run_number }}
+
 jobs:
   build:
     runs-on: windows-2022
@@ -41,7 +44,7 @@ jobs:
       - name: Build the per-user installer
         shell: pwsh
         run: |
-          $version = "4.2.$env:GITHUB_RUN_NUMBER"
+          $version = "$env:WINDOWS_VERSION"
           Set-Content dist/PharmaDesk/windows-version.txt $version -Encoding ascii
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) {
@@ -64,7 +67,7 @@ jobs:
           foreach ($file in @('PharmaDesk.exe','ui/index.html','tools/PharmaAutoPhieu/PharmaAutoPhieu_Macro.exe')) {
             if (!(Test-Path "$dest/$file" -PathType Leaf)) { throw "Missing $file" }
           }
-          if ((Get-Content "$dest/windows-version.txt") -ne "4.2.$env:GITHUB_RUN_NUMBER") { throw 'Wrong installed version' }
+          if ((Get-Content "$dest/windows-version.txt") -ne "$env:WINDOWS_VERSION") { throw 'Wrong installed version' }
           $app = Start-Process "$dest/PharmaDesk.exe" -PassThru
           try {
             $info = $null
@@ -73,14 +76,14 @@ jobs:
               try { $info = Invoke-RestMethod 'http://127.0.0.1:5173/api/version' -TimeoutSec 2; break }
               catch { Start-Sleep -Seconds 1 }
             }
-            if ($info.v -ne "V4.2.$env:GITHUB_RUN_NUMBER" -or !$info.windows_updates) { throw 'Installed app did not report the expected version' }
+            if ($info.v -ne "V$env:WINDOWS_VERSION" -or !$info.windows_updates) { throw 'Installed app did not report the expected version' }
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
           }
       - name: Verify automatic close, silent install and restart
         shell: pwsh
         run: |
-          & .\.pharmadesk-build-3.12\Scripts\python.exe tests/windows_update_handoff.py --verify (Join-Path $env:RUNNER_TEMP 'PharmaDesk test') dist/installer/PharmaDesk-Setup.exe "4.2.$env:GITHUB_RUN_NUMBER"
+          & .\.pharmadesk-build-3.12\Scripts\python.exe tests/windows_update_handoff.py --verify (Join-Path $env:RUNNER_TEMP 'PharmaDesk test') dist/installer/PharmaDesk-Setup.exe "$env:WINDOWS_VERSION"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         with:
@@ -109,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag="windows-4.2.$GITHUB_RUN_NUMBER"
+          tag="windows-$WINDOWS_VERSION"
           if [[ "$(gh api "repos/$repo/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
             echo 'A newer change is already on main.'
             exit 0
@@ -119,7 +122,7 @@ jobs:
             exit 0
           fi
           if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft --title "PharmaDesk 4.2.$GITHUB_RUN_NUMBER" --notes "Windows x64 · $GITHUB_SHA"
+            gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft --title "PharmaDesk $WINDOWS_VERSION" --notes "Windows x64 · $GITHUB_SHA"
           fi
           gh release upload "$tag" PharmaDesk-Setup.exe --repo "$repo" --clobber
           gh release edit "$tag" --repo "$repo" --draft=false --latest
@@ -129,7 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="4.2.$GITHUB_RUN_NUMBER"
+          version="$WINDOWS_VERSION"
           mkdir -p public-assets
           gh release download "windows-$version" --repo "$GITHUB_REPOSITORY" --pattern PharmaDesk-Setup.exe --dir public-assets
           cd public-assets
@@ -146,7 +149,7 @@ jobs:
           set -euo pipefail
           : "${GH_TOKEN:?Set PHARMADESK_RELEASE_TOKEN in the source repository}"
           repo=nhatlong12311/pharmadesk-updates
-          version="4.2.$GITHUB_RUN_NUMBER"
+          version="$WINDOWS_VERSION"
           tag="windows-$version"
           # The public tag points to the public repository's own README commit.
           target=$(gh api "repos/$repo" --jq 'select(.private == false) | .default_branch')

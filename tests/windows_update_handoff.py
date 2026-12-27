@@ -61,7 +61,7 @@ def post(path, data):
 
 
 def verify(dest, installer, version):
-    old = "4.1.0"
+    old = "4.2.53"
     (dest / "windows-version.txt").write_text(old, encoding="ascii")
     process = subprocess.Popen([sys.executable, __file__, "--worker", dest, installer, version])
     try:

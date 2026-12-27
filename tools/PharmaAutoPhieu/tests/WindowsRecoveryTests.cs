@@ -129,6 +129,17 @@ internal static class WindowsRecoveryTests
         }
     }
 
+    private static async Task ExpectSkipped(Task operation, string reason)
+    {
+        try { await operation; }
+        catch (Exception e)
+        {
+            Require(e.GetType().Name == "SkipVoucherException", reason + ": " + e);
+            return;
+        }
+        throw new Exception("Expected a skipped voucher: " + reason);
+    }
+
     private static async Task CheckDepartmentBatch(MainScreen main)
     {
         var settings = new MacroSettings {
@@ -150,7 +161,7 @@ internal static class WindowsRecoveryTests
             grid.Columns.Add("department", "Nơi lĩnh");
             var saved = new List<string>();
             int commands = 0, searches = 0, opens = 0;
-            bool race = false;
+            bool race = false, repeatFirst = false;
             field.KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.KeyData != (Keys.Control | Keys.S)) return;
                 saved.Add(field.Text);
@@ -160,7 +171,7 @@ internal static class WindowsRecoveryTests
                 if (e.KeyCode == Keys.F5)
                 {
                     // Simulate FPT retaining a selection in the wrong department.
-                    grid.CurrentCell = grid.Rows[searches++ == 1 ? 0 : grid.Rows.Count - 1].Cells[0];
+                    grid.CurrentCell = grid.Rows[searches++ == 1 || repeatFirst ? 0 : grid.Rows.Count - 1].Cells[0];
                     e.SuppressKeyPress = true;
                 }
                 if (e.KeyCode != Keys.Enter) return;
@@ -206,6 +217,82 @@ internal static class WindowsRecoveryTests
             }
             Require(searches == 4 && opens == 4, "Expected one F5 and one Enter per lookup");
             Console.WriteLine("PASS unfiltered department batches, changed F5 focus and mismatched voucher.");
+
+            // Keep the same session. A fallback save must not replace Khoa B or forget earlier codes.
+            Func<string, string, Task> showRow = async (code, department) => {
+                field.Clear();
+                field.Focus();
+                await Task.Run(() => driver.NewVoucher(None));
+                grid.Rows.Clear();
+                grid.Rows.Add(code, department);
+                lookup.Show(main);
+                lookup.Activate();
+                grid.Focus();
+                Field("dialog").SetValue(driver, lookup.Handle);
+            };
+            race = false;
+            await showRow("C-01", "");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "C-01",
+                "A blank department blocked a readable code");
+            await Task.Run(() => driver.SaveOnce(None, () => commands++));
+            Require(saved.Count == 4 && saved[3] == "C-01" && commands == 4, "Blank department save failed");
+
+            // The remaining number column still identifies the expected voucher before Enter.
+            grid.Columns[1].HeaderText = "Unknown department";
+            race = true;
+            await showRow("C-02", "Khoa C");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "code changed on open without department header");
+            Require(field.Text == "OTHER-99" && String.IsNullOrEmpty((string)Field("selectedValue").GetValue(driver)),
+                "A missing department header bypassed the code comparison or prevented Enter");
+
+            // Neither header is recognizable. Only the opened voucher can supply the code.
+            grid.Columns[0].HeaderText = "Unknown number";
+            race = false;
+            await showRow("D-01", "Khoa D");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-01",
+                "A grid without recognized headers blocked a readable opened voucher");
+            await Task.Run(() => driver.SaveOnce(None, () => commands++));
+            Require(saved.Count == 5 && saved[4] == "D-01" && commands == 5, "Opened voucher was not saved once");
+
+            await showRow("D-02", "Khoa D");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-02", "Failed to open D-02");
+            field.Text = "D-03";
+            await ExpectSkipped(Task.Run(() => driver.SaveOnce(None, () => commands++)), "code changed before Ctrl+S");
+            await showRow("D-…", "Khoa D");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "truncated code on the opened voucher");
+            await showRow("a-01", "Khoa A");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "already sent code on the opened voucher");
+            Require(searches == 10 && opens == 10, "Expected a single F5 and Enter for each fallback");
+            var history = (HashSet<string>)Field("sentVouchers").GetValue(driver);
+            Require(saved.Count == 5 && commands == 5 && history.SetEquals(new[] { "A-01", "A-02", "B-01", "C-01", "D-01" }),
+                "An invalid or duplicate fallback code was saved or reserved");
+            Require((string)Field("activeDepartment").GetValue(driver) == "Khoa B", "Fallback changed the active department");
+            // F5 keeps highlighting the duplicate. Restart at Home, then
+            // advance on the next cycle when the first row also proves to be sent.
+            repeatFirst = true;
+            await showRow("a-01", "Khoa A");
+            grid.Rows.Add("D-04", "Khoa D");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "first row already sent");
+            await showRow("a-01", "Khoa A");
+            grid.Rows.Add("D-04", "Khoa D");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-04",
+                "Unrecognized headers caused a loop on the same duplicate");
+            await Task.Run(() => driver.SaveOnce(None, () => commands++));
+            Require(saved.Count == 6 && commands == 6 && saved[5] == "D-04" && history.Count == 6,
+                "The first new code after the duplicate did not save exactly once");
+            // F5 can also retain the final row. Down alone would keep reopening D-04.
+            repeatFirst = false;
+            await showRow("D-05", "Khoa D");
+            grid.Rows.Add("D-04", "Khoa D");
+            await ExpectSkipped(Task.Run(() => driver.TryChooseVoucher(None)), "last row already sent");
+            await showRow("D-05", "Khoa D");
+            grid.Rows.Add("D-04", "Khoa D");
+            Require(await Task.Run(() => driver.TryChooseVoucher(None)) && field.Text == "D-05",
+                "Last row duplicate blocked an earlier unsent code");
+            await Task.Run(() => driver.SaveOnce(None, () => commands++));
+            Require(saved.Count == 7 && commands == 7 && saved[6] == "D-05" && history.Count == 7 &&
+                searches == 14 && opens == 14, "Incorrect repeated-duplicate recovery");
+            Console.WriteLine("PASS missing department, unavailable headers, fallback code checks and retained session history.");
         }
     }
 

@@ -15,7 +15,8 @@ namespace PharmaAutoPhieu
         {
             Code = (code ?? "").Trim();
             if (Code.IndexOfAny(new[] { '\r', '\n', '\t' }) >= 0) Code = "";
-            Department = Normalize(department);
+            string name = Normalize(department);
+            Department = Complete(name) ? name : "";
         }
 
         private static string Normalize(string value)
@@ -29,6 +30,12 @@ namespace PharmaAutoPhieu
                 !String.Equals(value, "(null)", StringComparison.OrdinalIgnoreCase) &&
                 !String.Equals(value, "(nulo)", StringComparison.OrdinalIgnoreCase) &&
                 value != "(なし)";
+        }
+
+        internal static bool ValidCode(string code)
+        {
+            return !String.IsNullOrWhiteSpace(code) && Complete(code) &&
+                code.IndexOfAny(new[] { '\r', '\n', '\t' }) < 0;
         }
 
         internal static bool IsCode(string header)
@@ -47,9 +54,12 @@ namespace PharmaAutoPhieu
 
         internal bool Matches(VoucherRow other)
         {
-            return other != null && Complete(Code) && Complete(Department) &&
+            // A missing department is optional. Two different known names still
+            // indicate that the list changed under us.
+            return other != null && ValidCode(Code) &&
                 String.Equals(Code, other.Code, StringComparison.OrdinalIgnoreCase) &&
-                String.Equals(Department, other.Department, StringComparison.OrdinalIgnoreCase);
+                (Department.Length == 0 || other.Department.Length == 0 ||
+                    String.Equals(Department, other.Department, StringComparison.OrdinalIgnoreCase));
         }
 
         internal string Encode() { return Code + "\t" + Department; }
@@ -61,29 +71,29 @@ namespace PharmaAutoPhieu
             return new VoucherRow(fields[0], fields[1]);
         }
 
-        // Keep the display order for the first unsent voucher. A different
-        // department is eligible only after checking the entire current list.
+        // Finish the active department first. A code-only row can be processed
+        // without switching to a different department or discarding the preference.
         internal static int Choose(IList<VoucherRow> rows, string active, HashSet<string> sent)
         {
-            int first = -1;
+            int first = -1, codeOnly = -1;
             string preferred = Normalize(active);
             bool incomplete = false;
             for (int i = 0; i < rows.Count; i++)
             {
                 VoucherRow row = rows[i];
                 if (sent.Contains(row.Code)) continue;
-                bool hasDepartment = Complete(row.Department);
-                if (!hasDepartment && preferred.Length == 0) return -1;
-                if (!Complete(row.Code) || !hasDepartment)
+                if (!ValidCode(row.Code))
                 {
-                    if (preferred.Length > 0 && (!hasDepartment ||
+                    if (preferred.Length > 0 && (row.Department.Length == 0 ||
                         String.Equals(preferred, row.Department, StringComparison.OrdinalIgnoreCase))) incomplete = true;
                     continue;
                 }
                 if (preferred.Length == 0 || String.Equals(preferred, row.Department, StringComparison.OrdinalIgnoreCase))
                     return i;
+                if (row.Department.Length == 0 && codeOnly < 0) codeOnly = i;
                 if (first < 0) first = i;
             }
+            if (codeOnly >= 0) return codeOnly;
             return incomplete ? -1 : first;
         }
     }

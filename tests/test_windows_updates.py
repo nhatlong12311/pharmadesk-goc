@@ -26,6 +26,9 @@ class WindowsUpdatesTests(unittest.TestCase):
         self.assertEqual(url, f"{updates.RELEASES}/download/windows-{self.version}/{updates.ASSET}")
         return io.BytesIO(self.data)
 
+    def test_minor_upgrade_precedes_build_number(self):
+        self.assertGreater(updates.version_parts("4.3.0"), updates.version_parts("4.2.53"))
+
     def test_check_needs_only_public_https(self):
         with patch.object(updates, "open_release_url", side_effect=self.public_response):
             self.assertEqual(updates.latest_release(), (self.version, self.asset))
