@@ -9,15 +9,22 @@ on:
 permissions:
   contents: read
 
-env:
-  WINDOWS_VERSION: 4.3.${{ github.run_number }}
-
 jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Set Windows version
+        id: version
+        shell: pwsh
+        run: |
+          # Run 58 starts the 4.4 series at 4.4.0. Reruns keep their version.
+          $version = "4.4.$([int]$env:GITHUB_RUN_NUMBER - 58)"
+          "WINDOWS_VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -95,6 +102,8 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
+    env:
+      WINDOWS_VERSION: ${{ needs.build.outputs.version }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
