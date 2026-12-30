@@ -46,10 +46,8 @@ function initCatalogSync(hasDraft, onStatus) {
     $('catalogSyncHint').textContent = {
       off: active ? 'Chọn một máy chủ để sửa danh mục. ' + scheduleHint
         : 'Khi tắt đồng bộ, máy này giữ danh mục gần nhất.',
-      publish: 'Thêm và sửa thuốc trên máy này. Giữ PharmaDesk mở khi chia sẻ. ' + scheduleHint,
-      receive: scheduleHint + (active
-        ? ' Nếu mất kết nối, chờ lần kế tiếp hoặc bấm Đồng bộ ngay.'
-        : ' Ngay khi ghép xong, máy sẽ thêm thuốc còn thiếu và cập nhật tên hiển thị, chữ đậm, phân nhóm cho các mã khớp. Thuốc riêng và phiếu đã tạo vẫn được giữ lại.')
+      publish: 'Giữ PharmaDesk mở khi chia sẻ. Nếu một mã có nhiều dòng, máy nhận dùng tên hiển thị và phân nhóm của dòng cuối trên máy này. ' + scheduleHint,
+      receive: 'Máy nhận thêm mã còn thiếu và dùng tên hiển thị, chữ đậm, phân nhóm của máy chủ cho mọi dòng cùng mã, kể cả khi hàm lượng hoặc đơn vị khác nhau. ' + scheduleHint
     }[role.value];
     $('catalogSyncPairHint').textContent = active
       ? 'Để đổi máy chủ hoặc IP, nhập địa chỉ và mã ghép mới.'
@@ -72,7 +70,7 @@ function initCatalogSync(hasDraft, onStatus) {
     const skipped = $('catalogSyncSkipped');
     skipped.hidden = !current.skipped_count;
     if (!skipped.hidden) {
-      skipped.querySelector('summary').textContent = 'Đã bỏ qua ' + f(current.skipped_count) + ' mã cần đối chiếu';
+      skipped.querySelector('summary').textContent = 'Máy chủ cũ chưa gửi đủ dữ liệu cho ' + f(current.skipped_count) + ' mã. Hãy cập nhật máy chủ rồi đồng bộ lại.';
       skipped.querySelector('p').textContent = current.skipped.join(', ') + (current.skipped_count > current.skipped.length ? '…' : '');
     }
   }

@@ -80,7 +80,7 @@ def serve(folder, port):
 
 @unittest.skipUnless(sync_playwright, 'Browser tests require Playwright and Chromium')
 class CatalogSyncUI(unittest.TestCase):
-    def installation(self, browser, port=0):
+    def installation(self, browser, port=0, duplicate=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         folder = Path(tmp.name)
@@ -93,6 +93,11 @@ class CatalogSyncUI(unittest.TestCase):
                                   (9, 'ĐVT', 'Viên'), (15, 'PHÂN NHÓM', 'Nhóm cũ')]:
             sheet.cell(1, col, title)
             sheet.cell(2, col, value)
+        if duplicate:
+            source, strength, unit, group, display = duplicate
+            sheet.cell(1, 16, 'Tên hiển thị PharmaDesk')
+            sheet.cell(2, 16, 'Tên dòng đầu')
+            sheet.append({2: 'T001', 3: source, 6: strength, 9: unit, 15: group, 16: display})
         workbook.save(folder / 'Mau tong.xlsx')
         proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--serve', str(folder), str(port)],
                                 cwd=folder, stdin=subprocess.PIPE)
@@ -114,7 +119,7 @@ class CatalogSyncUI(unittest.TestCase):
         page.locator('#catalogSyncOpen').click()
         return page, folder / 'Mau tong.xlsx'
 
-    def test_pair_and_auto_refresh_selected_drug(self):
+    def paired_installations(self, master_duplicate=None, receiver_duplicate=None):
         driver = sync_playwright().start()
         self.addCleanup(driver.stop)
         executable = shutil.which('chromium') or driver.chromium.executable_path
@@ -122,7 +127,7 @@ class CatalogSyncUI(unittest.TestCase):
             self.skipTest('Chromium is not installed')
         browser = driver.chromium.launch(executable_path=executable)
         self.addCleanup(browser.close)
-        master, master_file = self.installation(browser)
+        master, master_file = self.installation(browser, duplicate=master_duplicate)
         master.locator('[name=syncRole][value=publish]').check()
         master.locator('#catalogSyncSave').click()
         master.locator('#catalogSyncPair').click()
@@ -132,7 +137,7 @@ class CatalogSyncUI(unittest.TestCase):
         master.locator('#catalogSyncClose').click()
         expect(code).to_be_empty()
 
-        receiver, receiver_file = self.installation(browser, int(self.lan_port.read_text()))
+        receiver, receiver_file = self.installation(browser, int(self.lan_port.read_text()), receiver_duplicate)
         receiver.locator('[name=syncRole][value=receive]').check()
         receiver.locator('#catalogSyncHost').fill('127.0.0.1')
         receiver.locator('#catalogSyncCode').fill(pin)
@@ -141,6 +146,30 @@ class CatalogSyncUI(unittest.TestCase):
         expect(receiver.locator('#catalogSyncCode')).to_have_value('')
         expect(receiver.locator('#drugCatalogGroup')).to_be_disabled()
         expect(receiver.locator('#catalogSyncLast')).not_to_be_empty(timeout=15000)
+        return master, master_file, receiver, receiver_file
+
+    def test_pair_uses_last_publisher_settings_for_every_duplicate_code(self):
+        _, _, receiver, receiver_file = self.paired_installations(
+            master_duplicate=('Thuốc máy chủ', '25mg', 'Gói', 'Nhóm chung', 'Tên dùng chung'),
+            receiver_duplicate=('Thuốc riêng', '50mg', 'Lọ', 'Nhóm riêng', 'Tên riêng'))
+        expect(receiver.locator('#catalogSyncSkipped')).to_be_hidden()
+        receiver.locator('#catalogSyncClose').click()
+        expect(receiver.locator('#drugCatalogName')).to_have_text('Tên dùng chung')
+        expect(receiver.locator('#drugCatalogGroup')).to_have_value('Nhóm chung')
+
+        # The editor shows the last row only. Check both rows on disk, including local originals.
+        workbook = load_workbook(BytesIO(receiver_file.read_bytes()), read_only=True)
+        try:
+            rows = workbook['Sheet2'].iter_rows(min_row=2, values_only=True)
+            self.assertEqual([(r[1], r[2], r[5], r[8], r[14], r[15]) for r in rows], [
+                ('T001', 'Thuốc thử', '10mg', 'Viên', 'Nhóm chung', 'Tên dùng chung'),
+                ('T001', 'Thuốc riêng', '50mg', 'Lọ', 'Nhóm chung', 'Tên dùng chung'),
+            ])
+        finally:
+            workbook.close()
+
+    def test_pair_and_auto_refresh_selected_drug(self):
+        master, master_file, receiver, receiver_file = self.paired_installations()
 
         def advance_to(hour):
             # Saving the workbook wakes a separate publisher thread. A scheduled

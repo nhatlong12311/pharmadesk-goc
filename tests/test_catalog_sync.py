@@ -254,10 +254,10 @@ class CatalogSyncTests(unittest.TestCase):
         settings = {entry["code"]: entry for entry in doc["settings"]}
         self.assertEqual(set(settings["001"]), {"code", "identity", "name", "name_runs", "group"})
         self.assertEqual(settings["001"]["name_runs"], RUNS)
-        self.assertEqual(set(settings["002"]), {"code", "identity", "group"})
+        self.assertEqual(settings["002"]["name"], "Gốc B 1 g")
         for private in ("Phiếu riêng", "Ghi chú riêng", "Gốc A", "10 mg", "Viên", self.listener.token):
             self.assertNotIn(private, data.decode())
-        for client, expected_name in [(first, "Tên trên máy 1"), (second, "Gốc B 1 g")]:
+        for client in (first, second):
             before = client.template.read_bytes()
             client.apply = Mock(wraps=apply_catalog_edits)
             self.sync_now(client)
@@ -267,7 +267,7 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual(items["001"]["name_runs"], tuple(map(tuple, RUNS)))
             self.assertEqual(items["001"]["group"], "Nhóm mới")
             self.assertEqual(items["002"]["group"], "Nhóm B")
-            self.assertEqual(items["002"]["name"], expected_name)
+            self.assertEqual(items["002"]["name"], "Gốc B 1 g")
             for _ in range(2):
                 self.sync_now(client)
                 self.assertEqual(self.lan.pull.call_args.args[1], digest)
@@ -276,7 +276,7 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual(client.template.with_suffix(".xlsx.bak").read_bytes(), before)
         self.assertEqual(host.template.read_bytes(), original)
 
-    def test_add_missing_but_skip_mismatched_and_ambiguous_codes(self):
+    def test_add_missing_and_sync_every_code_despite_different_or_duplicate_sources(self):
         extra = [(str(i), "Test", "20 mg", "Viên") for i in range(3, 9)]
         host = self.publish(ROWS + extra + [("7", "Test", "30 mg", "Viên")])
         local = [("4", "Autre", "20 mg", "Viên"), ("5", "Test", "10 mg", "Viên"),
@@ -285,20 +285,27 @@ class CatalogSyncTests(unittest.TestCase):
         for code in ["001", *[row[0] for row in extra]]:
             self.edit(host, code)
         host.tick()
-        self.assertEqual(host.status()["skipped"], ["7"])
+        self.assertEqual(host.status()["skipped"], [])
         self.sync_now(client)
-        self.assertEqual(set(client.status()["skipped"]), {row[0] for row in extra[1:]})
+        self.assertEqual(client.status()["skipped_count"], 0)
+        self.assertEqual(client.status()["applied"], 7)
         _, items = export_catalog(client.template)
         self.assertEqual(items["3"]["strength"], "20 mg")
-        self.assertEqual({code for code in items if items[code]["override"]}, {"001", "3"})
+        for code, *_ in extra:
+            self.assertEqual(items[code]["name_runs"], tuple(map(tuple, RUNS)))
+            self.assertEqual(items[code]["group"], "Nhóm mới")
+        self.assertEqual(items["4"]["source_name"], "Autre")
+        self.assertEqual(items["5"]["strength"], "10 mg")
+        self.assertEqual(items["6"]["unit"], "Lọ")
+        self.assertFalse(items["8"]["names_differ"])
         # The local template changed, so the host must be queried without a stale ETag.
         self.write_template(client.template, ROWS + extra)
         self.sync_now(client)
         self.assertEqual(self.lan.pull.call_args.args[1], "")
-        self.assertEqual(client.status()["skipped"], ["7"])
+        self.assertEqual(client.status()["skipped"], [])
         self.assertEqual(export_catalog(client.template)[1]["3"]["name"], "Tên mới")
 
-    def test_unassigned_group_preserves_local_group_even_with_a_name_override(self):
+    def test_unassigned_group_resets_to_publisher_default_with_or_without_a_name_override(self):
         host = self.publish()
         client = self.receive(host)
         self.edit(host)
@@ -310,16 +317,47 @@ class CatalogSyncTests(unittest.TestCase):
             book.close()
         host.tick()
         entries = json.loads(self.listener.snapshot()[1])["settings"]
-        self.assertEqual([row["code"] for row in entries], ["001"])
-        self.assertNotIn("group", entries[0])
+        self.assertEqual([row["group"] for row in entries], ["Khác", "Khác"])
         self.sync_now(client)
         _, items = export_catalog(client.template)
         self.assertEqual(items["001"]["name_runs"], tuple(map(tuple, RUNS)))
-        self.assertEqual([items[code]["group"] for code in ("001", "002")], ["Chung", "Chung"])
+        self.assertEqual([items[code]["group"] for code in ("001", "002")], ["Khác", "Khác"])
         self.edit(host, group="Khác")
         host.tick()
         self.sync_now(client)
         self.assertEqual(export_catalog(client.template)[1]["001"]["group"], "Khác")
+
+    def test_sync_generated_names_long_excel_values_and_codes_without_a_source(self):
+        long_name = "Tên dài " + "X" * 300
+        extra = [("003", long_name, "2 mg", "Viên"), ("004", "", "", ""),
+                 ("005", "", "", ""), ("006", "Tên máy chủ", "10 mg", "Chai"), ("007", "", "", "")]
+        host = self.publish(ROWS + extra)
+        self.edit(host, "004")
+        host.tick()
+        client = self.receive(host, rows=ROWS + [("006", "Tên máy nhận", "20 mg", "Lọ"),
+                                                 ("007", "Tên tại chỗ", "", "")])
+        self.edit(client, "007", "Giữ tên này", "Nhóm cũ", None)
+        self.sync_now(client)
+        self.assertEqual(client.status()["applied"], 5)
+        self.assertEqual(client.status()["skipped_count"], 0)
+        revision, items = export_catalog(client.template)
+        self.assertEqual(items["003"]["name"], long_name + " 2 mg")
+        self.assertEqual(items["004"]["name_runs"], tuple(map(tuple, RUNS)))
+        self.assertEqual(items["005"]["group"], "Chung")
+        self.assertEqual(items["006"]["name"], "Tên máy chủ 10 mg")
+        self.assertEqual(items["006"]["strength"], "20 mg")
+        self.assertEqual(items["007"]["name"], "Giữ tên này")
+        self.assertEqual(items["007"]["group"], "Chung")
+        # Even a full refresh after restart must not rewrite matching records.
+        self.sync_now(self.restart(client))
+        self.assertEqual(export_catalog(client.template)[0], revision)
+
+    def test_long_unicode_codes_fit_in_row_requests(self):
+        codes = ["Đ" * 32760 + str(i) for i in range(12)]
+        batches = list(catalog_sync._code_batches(codes, 256))
+        self.assertEqual([code for batch in batches for code in batch], codes)
+        for batch in batches:
+            self.assertLessEqual(len(json.dumps(batch, ensure_ascii=False).encode()), 512 * 1024)
 
     def test_retry_offline_busy_and_locked_workbook_without_acknowledging_new_revision(self):
         host = self.publish()
@@ -394,7 +432,7 @@ class CatalogSyncTests(unittest.TestCase):
             self.assertEqual([items["0007"][k] for k in ("source_name", "strength", "unit", "group")],
                              ["Tên gốc", "10 mg", "Chai", "Nhóm mới"])
             self.assertEqual(items["008"]["unit"], "Ống")
-            self.assertFalse(items["009"]["group_set"])
+            self.assertEqual(items["009"]["group"], "Khác")
             self.assertIn("LOCAL", items)
             self.sync_now(client)
             self.assertEqual(revision, export_catalog(client.template)[0])

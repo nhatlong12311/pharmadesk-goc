@@ -145,6 +145,7 @@ def _catalog_snapshot(original):
         ws = wb["Sheet2"]
         by_code, rows_by_code, groups = {}, {}, {"Khác"}
         overrides, ambiguous, source_formats = set(), set(), {}
+        names_differ, groups_differ = set(), set()
         codes, last_column, headers = catalog_layout(ws)
         name_column = catalog_name_column(ws, headers)
         for cell in codes:
@@ -173,8 +174,14 @@ def _catalog_snapshot(original):
                 if (runs := _source_runs(source))
             }
             previous = by_code.get(code)
-            if previous and any(previous[key] != item[key] for key in ("source_name", "strength", "unit")):
-                ambiguous.add(code)
+            if previous:
+                if any(previous[key] != item[key] for key in ("source_name", "strength", "unit")):
+                    ambiguous.add(code)
+                # The last row drives lookup, but every row must match after a sync.
+                if previous["name_runs"] != item["name_runs"]:
+                    names_differ.add(code)
+                if previous["group"] != item["group"]:
+                    groups_differ.add(code)
             by_code[code] = item
             rows_by_code.setdefault(code, []).append((number, raw_group))
         # Normalize once per workbook revision, after duplicate codes have been
@@ -186,6 +193,7 @@ def _catalog_snapshot(original):
         initial = sorted(search_index, key=lambda e: (bool(e[1]), e[0]))[:CATALOG_SEARCH_LIMIT]
         return {"revision": hashlib.sha256(original).hexdigest(), "by_code": by_code,
                 "overrides": overrides, "ambiguous": ambiguous, "source_formats": source_formats,
+                "names_differ": names_differ, "groups_differ": groups_differ,
                 "rows_by_code": rows_by_code, "groups": sorted(groups, key=str.casefold),
                 "name_column": name_column, "last_column": last_column,
                 "search_index": search_index, "initial": initial}
@@ -198,6 +206,7 @@ def export_catalog(path):
     snapshot = _snapshot_for(Path(path).read_bytes())
     return snapshot["revision"], {
         code: dict(item, override=code in snapshot["overrides"], ambiguous=code in snapshot["ambiguous"],
+                   names_differ=code in snapshot["names_differ"], groups_differ=code in snapshot["groups_differ"],
                    group_set=bool(snapshot["rows_by_code"][code][-1][1]), **snapshot["source_formats"][code])
         for code, item in snapshot["by_code"].items()
     }
@@ -326,7 +335,7 @@ def _edit_workbook(original, destination, snapshot, changes, additions=()):
             target.writestr(entry, content)
 
 
-def _validated_drug(drug):
+def _validated_drug(drug, *, sync=False):
     fields = {"source_name": "tên gốc", "strength": "hàm lượng", "unit": "đơn vị tính"}
     if (not isinstance(drug, dict) or not fields.keys() <= drug.keys()
             or drug.keys() - fields.keys() - {"source_runs", "strength_runs"}):
@@ -334,7 +343,7 @@ def _validated_drug(drug):
     result = {}
     for key, label in fields.items():
         text = drug[key]
-        if key != "source_name" and text == "":
+        if text == "" and (sync or key != "source_name"):
             result[key] = ""
             continue
         if _validated_edit_text(text, label, limit=32767) != text:
@@ -346,10 +355,11 @@ def _validated_drug(drug):
     return result
 
 
-def _validated_edits(edits):
+def _validated_edits(edits, *, sync=False):
     if not isinstance(edits, list):
         raise ValueError("Danh sách thay đổi danh mục không hợp lệ.")
     result = {}
+    limit = 32767 if sync else 255
     for edit in edits:
         if (not isinstance(edit, dict) or set(edit) - {"code", "name", "name_runs", "group", "new"}
                 or not ("name" in edit or "group" in edit or "new" in edit)
@@ -360,13 +370,12 @@ def _validated_edits(edits):
             raise ValueError("Hãy chọn một mã thuốc có sẵn trong danh mục.")
         if code in result:
             raise ValueError("Danh sách thay đổi có mã thuốc trùng.")
-        name = _validated_edit_text(edit["name"], "tên hiển thị") if "name" in edit else None
-        group = _validated_edit_text(edit["group"], "phân nhóm") if "group" in edit else None
+        if sync or "new" in edit:
+            _validated_edit_text(code, "mã dược", limit)
+        name = _validated_edit_text(edit["name"], "tên hiển thị", limit) if "name" in edit else None
+        group = _validated_edit_text(edit["group"], "phân nhóm", limit) if "group" in edit else None
         runs = _validate_runs(name, edit["name_runs"]) if "name_runs" in edit else None
-        drug = None
-        if "new" in edit:
-            _validated_edit_text(code, "mã dược")
-            drug = _validated_drug(edit["new"])
+        drug = _validated_drug(edit["new"], sync=sync) if "new" in edit else None
         result[code] = name, runs, group, drug
     return result
 
@@ -374,7 +383,7 @@ def _validated_edits(edits):
 def _save_edits(path, expected_digest, edits, *, sync):
     if not isinstance(expected_digest, str) or not expected_digest:
         raise ValueError("Hãy tải lại danh mục trước khi lưu thuốc.")
-    validated = _validated_edits(edits)
+    validated = _validated_edits(edits, sync=sync)
     path = Path(path)
     with _catalog_lock(path):
         original = path.read_bytes()
@@ -389,13 +398,17 @@ def _save_edits(path, expected_digest, edits, *, sync):
                     raise CatalogConflictError(f"Mã {code} đã có trong danh mục. Hãy tìm lại thuốc trước khi sửa.")
                 additions.append((code, drug, name, runs or (), group))
                 continue
-            if sync and (current is None or code in snapshot["ambiguous"]):
-                raise CatalogConflictError(f"Mã {code} chưa có hoặc có nhiều thông tin nhận diện khác nhau.")
             if current is None:
+                if sync:
+                    raise CatalogConflictError(f"Mã {code} chưa có trong danh mục.")
                 raise ValueError("Mã thuốc không còn trong danh mục. Hãy tìm và chọn lại thuốc.")
-            rename = name is not None and (name != current["name"] or
+            rename = name is not None and ((sync and code in snapshot["names_differ"]) or
+                                           name != current["name"] or
                                            (runs is not None and runs != current["name_runs"]))
-            regroup = group is not None and any(raw != group for _, raw in snapshot["rows_by_code"][code])
+            if sync:
+                regroup = group is not None and (group != current["group"] or code in snapshot["groups_differ"])
+            else:
+                regroup = group is not None and any(raw != group for _, raw in snapshot["rows_by_code"][code])
             if rename or regroup:
                 changes[code] = (name if rename else None, runs or (), group if regroup else None)
         if not changes and not additions:

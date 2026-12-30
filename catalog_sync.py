@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -27,7 +28,7 @@ def _digest(data):
 
 
 def _identity(item):
-    # Require an exact match. A reused drug code must not relabel a different dose.
+    # Verify newly fetched rows against the index. Existing rows match by code.
     fields = [item[key] for key in ("source_name", "strength", "unit")]
     return _digest(json.dumps(fields, ensure_ascii=False).encode())
 
@@ -35,27 +36,27 @@ def _identity(item):
 def build_snapshot(path):
     from catalog_store import export_catalog
     revision, catalog = export_catalog(path)
-    settings, unassigned, skipped, rows = [], [], [], {}
+    settings, extended, rows = [], [], {}
     for code, item in catalog.items():
-        if (item["ambiguous"] or not item["source_name"] or len(code) > 255 or len(item["group"]) > 255 or
-                (item["override"] and not 1 <= len(item["name"]) <= 255)):
-            skipped.append(code)
-            continue
-        entry = {"code": code, "identity": _identity(item)}
-        if item["group_set"]:
-            entry["group"] = item["group"]
-        if item["override"]:
+        # Match the editor and printed slips: the last Sheet2 row wins. Publish
+        # the effective values, including auto-generated names and default groups.
+        entry = {"code": code, "identity": _identity(item), "group": item["group"]}
+        if item["name"]:
             entry.update(name=item["name"], name_runs=item["name_runs"])
-        # Existing 4.2.40 receivers only inspect settings. An additional list
-        # advertises row lookup and lets an ungrouped new code be discovered.
-        (settings if item["group_set"] or item["override"] else unassigned).append(entry)
+        # Older receivers reject the entire batch on long Excel values or a
+        # missing original name. They can still process the regular entries.
+        needs_extension = not item["source_name"] or max(len(code), len(item["group"]), len(item["name"])) > 255
+        (extended if needs_extension else settings).append(entry)
         rows[code] = {k: item[k] for k in ("source_name", "strength", "unit", "source_runs", "strength_runs")
                       if k in item}
-    payload = json.dumps({"schema": 1, "settings": settings, "skipped": skipped, "unassigned": unassigned},
-                         ensure_ascii=False, separators=(",", ":")).encode()
+    # Presence of unassigned advertises row lookup to existing clients.
+    doc = {"schema": 1, "settings": settings, "skipped": [], "unassigned": []}
+    if extended:
+        doc["extended"] = extended
+    payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
     if len(payload) > MAX_BYTES:
         raise ValueError("Danh mục vượt quá giới hạn đồng bộ 8 MB.")
-    return revision, payload, skipped, rows
+    return revision, payload, [], rows
 
 
 def plan_changes(path, payload):
@@ -65,53 +66,69 @@ def plan_changes(path, payload):
     doc = json.loads(payload)
     if (not isinstance(doc, dict) or doc.get("schema") != 1
             or not isinstance(doc.get("settings"), list) or not isinstance(doc.get("skipped"), list)
-            or not isinstance(doc.get("unassigned", []), list)
+            or not isinstance(doc.get("unassigned", []), list) or not isinstance(doc.get("extended", []), list)
             or any(not isinstance(code, str) for code in doc["skipped"])):
         raise ValueError("Gói danh mục không đúng phiên bản.")
     skipped = list(doc["skipped"])
     seen = set(skipped)
     revision, catalog = export_catalog(path)
     edits, missing = [], {}
-    for index, entry in enumerate(doc["settings"] + doc.get("unassigned", [])):
-        plain = index >= len(doc["settings"])
+    settings = doc["settings"] + doc.get("extended", [])
+    for index, entry in enumerate(settings + doc.get("unassigned", [])):
+        plain = index >= len(settings)
         if (not isinstance(entry, dict) or (plain and set(entry) != {"code", "identity"}) or
                 (not plain and set(entry) not in (
                     {"code", "identity", "group"}, {"code", "identity", "name", "name_runs"},
                     {"code", "identity", "group", "name", "name_runs"}))):
             raise ValueError("Thiếu thông tin nhận diện thuốc.")
         code = entry["code"]
-        if (not isinstance(code, str) or code in seen or not 1 <= len(code) <= 255
-                or code != code.strip() or not isinstance(entry["identity"], str)):
+        if (not isinstance(code, str) or code in seen or not 1 <= len(code) <= 32767
+                or code != code.strip() or not isinstance(entry["identity"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", entry["identity"])):
             raise ValueError("Mã thuốc trùng hoặc không hợp lệ.")
         seen.add(code)
         item = catalog.get(code)
-        if item is None and "unassigned" in doc:
-            missing[code] = entry
-            continue
-        if not item or item["ambiguous"] or entry["identity"] != _identity(item):
-            skipped.append(code)
+        if item is None:
+            if "unassigned" in doc:
+                missing[code] = entry
+            else:
+                skipped.append(code)  # Legacy publisher cannot supply the new row.
             continue
         edit = {"code": code}
-        if "group" in entry and entry["group"] != item["group"]:
+        if "group" in entry and (item["groups_differ"] or entry["group"] != item["group"]):
             edit["group"] = entry["group"]
-        if "name" in entry and (entry["name"] != item["name"] or
+        if "name" in entry and (item["names_differ"] or entry["name"] != item["name"] or
                                 entry["name_runs"] != list(map(list, item["name_runs"]))):
             edit.update(name=entry["name"], name_runs=entry["name_runs"])
         if len(edit) > 1:
             edits.append(edit)
-    _validated_edits(edits)
+    _validated_edits(edits, sync=True)
     return revision, edits, skipped, missing
+
+
+def _code_batches(codes, limit):
+    """Stay within both the HTTPS row limit and the 512 KiB JSON request limit."""
+    batch, size = [], 0
+    for code in codes:
+        # json.dumps(list, ensure_ascii=False) uses two bytes for each separator
+        # and two for the surrounding brackets.
+        length = len(json.dumps(code, ensure_ascii=False).encode()) + 2
+        if batch and (len(batch) == limit or size + length > 512 * 1024):
+            yield batch
+            batch, size = [], 0
+        batch.append(code)
+        size += length
+    if batch:
+        yield batch
 
 
 def fetch_additions(peer, digest, missing):
     """Fetch only missing codes. Abort the whole batch if the server changed mid-read."""
     from catalog_lan import pull, ROW_BATCH
     from catalog_store import _validated_drug
-    codes = list(missing)
     additions = []
     size = 0
-    for i in range(0, len(codes), ROW_BATCH):
-        batch = codes[i:i + ROW_BATCH]
+    for batch in _code_batches(missing, ROW_BATCH):
         data = pull(peer, digest, codes=batch)
         size += len(data)
         if size > MAX_BYTES:
@@ -121,7 +138,7 @@ def fetch_additions(peer, digest, missing):
             raise ValueError("Danh sách thuốc mới không khớp. Hãy bấm Đồng bộ ngay hoặc chờ lần kiểm tra tiếp theo.")
         for code in batch:
             entry, row = missing[code], rows[code]
-            _validated_drug(row)
+            _validated_drug(row, sync=True)
             if _identity(row) != entry["identity"]:
                 raise ValueError("Thông tin nhận diện thuốc mới không khớp. Hãy kiểm tra lại danh mục máy chủ.")
             additions.append(dict(new=row, **{k: v for k, v in entry.items() if k != "identity"}))
