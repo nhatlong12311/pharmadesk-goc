@@ -76,7 +76,7 @@ logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng re
 LOCK = threading.Lock()
 PACKAGED_WINDOWS = IS_WIN and getattr(sys, "frozen", False)
 INSTALLED_VERSION = windows_updates.installed_version(ROOT) if PACKAGED_WINDOWS else ""
-VERSION = "V" + INSTALLED_VERSION if INSTALLED_VERSION else "V4.4.0"
+VERSION = "V" + (INSTALLED_VERSION or "4.4.1")
 _activity_lock = threading.Lock()
 _active_posts = 0
 _updating = False
@@ -908,7 +908,7 @@ def _apply_received_catalog(path, revision, edits):
 # them with another installation that happens to use the same user data folder.
 _install_id = hashlib.sha256(os.path.normcase(str(ROOT.resolve())).encode()).hexdigest()[:16]
 catalog_sync = CatalogSync(ROOT / "Mau tong.xlsx", CONFIG_DIR / "CatalogLAN" / _install_id,
-                           _apply_received_catalog)
+                           _apply_received_catalog, version=VERSION.removeprefix("V"))
 
 
 @app.post("/api/slips/review-done")

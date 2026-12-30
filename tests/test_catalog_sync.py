@@ -88,11 +88,66 @@ class CatalogSyncTests(unittest.TestCase):
         revision, _ = export_catalog(machine.template)
         update_catalog_drug(machine.template, revision, code, name, group, runs)
 
-    def restart(self, machine):
-        sync = catalog_sync.CatalogSync(machine.template, machine.folder, apply_catalog_edits)
+    def restart(self, machine, *, version=""):
+        sync = catalog_sync.CatalogSync(machine.template, machine.folder, apply_catalog_edits, version=version)
         with patch("catalog_sync.threading.Thread"):
             sync.start()  # Restore settings without running the background worker.
         return sync
+
+    @patch("catalog_sync._local_now")
+    def test_legacy_upgrade_pulls_once_and_keeps_remaining_daily_checks(self, now):
+        host = self.publish()
+        day = datetime(2026, 1, 5)
+        for hour, remaining in [(7, [8, 15]), (10, [15]), (16, [])]:
+            with self.subTest(hour=hour):
+                # At 10 the morning check already ran. At 16 both checks were missed.
+                now.return_value = day.replace(hour=8 if hour == 10 else 6)
+                client = self.receive(host, label=str(hour))
+                client.tick()
+                previous = json.loads(client.config.read_bytes())
+                self.assertNotIn("last_version", previous)
+                self.lan.pull.reset_mock()
+                self.edit(host, group=f"Nhóm {hour}")
+                host.tick()
+                for check in [hour, *remaining]:
+                    now.return_value = day.replace(hour=check)
+                    client = self.restart(client, version="4.4.1")
+                    client.tick()
+                    self.lan.pull.assert_called_once()
+                    self.assertEqual(export_catalog(client.template)[1]["001"]["group"], f"Nhóm {hour}")
+                    self.lan.pull.reset_mock()
+                    client.tick()
+                    self.restart(client, version="4.4.1").tick()
+                    self.lan.pull.assert_not_called()
+                settings = json.loads(client.config.read_bytes())
+                self.assertEqual(settings, dict(previous, last_version="4.4.1", last_check="2026-01-05T15"))
+        self.assertEqual(self.lan.pair.call_count, 3)
+
+    @patch("catalog_sync._local_now")
+    def test_pairing_counts_as_initial_sync_and_only_higher_versions_trigger_another(self, now):
+        now.return_value = datetime(2026, 1, 5, 7)
+        host = self.publish()
+        client = self.restart(self.machine("receiver"), version="4.4.9")
+        client.configure("receive", HOST, host.issue_code())
+        client.tick()
+        client.tick()
+        self.restart(client, version="4.4.9").tick()
+        self.lan.pull.assert_called_once()
+        self.lan.pull.reset_mock()
+        # A failed upgrade check consumes this version but not the 08:00 slot.
+        with patch.object(self.lan, "pull", side_effect=OSError("offline")) as offline:
+            client = self.restart(client, version="4.4.10")
+            client.tick()
+            self.assertEqual(client.status()["tone"], "waiting")
+            offline.assert_called_once()
+        for version in ("4.4.10", "4.4.9", "4.4.10"):
+            client = self.restart(client, version=version)
+            client.tick()
+        self.lan.pull.assert_not_called()
+        now.return_value = datetime(2026, 1, 5, 8)
+        client.tick()
+        self.lan.pull.assert_called_once()
+        self.lan.pair.assert_called_once()
 
     @patch("catalog_sync._local_now")
     def test_only_two_automatic_checks_per_day_including_restarts(self, now):

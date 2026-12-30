@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from common import atomic_write_json
+from windows_updates import version_parts
 
 PUBLISH_INTERVAL = 30
 # Sample only the local clock. Desktops need not all connect at second zero.
@@ -148,11 +149,12 @@ def fetch_additions(peer, digest, missing):
 class CatalogSync:
     """One worker per desktop app. Network requests never hold a report lock."""
 
-    def __init__(self, template, config_dir, apply):
+    def __init__(self, template, config_dir, apply, *, version=""):
         self.template = Path(template)
         self.folder = Path(config_dir)
         self.config = self.folder / "connection.json"
         self.apply = apply
+        self._version = version
         self._mutex = threading.Lock()
         self._event = threading.Event()
         self._manual = threading.Event()
@@ -196,7 +198,9 @@ class CatalogSync:
                 self._settings = settings
             except (KeyError, TypeError, ValueError, OSError):
                 self._note("Chưa đọc được cài đặt đồng bộ. Hãy thiết lập lại.", "error")
-        if self.role == "receive":
+        if self.role == "receive" and self._upgrade_due():
+            self._note("Đang đồng bộ danh mục sau khi cập nhật PharmaDesk…")
+        elif self.role == "receive":
             self._note("Đã ghép máy. Chờ lần kiểm tra lúc 08:00 hoặc 15:00.", "ok")
         elif self.role == "publish":
             self._note("Đang kết nối lại…")
@@ -227,6 +231,9 @@ class CatalogSync:
                 if not isinstance(host, str) or not isinstance(code, str):
                     raise ValueError("Hãy nhập IP và mã ghép.")
                 settings.update(pair(host.strip(), code.strip()))
+                # Pairing already triggers an immediate check on this version.
+                if version_parts(self._version):
+                    settings["last_version"] = self._version
             elif role == "publish":
                 settings["token"] = secrets.token_urlsafe(32)
                 new_server = self._serve(settings["token"])
@@ -256,7 +263,7 @@ class CatalogSync:
             return self._server.issue_code()
 
     def wake(self, *, manual=False):
-        # Only pairing or an explicit "Đồng bộ ngay" may bypass the schedule.
+        # Pairing and "Đồng bộ ngay" are independent of automatic checks.
         if manual:
             self._manual.set()
         self._event.set()
@@ -268,10 +275,17 @@ class CatalogSync:
             self._event.clear()
             self.tick()
 
+    def _upgrade_due(self):
+        # Pre-4.4.1 pairings have no marker. Treat them as a first upgrade.
+        return version_parts(self._version) > version_parts(self._settings.get("last_version"))
+
     def _receive_due(self):
         manual = self._manual.is_set()
         if manual:
             self._manual.clear()
+        changes = {}
+        if self._upgrade_due():
+            changes["last_version"] = self._version
         now = _local_now()
         # After startup or sleep, only the latest elapsed slot today matters.
         # One pull includes every change, even when both checks were missed.
@@ -280,17 +294,20 @@ class CatalogSync:
             slot = now.replace(hour=hour).isoformat(timespec="hours")
             previous = self._settings.get("last_check", "")
             if previous[:10] != slot[:10] or slot > previous:
-                # Claim the slot before any I/O with the server. A failed request
-                # or a restart before the next slot must not start another check.
-                self._settings = dict(self._settings, last_check=slot)
-                try:
-                    atomic_write_json(self.config, self._settings)
-                except OSError:
-                    if not manual:
-                        self._note("Không lưu được giờ kiểm tra. Hãy kiểm tra quyền ghi cài đặt.", "error")
-                        return False
-                return True
-        return manual
+                changes["last_check"] = slot
+        if not changes:
+            return manual
+        # One pull covers both an upgrade and any due slot. Persist the attempt
+        # before network I/O so restarting offline cannot repeat the check.
+        settings = dict(self._settings, **changes)
+        try:
+            atomic_write_json(self.config, settings)
+        except OSError:
+            if not manual:
+                self._note("Không lưu được lần kiểm tra. Hãy kiểm tra quyền ghi cài đặt.", "error")
+                return False
+        self._settings = settings
+        return True
 
     def tick(self):
         with self._mutex:

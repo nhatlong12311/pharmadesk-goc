@@ -12,7 +12,7 @@ function initCatalogSync(hasDraft, onStatus) {
   const now = $('catalogSyncNow');
   const error = $('catalogSyncError');
   const base = '/api/catalog/sync';
-  const scheduleHint = 'Máy nhận tự kiểm tra lúc 08:00 và 15:00 theo giờ trên máy. Nếu mở PharmaDesk muộn, máy kiểm tra bù một lần cho mốc gần nhất trong ngày.';
+  const scheduleHint = 'Máy nhận đã ghép tự đồng bộ một lần khi mở phiên bản mới lần đầu. Lịch 08:00 và 15:00 vẫn giữ nguyên. Nếu mở muộn, máy kiểm tra bù mốc gần nhất trong ngày.';
   let current = null;
   let timer, expiry;
   let sequence = 0;

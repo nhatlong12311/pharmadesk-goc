@@ -1,4 +1,4 @@
-# PharmaDesk gốc V4.4.0
+# PharmaDesk gốc V4.4.1
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -106,11 +106,13 @@ Cập nhật PharmaDesk gốc trên tất cả máy. Tính năng này mặc đ�
 
 **Lịch đồng bộ**
 
+Từ bản 4.4.1, máy nhận đã ghép **tự đồng bộ một lần ngay khi mở phiên bản mới lần đầu**, kể cả khi đã kiểm tra theo lịch trong ngày. Mở lại cùng phiên bản sẽ không tạo thêm lượt này. Nếu có mốc cần kiểm tra bù, một lượt đồng bộ thực hiện cả hai việc. Ví dụ, cập nhật lúc 10:00 thì máy kiểm tra ngay và vẫn kiểm tra lúc 15:00.
+
 Máy nhận lấy danh mục ngay khi ghép thành công, sau đó tự kiểm tra lúc **08:00** và **15:00** hằng ngày theo đồng hồ của máy nhận. Nếu máy đang tắt, đang ngủ hoặc chưa mở PharmaDesk, máy sẽ kiểm tra bù **một lần** cho mốc gần nhất trong ngày khi hoạt động trở lại. Mở lần đầu lúc 09:00 thì máy kiểm tra bù buổi sáng và vẫn kiểm tra lúc 15:00. Mở lần đầu lúc 16:00 thì chỉ cần một lượt để lấy tất cả thay đổi. Mở lại nhiều lần không làm máy kiểm tra trùng.
 
 Hãy giữ PharmaDesk mở trên máy chủ khi máy nhận kiểm tra. Nếu không kết nối được, máy nhận giữ danh mục gần nhất và chờ mốc kế tiếp. Bạn có thể vào **Đồng bộ** trên máy nhận để xem lần cập nhật gần nhất hoặc bấm **Đồng bộ ngay**.
 
-**Cập nhật cả máy chủ và máy nhận** để đồng bộ tất cả mã, kể cả mã trùng và tên dài. Giữ nguyên tài khoản Windows và thư mục cài đặt để dùng lại kết nối đã ghép. Sau khi nâng cấp, mở PharmaDesk trên máy chủ rồi bấm **Đồng bộ ngay** trên máy nhận. Máy chủ cũ có thể chưa gửi đủ thông tin cho một số mã.
+**Cập nhật cả máy chủ và máy nhận** để đồng bộ tất cả mã, kể cả mã trùng và tên dài. Giữ nguyên tài khoản Windows và thư mục cài đặt để dùng lại kết nối đã ghép. Hãy cập nhật và mở PharmaDesk trên máy chủ trước khi cập nhật các máy nhận. Máy chủ cũ có thể chưa gửi đủ thông tin cho một số mã.
 
 **Máy chủ quyết định tên hiển thị, chữ đậm và phân nhóm theo mã dược.** Nếu có nhiều dòng cùng mã trên máy chủ, ứng dụng lấy dòng cuối trong `Sheet2` như khi lập phiếu. Máy nhận áp dụng các giá trị này cho mọi dòng cùng mã. Khi chưa đặt tên riêng, máy chủ gửi tên hiển thị ghép từ tên gốc và hàm lượng. Nhóm để trống được hiển thị là **Khác**.
 
