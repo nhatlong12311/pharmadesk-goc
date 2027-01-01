@@ -1,3 +1,9 @@
+=== V4.5.0 - BÁO CÁO ABC/VEN ===
+- Đối soát từng nguồn, giữ mã số và mã ngắn, cảnh báo các khoản bị loại và VEN tạm tính.
+- Bảo vệ dữ liệu tháng trước, kiểm tra tháng và năm, tách đóng góp do số lượng và đơn giá.
+- Xem đủ 9 ô ABC/VEN, phân tích AN và AV, lọc biến động và tra cứu lịch sử theo tháng, quý, năm.
+- Xem trước và sửa nhận xét trước khi tạo Word. Loại bỏ kiến nghị dùng thuốc tự động dựa vào tên biệt dược.
+
 === V2.9.4 - SUA LOI VA DOI MAU ABC/VEN ===
 - Đổi mẫu ABC/VEN sang file tháng 10/2026 người dùng cung cấp.
 - Sửa lỗi số thập phân, danh mục một thuốc, kiểm tra Excel và đối chiếu hàm lượng.

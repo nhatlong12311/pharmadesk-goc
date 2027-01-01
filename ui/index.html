@@ -70,6 +70,56 @@ tr.g td{background:var(--chip);font-weight:700;color:var(--pri);box-shadow:inset
 .abc-res table{font-size:13.5px}.abc-res td,.abc-res th{padding:7px 12px}
 .abc-warn{background:var(--warning-container);color:var(--on-warning);border-radius:12px;padding:10px 14px;margin-top:10px;font-size:13.5px}
 
+#abcMain{font-size:14px;line-height:1.5}
+#abcMain .card{min-width:0}
+#abcMain :is(h3,h4){font-size:16px;line-height:1.4;margin:18px 0 8px}
+#abcMain summary{cursor:pointer;color:var(--pri);font-weight:650;padding:8px 0}
+#abcMain .abc-hint{font-size:13px}
+#abcMain .abc-row{row-gap:10px}
+#abcMain .abc-file{align-self:start}
+#abcMain .abc-file input{font-weight:400}
+#abcMain .abc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px 18px;margin-bottom:12px}
+#abcMain .abc-grid label{display:grid;gap:5px;min-width:0;font-weight:600}
+#abcMain .abc-check{display:flex;gap:10px;align-items:start;margin:12px 0;font-weight:550}
+#abcMain .abc-check input{flex:none;margin:3px 0 0;width:17px;height:17px}
+#abcMain .abc-in[aria-invalid=true]{border-color:var(--err);background:var(--error-container)}
+#abcStats small{display:block;color:var(--mute);text-align:right;font-size:11px;overflow-wrap:anywhere}
+#abcMain .abc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+#abcMain .abc-actions :is(button,a){max-width:100%;white-space:normal}
+#abcMain a.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:42px;text-decoration:none}
+#abcMain .abc-headline{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 18px;margin:14px 0;font-variant-numeric:tabular-nums}
+#abcMain .abc-headline strong{font-size:21px;color:var(--pri);overflow-wrap:anywhere}
+#abcMain .abc-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#abcMain .abc-tools input{flex:1 1 190px;min-width:0}
+#abcMain .abc-tools select{min-width:0}
+#abcMain .tw{max-width:100%;margin:8px 0}
+#abcMain .abc-data th{white-space:nowrap}
+#abcMain .abc-data td{max-width:340px;min-width:92px;overflow-wrap:anywhere;font-size:13px}
+#abcMain .abc-data .n{white-space:nowrap}
+#abcMain .abc-data button{border-radius:9px;background:var(--primary-container);color:var(--on-primary-container);padding:6px 10px}
+#abcMain .abc-matrix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#abcMain .abc-matrix button,#abcMain .abc-group button{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:12px 14px;border:1px solid var(--line);background:var(--surface-container-low);color:var(--ink);text-align:left;border-radius:14px;font-variant-numeric:tabular-nums;min-width:0;white-space:normal}
+#abcMain .abc-matrix button b{font-size:17px;color:var(--pri)}
+#abcMain .abc-matrix button span{width:100%;overflow-wrap:anywhere;font-size:15px;font-weight:650}
+#abcMain .abc-matrix button small{font-size:13px;color:var(--mute)}
+#abcMain .abc-group{display:flex;flex-wrap:wrap;gap:8px}
+#abcMain .abc-group button{flex:1 1 175px;font-size:13px}
+#abcMain button[data-filter]:is([aria-pressed=true],:hover){background:var(--primary-container);color:var(--on-primary-container);border-color:var(--pri)}
+#abcMain button[data-filter]:is([aria-pressed=true],:hover) :is(b,small){color:inherit}
+#abcComments label{display:grid;gap:5px;margin:12px 0;font-weight:600}
+#abcComments textarea{width:100%;resize:vertical;font-weight:400;line-height:1.55}
+#abcMain .abc-note{border-left:3px solid var(--pri);background:var(--surface-container-low);padding:10px 14px;overflow-wrap:anywhere;border-radius:0 10px 10px 0;margin:10px 0}
+#abcMain .abc-banner:empty{display:none}
+@media(max-width:540px){
+ #abcMain .abc-matrix{gap:5px}
+ #abcMain .abc-matrix button{display:block;padding:9px 6px;border-radius:10px}
+ #abcMain .abc-matrix button :is(b,small,span){display:block;font-size:12px}
+ #abcMain .abc-matrix button b{font-size:15px}
+ #abcMain .abc-actions>*{width:100%}
+ #abcMain .abc-group button{flex-basis:100%}
+ #abcMain .abc-tools select{width:100%}
+}
+
 /* ---- TDM (V2.8) ---- */
 .tdm-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .tdm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 16px}
@@ -671,54 +721,59 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 
 <main id="abcMain" aria-labelledby="screenTitle" style="display:none">
 <section class="card wide">
-  <h2><b>1</b>Nguồn dữ liệu Excel <span style="color:var(--mute);font-weight:400;font-size:14px">· báo cáo phân tích ABC/VEN theo mẫu Word của Khoa Dược</span></h2>
-  <div id="abcNoTpl" class="msg er" style="display:none;margin:0 0 12px">Không thấy file mẫu ABC_VEN\Mau_bao_cao_ABC_VEN.docx cạnh phần mềm.</div>
+  <h2><b>1</b>Kỳ báo cáo và dữ liệu thuốc</h2>
+  <div id="abcNoTpl" class="msg er" style="display:none;margin:0 0 12px">Không thấy mẫu ABC_VEN\Mau_bao_cao_ABC_VEN.docx cạnh phần mềm.</div>
   <div class="abc-row">
     <label>Tháng báo cáo<input type="number" id="abcM" min="1" max="12" onchange="abcHist()"></label>
     <label>Năm<input type="number" id="abcY" min="2000" max="2100" onchange="abcHist()"></label>
+    <button class="ghost" type="button" onclick="abcOpenArchive()">Xem lịch sử</button>
   </div>
-  <div class="abc-hint" style="margin:8px 0 10px"><label><input type="checkbox" id="abcUseFour" onchange="abcToggleSource()" checked> Nhập từ 3 file xuất thuốc + 1 file danh mục dược (mới)</label></div>
+  <div class="abc-hint">Khi đổi kỳ, hãy chọn lại tệp của kỳ mới. Phần mềm giữ riêng số liệu gõ tay của từng kỳ trong phiên này.</div>
+  <label class="abc-check"><input type="checkbox" id="abcUseFour" onchange="abcToggleSource()" checked> Nhập ba tệp xuất thuốc và một danh mục dược</label>
   <div id="abcFourInputs">
-    <div class="abc-row">
-      <div class="abc-file"><label>1. Ngoại trú khu C <input type="file" id="abcKhu" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label></div>
-      <div class="abc-file"><label>2. Ngoại trú BHYT <input type="file" id="abcBhyt" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label></div>
-      <div class="abc-file"><label>3. Nội trú <input type="file" id="abcNoi" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label></div>
-      <div class="abc-file"><label>4. Danh mục dược <input type="file" id="abcDm" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label></div>
+    <div class="abc-grid">
+      <label class="abc-file">1. Ngoại trú khu C<input type="file" id="abcKhu" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label>
+      <label class="abc-file">2. Ngoại trú BHYT<input type="file" id="abcBhyt" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label>
+      <label class="abc-file">3. Nội trú<input type="file" id="abcNoi" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label>
+      <label class="abc-file">4. Danh mục dược<input type="file" id="abcDm" accept=".xlsx,.xlsm,.xls" onchange="abcInspectFour()"></label>
     </div>
-    <div id="abcFourResult" class="abc-hint">Chọn đủ 4 file để đối chiếu và xem cảnh báo trước khi lập báo cáo. Các kết quả tự tìm tên/hàm lượng đều yêu cầu kiểm tra.</div>
-      <label id="abcReviewLabel" hidden><input type="checkbox" id="abcReviewAck"> Tôi đã rà soát các dòng gợi ý và đồng ý tính tạm VEN E cho các dòng chưa đối chiếu.</label>
   </div>
-  <div id="abcSingleInputs" style="display:none">
+  <div id="abcSingleInputs" class="abc-grid" hidden>
+    <label class="abc-file">Tệp ABC/VEN của tháng báo cáo<input type="file" id="abcCur" accept=".xlsx,.xlsm,.xls" onchange="abcInspect()"></label>
+  </div>
+  <div id="abcFourResult" class="abc-hint" aria-live="polite">Chọn đủ bốn tệp để đối chiếu.</div>
+  <div id="abcInfo"></div>
+  <label id="abcReviewLabel" class="abc-check" hidden><input type="checkbox" id="abcReviewAck"> Tôi đã đối chiếu các dòng cảnh báo kỳ này và chấp nhận kết quả tính tạm nêu trên.</label>
+  <h3>Dữ liệu tháng trước</h3>
+  <div id="abcPrevHint" class="abc-note" aria-live="polite"></div>
+  <label class="abc-check" id="abcHistoryLabel" hidden><input type="checkbox" id="abcUseHistory" onchange="abcReferenceChanged()"> Dùng lịch sử tháng trước mới nhất</label>
   <div class="abc-row">
-    <div class="abc-file"><label>File ABC/VEN của tháng báo cáo (bắt buộc)<input type="file" id="abcCur" accept=".xlsx,.xlsm,.xls" onchange="abcInspect()"></label>
-      <div class="abc-hint">Cần các cột: Tên thuốc, Hoạt chất, ĐVT, Đơn giá, Số lượng, Thành tiền, VEN. Có thêm cột Phân hạng thì dùng luôn.</div><div id="abcInfo"></div></div>
+    <label class="abc-file">Chọn tệp Excel thay cho dữ liệu đã lưu (tuỳ chọn)<input type="file" id="abcPrev" accept=".xlsx,.xlsm,.xls" onchange="abcPrevChanged()"></label>
+    <button type="button" class="ghost" hidden id="abcClearPrev" onclick="$('abcPrev').value='';abcPrevChanged()">Bỏ tệp tháng trước</button>
   </div>
-  </div>
-  <div class="abc-row" style="margin-top:10px">
-    <div class="abc-file" style="width:100%"><label><b>5. Bảng so sánh kinh phí thuốc (.xlsx · không bắt buộc)</b>
-      <input type="file" id="abcStatsFile" accept=".xlsx,.xlsm,.xls" onchange="abcParseStats()"></label>
-      <div class="abc-hint">Import bảng do bạn tự lập, như mẫu <b>Bang_so_sanh_kinh_phi_thuoc.xlsx</b>. Phần mềm đọc các cột “Tháng N” và điền số liệu vào mục 2 để dùng trong nhận xét báo cáo. Không yêu cầu nhập lại bằng tay.</div>
-      <div id="abcStatsImportStatus" class="abc-hint" aria-live="polite"></div></div>
-  </div>
-  <div class="abc-row" style="margin-top:10px">
-    <div class="abc-file"><label><b>6. File Excel ABC/VEN tháng trước (để so sánh · không bắt buộc)</b>
-      <input type="file" id="abcPrev" accept=".xlsx,.xlsm" onchange="abcPrevChanged()"></label>
-      <div class="abc-hint">Chọn file <b>Du_lieu_ABC_VEN_thang_...xlsx</b> do PharmaDesk xuất từ tháng trước. Dùng được cả khi nhập 4 file của tháng này.</div>
-      <div class="abc-hint" id="abcPrevHint"></div><div id="abcPrevStatus"></div></div>
-  </div>
+  <div id="abcPrevStatus" aria-live="polite"></div>
+  <label id="abcPrevPeriodLabel" class="abc-check" hidden><input type="checkbox" id="abcPrevPeriodAck"><span></span></label>
+  <label id="abcPrevReviewLabel" class="abc-check" hidden><input type="checkbox" id="abcPrevReviewAck"> Tôi đã kiểm tra các dòng cảnh báo tháng trước và chấp nhận kết quả tính tạm.</label>
+  <h3>Phương pháp phân hạng</h3>
   <div class="abc-row report-options" role="group" aria-label="Cách phân hạng ABC">
-    <label><input type="radio" name="abcMode" value="file"><span>Dùng cột <b>Phân hạng</b> có sẵn trong tệp (nếu có)</span></label>
+    <label><input type="radio" name="abcMode" value="file"><span>Dùng cột <b>Phân hạng</b> có sẵn trong tệp (nếu đủ)</span></label>
     <label><input type="radio" name="abcMode" value="calc" checked><span>Tự phân hạng theo giá trị lũy kế</span></label>
     <div class="abc-thresholds">
-      <label>A đến <input type="number" id="abcA" aria-label="A đến bao nhiêu phần trăm giá trị lũy kế" value="78" min="50" max="95" style="width:70px"> %</label>
-      <label>B đến <input type="number" id="abcB" aria-label="B đến bao nhiêu phần trăm giá trị lũy kế" value="95" min="60" max="99" style="width:70px"> %</label>
+      <label>Mục tiêu A <input type="number" id="abcA" value="78" min="0" max="100" step="any"> %</label>
+      <label>Mục tiêu A + B <input type="number" id="abcB" value="95" min="0" max="100" step="any"> %</label>
     </div>
-    <small>Mức kiểm tra kinh phí của nhóm A là 75–80%, nhóm B là 15–20%. Phần mềm cảnh báo nếu tỷ lệ kinh phí hoặc số mặt hàng của từng nhóm (10–20%) ngoài mức kiểm tra.</small>
+    <small>Ưu tiên kinh phí A 75–80%, B 15–20% và số mặt hàng mỗi nhóm 10–20%. Tỷ lệ thực tế có thể khác mục tiêu.</small>
   </div>
 </section>
 
 <section class="card wide">
-  <h2><b>2</b>Số liệu kinh phí nội trú / ngoại trú <span style="color:var(--mute);font-weight:400;font-size:14px">· dùng cho mục 1 phần Kết luận (bỏ trống thì mục này chỉ nêu tổng kinh phí)</span></h2>
+  <h2><b>2</b>Kinh phí nội trú và ngoại trú</h2>
+  <div class="abc-row">
+    <label class="abc-file">Bảng so sánh kinh phí thuốc (tuỳ chọn)<input type="file" id="abcStatsFile" accept=".xlsx,.xlsm,.xls" onchange="abcParseStats()"></label>
+    <button class="ghost" type="button" id="abcClearStats" hidden onclick="$('abcStatsFile').value='';abcParseStats()">Bỏ bảng kinh phí</button>
+  </div>
+  <div class="abc-hint" id="abcStatsImportStatus" aria-live="polite"></div>
+  <p class="abc-hint">Có thể sửa trực tiếp. Nhập số như 1.234.567 hoặc 1.234,50. Ô trống được bỏ qua khi soạn nhận xét.</p>
   <div class="tw" style="max-height:none"><table id="abcStats"><thead><tr><th>Chỉ tiêu</th><th class="n" id="abcPrevH">Tháng trước</th><th class="n" id="abcCurH">Tháng này</th></tr></thead><tbody></tbody></table></div>
 </section>
 
@@ -729,17 +784,44 @@ th, .rt th { background: var(--surface-container-high); text-transform: none; le
 </section>
 
 <section class="card wide res abc-res">
-  <h2><b>4</b>Xuất dữ liệu và so sánh ABC/VEN</h2>
-  <div class="bar" style="margin:10px 0">
-    <button class="go" id="abcExcelGo" onclick="abcExportMonth()">Xuất dữ liệu ABC/VEN tháng (.xlsx)</button>
-    <button class="ghost" id="abcCompareGo" onclick="abcCompareMonth()">So sánh với tháng trước (.xlsx)</button>
-      <button class="go" id="abcGo" onclick="abcRun()">Tạo báo cáo ABC/VEN (.docx)</button>
+  <h2><b>4</b>Phân tích và xuất Excel</h2>
+  <div class="abc-actions">
+    <button class="go" id="abcPreviewGo" onclick="abcAction('preview')">Xem trước báo cáo</button>
+    <button class="ghost" id="abcExcelGo" onclick="abcAction('excel')">Xuất dữ liệu tháng (.xlsx)</button>
+    <button class="ghost" id="abcCompareGo" onclick="abcAction('compare')">So sánh với tháng trước (.xlsx)</button>
   </div>
+  <div class="abc-hint">Hai tệp Excel có thể xuất riêng. Để tạo Word, hãy xem trước và rà lại phần kết luận ở mục 5.</div>
+  <div id="abcProgress" role="status"></div>
+  <div id="abcExcelOut" aria-live="polite"></div>
   <div id="abcCompareOut"></div>
-  <div id="abcExcelOut"></div>
-  <div id="abcOut"></div>
+  <div id="abcPreview"></div>
+</section>
+<section id="abcApproval" class="card wide res abc-res" hidden>
+  <h2><b>5</b>Duyệt nhận xét trước khi tạo Word</h2>
+  <div class="abc-note" id="abcApprovalSource"></div>
+  <p class="abc-hint">Có thể sửa từng đoạn bên dưới. Khi đổi dữ liệu đầu vào, hãy xem trước lại để tạo nhận xét mới.</p>
+  <div id="abcComments"></div>
+  <div class="abc-actions">
+    <button class="go" id="abcGo" onclick="abcAction('word')">Duyệt và tạo Word (.docx)</button>
+    <button class="ghost" id="abcResetComments" onclick="abcResetComments()">Khôi phục nhận xét tự động</button>
+  </div>
+  <div id="abcOut" aria-live="polite"></div>
+</section>
+<section class="card wide abc-res">
+  <details id="abcArchive" ontoggle="if(this.open)abcLoadArchive()">
+    <summary>Lịch sử báo cáo theo tháng, quý và năm</summary>
+    <div class="abc-row">
+      <label>Năm<input type="number" id="abcArchiveYear" min="2000" max="2100"></label>
+      <label>Khoảng thời gian<select id="abcArchiveKind" onchange="abcArchiveOptions()"><option value="year">Cả năm</option><option value="quarter">Theo quý</option><option value="month">Theo tháng</option></select></label>
+      <label hidden id="abcArchivePartLabel"><span>Quý</span><select id="abcArchivePart"></select></label>
+      <button class="ghost" type="button" onclick="abcLoadArchive()">Xem lịch sử</button>
+    </div>
+    <div id="abcArchiveStatus" role="status"></div>
+    <div id="abcArchiveOut"></div>
+  </details>
 </section>
 </main>
+
 
 <main id="tdmMain" aria-labelledby="screenTitle" style="display:none">
 <section class="card wide">
@@ -1114,27 +1196,10 @@ function showPreview(r){const F=r.files;
     ||'<tr><td colspan="7" class="empty">Chưa có thông tin chi tiết cho các phiếu này.</td></tr>'}
 const setS=(text,style)=>{$('status').textContent=text;$('status').className='status '+(style||'')};
 function escapeHtml(value){return escDiag(value)}
-function abcToggleSource(){const four=$('abcUseFour').checked;$('abcFourInputs').style.display=four?'':'none';$('abcSingleInputs').style.display=four?'none':'';}
-let abcReviewId="", abcInspectSeq=0;
-function abcFourFD(){const f=new FormData();for(const [id,key] of [['abcKhu','khu'],['abcBhyt','bhyt'],['abcNoi','noi'],['abcDm','dm']]){const file=$(id).files[0];if(!file)return null;f.append(key,file)}if($('abcReviewAck').checked)f.append('review_id',abcReviewId);return f;}
-function abcReviewHtml(r){
- let h=`<div class="abc-warn" style="margin-top:8px"><b>⚠ ${r.reviews.length} cảnh báo cần kiểm tra</b> · ${r.raw_rows} dòng xuất → ${r.rows} thuốc sau gộp · Tổng thành tiền: ${f(r.total)} đồng. Mã thuốc gộp giữ dòng đầu tiên.</div>`;
- if(r.reviews.length){h+=`<details style="margin:8px 0"><summary style="cursor:pointer">Xem chi tiết các dòng phần mềm tự đối chiếu / cần kiểm tra</summary><div class="tw" style="max-height:300px;overflow:auto"><table><thead><tr><th>Nguồn / dòng</th><th>Mã dược</th><th>Tên thuốc</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>`;
- h+=r.reviews.map(x=>`<tr><td>${escapeHtml(x.source)} / ${escapeHtml(String(x.row??''))}</td><td>${escapeHtml(x.ma)}</td><td>${escapeHtml(x.ten||'')}</td><td>${escapeHtml(x.status)}</td><td>${escapeHtml(x.note||'')}</td></tr>`).join('')+`</tbody></table></div></details>`;}
- return h;
-}
-async function abcInspectFour(){
- const seq=++abcInspectSeq;
- abcReviewId='';$('abcReviewAck').checked=false;$('abcReviewLabel').hidden=true;
- const fd=abcFourFD();if(!fd){$('abcFourResult').textContent='Chọn đủ bốn file để đối chiếu.';return}
- $('abcFourResult').textContent='Đang kiểm tra đối chiếu...';const r=await fetch('/api/abc/inspect-four',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- if(seq!==abcInspectSeq)return;
- if(!r.ok){$('abcFourResult').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Lỗi đọc file')}</div>`;return;}
- abcReviewId=r.review_id||'';$('abcReviewLabel').hidden=!abcReviewId;
- $('abcFourResult').innerHTML=abcReviewHtml(r);document.querySelector('input[name=abcMode][value=calc]').checked=true;
-}
-// ================= Bao cao ABC/VEN (V2.6) =================
-const ABC={fields:[],watch:[],loaded:false,historySeq:0,period:null,statsDrafts:new Map()};
+const ABC={
+ fields:[],watch:[],loaded:false,historySeq:0,period:null,statsDrafts:new Map(),
+ revision:0,statEdit:0,importSeq:0,archiveSeq:0,imported:new Map()
+};
 const moduleDescriptions={
  macro:'Lập phiếu trong FPT.eHospital và chuyển báo cáo RPT về thư mục Tổng hợp phiếu.',
  gop:'Tự lập phiếu lĩnh cho một khoa hoặc phiếu bồi hoàn tủ trực cho nhiều khoa.',
@@ -1184,84 +1249,398 @@ function initModuleOnce(state,panelId,load){
  });
  return state.loading;
 }
-function pnum(v){v=String(v==null?'':v).trim().replace(/\s/g,'');if(!v)return null;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');const n=parseFloat(v);return isNaN(n)?null:n}
+function pnum(value){
+ const s=String(value??'').trim();
+ if(!s)return null;
+ let plain=s;
+ if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))plain=s.replace(/\./g,'').replace(',','.');
+ else if(/^\d{1,3}(,\d{3}){2,}$/.test(s)||/^\d{1,3}(,\d{3})+\.\d+$/.test(s))plain=s.replace(/,/g,'');
+ else if(/^\d+([,.]\d+)?$/.test(s))plain=s.replace(',','.');
+ else return NaN;
+ const n=Number(plain);
+ return n<=Number.MAX_SAFE_INTEGER?n:NaN;
+}
 function abcInit(){return initModuleOnce(ABC,'abcMain',async()=>{
- const s=await api('/api/abc/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu ABC/VEN.');ABC.fields=s.fields;ABC.watch=s.watch;
- $('abcM').value=s.month;$('abcY').value=s.year;$('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();
+ const s=await api('/api/abc/state');if(s.ok===false)throw new Error(s.msg||'Chưa tải được dữ liệu ABC/VEN.');
+ ABC.fields=s.fields;ABC.watch=s.watch;
+ if(!ABC.periodEdited){$('abcM').value=s.month;$('abcY').value=s.year}
+ $('abcArchiveYear').value=$('abcY').value;
+ $('abcNoTpl').style.display=s.template?'none':'block';renderStats();renderWatch();
  abcHist();
 })}
 function renderStats(){
  $('abcStats').querySelector('tbody').innerHTML=ABC.fields.map((field,i)=>`
   <tr>
    <td id="abcStatLabel${i}">${escapeHtml(field.label)}</td>
-   <td><input class="abc-in" id="sp_${escapeHtml(field.key)}" aria-labelledby="abcStatLabel${i} abcPrevH" inputmode="decimal"></td>
-   <td><input class="abc-in" id="sc_${escapeHtml(field.key)}" aria-labelledby="abcStatLabel${i} abcCurH" inputmode="decimal"></td>
+   ${['sp_','sc_'].map((prefix,j)=>`<td><input class="abc-in" id="${prefix}${escapeHtml(field.key)}"
+    aria-labelledby="abcStatLabel${i} ${j?'abcCurH':'abcPrevH'}" aria-describedby="abcSrc${i}_${j}" inputmode="decimal">
+    <small id="abcSrc${i}_${j}"></small></td>`).join('')}
   </tr>`).join('');
 }
-// Keep manual edits and imported amounts with their reporting period in this session.
-function rememberStat(input){
- if(!ABC.period)return;
- if(!ABC.statsDrafts.has(ABC.period))ABC.statsDrafts.set(ABC.period,new Map());
- ABC.statsDrafts.get(ABC.period).set(input.id,input.value);
+const abcFiles={abcKhu:'khu',abcBhyt:'bhyt',abcNoi:'noi',abcDm:'dm'};
+const abcNumber=n=>n==null?'—':Number(n).toLocaleString('vi-VN',{maximumFractionDigits:6});
+const abcSigned=n=>n==null?'—':(n>0?'+':'')+abcNumber(n);
+const abcPct=n=>n==null?'—':Number(n).toLocaleString('vi-VN',{maximumFractionDigits:2})+'%';
+const abcMessage=msg=>`<div class="msg er" role="alert">${escapeHtml(msg)}</div>`;
+const abcWarnings=warnings=>(warnings||[]).map(w=>`<div class="abc-warn">${escapeHtml(w)}</div>`).join('');
+const abcLink=(name,label)=>`<a class="ghost" href="/api/abc/download?name=${encodeURIComponent(name)}" download>${escapeHtml(label)}</a>`;
+function abcInvalidate(){
+ ++ABC.revision;
+ ABC.preview=null;
+ $('abcApproval').hidden=true;
+ for(const id of ['abcProgress','abcPreview','abcOut','abcComments','abcExcelOut','abcCompareOut'])$(id).replaceChildren();
 }
-$('abcStats').addEventListener('input',event=>rememberStat(event.target));
-function fillStats(prefix,obj,imported){
- const draft=ABC.statsDrafts.get(ABC.period);
+function abcStatValid(input){
+ const n=pnum(input.value);
+ const valid=n===null||Number.isFinite(n)&&(!/_(bn_tay|bn_dong|hs_noitru)$/.test(input.id)||Number.isInteger(n));
+ input.setCustomValidity(valid?'':'Nhập số không âm. Số bệnh nhân và hồ sơ phải là số nguyên.');
+ input.setAttribute('aria-invalid',String(!valid));
+ return valid;
+}
+function abcManual(){
+ if(!ABC.statsDrafts.has(ABC.period))ABC.statsDrafts.set(ABC.period,new Map());
+ return ABC.statsDrafts.get(ABC.period);
+}
+$('abcStats').addEventListener('input',event=>{
+ const input=event.target;
+ if(!ABC.period)return;
+ abcManual().set(input.id,{value:input.value,stamp:++ABC.statEdit});
+ input.nextElementSibling.textContent=abcStatValid(input)?'Nhập tay':'Số không hợp lệ';
+ abcInvalidate();
+});
+function abcRefreshStats(){
+ const h=ABC.history||{}, latest=$('abcUseHistory').checked&&!$('abcPrev').files.length;
+ const prev=$('abcPrev').files.length?{}:latest?h.history_stats:h.prev_stats;
+ for(const field of ABC.fields){
+  for(const prefix of ['sc_','sp_']){
+   const key=prefix+field.key,input=$(key),manual=abcManual().get(key);
+   const saved=(prefix==='sc_'?h.cur_stats:prev)?.[field.key];
+   const val=ABC.imported.get(key)??saved;
+   input.disabled=!ABC.period;
+   input.value=manual?manual.value:val==null?'':Number(val).toLocaleString('vi-VN',{maximumFractionDigits:12});
+   const source=manual?'Nhập tay':ABC.imported.has(key)?'Bảng kinh phí':saved==null?'':prefix==='sp_'&&h.has_reference&&!latest?'Bản đã lưu':'Lịch sử';
+   input.nextElementSibling.textContent=abcStatValid(input)?source:'Số không hợp lệ';
+  }
+ }
+}
+function readStats(prefix){
+ const out={};
  for(const field of ABC.fields){
   const input=$(prefix+field.key);
-  if(!input || obj?.[field.key]==null || (!imported && draft?.has(input.id)))continue;
-  input.value=Math.round(obj[field.key]).toLocaleString('vi-VN');
-  if(imported)rememberStat(input);
+  if(!abcStatValid(input)){input.reportValidity();throw new Error('Kiểm tra số liệu kinh phí ở mục 2.')}
+  const n=pnum(input.value);
+  if(n!==null)out[field.key]=n;
+ }
+ return out;
+}
+function abcPeriod(previous=false){
+ let m=+$('abcM').value,y=+$('abcY').value;
+ if(!Number.isInteger(m)||m<1||m>12||!Number.isInteger(y)||y<2000||y>2100)return '';
+ if(previous&&--m===0){m=12;y--}
+ return m+'/'+y;
+}
+function abcReferenceChanged(){
+ abcInvalidate();
+ const h=ABC.history, file=$('abcPrev').files[0], latest=$('abcUseHistory').checked;
+ $('abcHistoryLabel').hidden=!h?.has_reference||!!file;
+ $('abcClearPrev').hidden=!file;
+ ABC.hasPrevious=!!file||!!(latest?h?.history_has_rows:h?.prev_has_rows);
+ const period=abcPeriod(true);
+ let text=!period?'Chọn đúng tháng và năm báo cáo.':ABC.historyPending?'Đang tải lịch sử…':
+  !h?'Chưa tải được lịch sử. Kiểm tra dữ liệu tháng trước trước khi xuất.':
+  h.has_reference&&!latest?'Đang dùng dữ liệu tham chiếu đã lưu cho báo cáo này. '+(h.reference_source||''):
+  ABC.hasPrevious?'Dùng lịch sử tháng '+period+' cho Word và Excel so sánh.':
+  'Chưa có danh mục tháng '+period+'. Chọn tệp của tháng đó nếu cần so sánh.';
+ if(file)text='Đối chiếu tháng '+period+' từ '+file.name+'. Kiểm tra riêng số liệu kinh phí ở mục 2.';
+ $('abcPrevHint').textContent=text;
+ abcRefreshStats();
+}
+async function abcHist(){
+ const period=abcPeriod(),seq=++ABC.historySeq;
+ if(ABC.period!==period){
+  const first=ABC.period===null;
+  ABC.period=period; ABC.history=null; ABC.imported.clear(); ++ABC.importSeq; ABC.importBusy=false;
+  if(!first)for(const id of [...Object.keys(abcFiles),'abcCur','abcPrev','abcStatsFile'])$(id).value='';
+  $('abcStatsFile').disabled=!period;$('abcClearStats').hidden=true;
+  $('abcStatsImportStatus').replaceChildren();$('abcUseHistory').checked=false;
+  $('abcCurH').textContent=period?'Tháng '+period:'Tháng này';
+  $('abcPrevH').textContent=period?'Tháng '+abcPeriod(true):'Tháng trước';
+  abcClearReview('current');abcClearReview('previous');
+  $('abcFourResult').textContent=$('abcUseFour').checked?'Chọn đủ bốn tệp để đối chiếu.':'Chọn tệp của tháng báo cáo.';
+  if(first&&($('abcCur').files.length||$('abcDm').files.length))abcInspectCurrent();
+  if(first&&$('abcPrev').files.length)abcInspectSource('previous');
+ }
+ ABC.historyPending=!!period;abcReferenceChanged();
+ if(!period)return;
+ try{
+  const h=await api('/api/abc/history?month='+$('abcM').value+'&year='+$('abcY').value);
+  if(seq!==ABC.historySeq||abcPeriod()!==period)return;
+  ABC.history=h.ok===false?null:h;
+ }catch{if(seq===ABC.historySeq)ABC.history=null}
+ finally{if(seq===ABC.historySeq){ABC.historyPending=false;abcReferenceChanged()}}
+}
+async function abcParseStats(){
+ const file=$('abcStatsFile').files[0],seq=++ABC.importSeq,stamp=ABC.statEdit;
+ const status=$('abcStatsImportStatus');
+ abcInvalidate();ABC.imported.clear();abcRefreshStats();ABC.importBusy=false;
+ $('abcClearStats').hidden=!file;status.replaceChildren();
+ if(!file||!abcPeriod())return;
+ const fd=new FormData();
+ fd.append('file',file);fd.append('month',$('abcM').value);fd.append('year',$('abcY').value);
+ ABC.importBusy=true;status.textContent='Đang đọc bảng kinh phí…';
+ try{
+  const r=await abcPost('parse-stats',fd);
+  if(seq!==ABC.importSeq)return;
+  const manual=abcManual(),values=new Map(),conflicts=[];
+  for(const [prefix,items] of [['sc_',r.cur],['sp_',r.prev]]){
+   for(const [key,value] of Object.entries(items||{})){
+    const id=prefix+key;
+    if(value==null||manual.get(id)?.stamp>stamp)continue;
+    if(manual.has(id))conflicts.push(id);
+    values.set(id,value);
+   }
+  }
+  if(conflicts.length&&confirm('Bảng kinh phí có '+conflicts.length+' ô đã nhập tay. Thay các ô này bằng số trong tệp?')){
+   for(const id of conflicts)manual.delete(id);
+  }
+  ABC.imported=values;abcRefreshStats();abcInvalidate();
+  const count=[...values.keys()].filter(k=>!manual.has(k)).length;
+  status.textContent='Đã điền '+count+' ô từ '+file.name+(r.cur_sheet?' · '+r.cur_sheet:'')+
+    (r.prev_sheet?' · Kỳ trước từ '+r.prev_sheet+'.':' · Không tìm thấy kinh phí đúng kỳ trước.')+' Các ô nhập trong lúc tải được giữ nguyên.';
+  status.insertAdjacentHTML('beforeend',abcWarnings(r.warnings));
+ }catch(e){if(seq===ABC.importSeq)status.innerHTML=abcMessage(e.message)}
+ finally{if(seq===ABC.importSeq)ABC.importBusy=false}
+}
+
+async function abcPost(path,body){
+ const r=await api('/api/abc/'+path,{method:'POST',body});
+ if(!r.ok)throw new Error(r.msg||'Chưa xử lý được tệp. Vui lòng kiểm tra lại dữ liệu.');
+ return r;
+}
+function abcFourFD(){
+ const data=new FormData();
+ for(const [id,key] of Object.entries(abcFiles)){
+  const file=$(id).files[0];
+  if(!file)return null;
+  data.append(key,file);
+ }
+ return data;
+}
+function abcToggleSource(){
+ const four=$('abcUseFour').checked;
+ $('abcFourInputs').hidden=!four;$('abcSingleInputs').hidden=four;
+ abcInspectCurrent();
+}
+function abcInspectFour(){return abcInspectCurrent()}
+function abcInspect(){return abcInspectCurrent()}
+function abcInspectCurrent(){return abcInspectSource('current')}
+function abcPrevChanged(){abcReferenceChanged();return abcInspectSource('previous')}
+function abcClearReview(side){
+ ABC[side]=null;
+ if(side==='previous'){
+  $('abcPrevStatus').replaceChildren();
+  $('abcPrevReviewLabel').hidden=$('abcPrevPeriodLabel').hidden=true;
+  $('abcPrevReviewAck').checked=$('abcPrevPeriodAck').checked=false;
+ }else{
+  $('abcReviewLabel').hidden=true;$('abcReviewAck').checked=false;
+  $('abcFourResult').replaceChildren();$('abcInfo').replaceChildren();
  }
 }
-function readStats(prefix){const o={};ABC.fields.forEach(f=>{const n=pnum($(prefix+f.key).value);if(n!=null)o[f.key]=n});return o}
-async function abcHist(){
- const month=+$('abcM').value, year=+$('abcY').value;
- const seq=++ABC.historySeq;
- const valid=Number.isInteger(month)&&month>=1&&month<=12&&Number.isInteger(year)&&year>=2000&&year<=2100;
- const period=valid?year+'-'+month:null;
- if(ABC.period!==period){
-  ABC.period=period;
-  const draft=ABC.statsDrafts.get(period);
-  for(const input of $('abcStats').querySelectorAll('input')){
-   input.value=draft?.get(input.id)??'';
-   input.disabled=!valid;
-  }
-  for(const id of ['abcOut','abcExcelOut','abcCompareOut','abcStatsImportStatus'])$(id).replaceChildren();
-  $('abcStatsFile').value='';
-  $('abcStatsFile').disabled=!valid;
-  $('abcPrevH').textContent='Tháng trước';
-  $('abcCurH').textContent=valid?'Tháng '+month+'/'+year:'Tháng này';
-  $('abcPrevHint').textContent=valid?'Đang tải lịch sử…':'Hãy chọn tháng và năm báo cáo.';
- }
- if(!valid)return;
- let r;
- try{
-  r=await api('/api/abc/history?month='+month+'&year='+year);
-  if(r.ok===false)throw new Error();
- }catch{
-  if(seq===ABC.historySeq)$('abcPrevHint').textContent='Chưa tải được lịch sử. Kiểm tra số liệu trước khi tạo báo cáo.';
+async function abcInspectSource(side){
+ abcInvalidate();abcClearReview(side);
+ const prev=side==='previous',four=!prev&&$('abcUseFour').checked;
+ const output=$(prev?'abcPrevStatus':'abcFourResult'),details=prev?output:$('abcInfo');
+ const file=$(prev?'abcPrev':'abcCur').files[0],fd=four?abcFourFD():new FormData();
+ if(!fd||(!four&&!file)){
+  if(!prev)output.textContent=four?'Chọn đủ bốn tệp để đối chiếu.':'Chọn tệp của tháng báo cáo.';
   return;
  }
- if(seq!==ABC.historySeq)return;
- $('abcPrevH').textContent='Tháng '+r.pm+'/'+r.py;
- $('abcPrevHint').innerHTML=r.prev_has_rows?`<span style="color:var(--ok)">✓ Đã có dữ liệu tháng ${r.pm}/${r.py} trong lịch sử, không cần chọn lại.</span>`:`Chưa có dữ liệu tháng ${r.pm}/${r.py}. Hãy chọn file ABC/VEN tháng ${r.pm} để có câu so sánh.`;
- fillStats('sp_',r.prev_stats,false);fillStats('sc_',r.cur_stats,false)}
-async function abcInspect(){const fl=$('abcCur').files[0];$('abcInfo').innerHTML='';if(!fl)return;const fd=new FormData();fd.append('file',fl);$('abcInfo').innerHTML='<div class="abc-hint">Đang đọc file...</div>';
- const r=await fetch('/api/abc/inspect',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- if(!r.ok){$('abcInfo').innerHTML=`<div class="msg er" style="margin-top:8px">${escapeHtml(r.msg)}</div>`;return}
- let h=`<div class="msg ok" style="margin-top:8px">Sheet “${escapeHtml(r.sheet)}”: <b>${f(r.rows)}</b> loại thuốc · tổng <b>${f(r.total)}</b> đồng · ${r.has_class?'có cột Phân hạng':'chưa có cột Phân hạng (sẽ tự phân hạng)'}</div>`;
- (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
- if(r.reviews?.length)h+=abcReviewHtml({reviews:r.reviews,raw_rows:r.raw_rows??r.rows,rows:r.rows,total:r.total});$('abcInfo').innerHTML=h;
- if(!r.has_class)document.querySelector('input[name=abcMode][value=calc]').checked=true}
-async function abcParseStats(){const period=ABC.period,fl=$('abcStatsFile').files[0],status=$('abcStatsImportStatus');if(!fl){status.textContent='';return;}const fd=new FormData();fd.append('file',fl);fd.append('month',$('abcM').value);
- status.textContent='Đang đọc bảng kinh phí...';
- const r=await fetch('/api/abc/parse-stats',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- if(period!==ABC.period || fl!==$('abcStatsFile').files[0])return;
- if(!r.ok){status.innerHTML=`<span style="color:var(--err)">Không import được: ${escapeHtml(r.msg||'Lỗi đọc Excel')}</span>`;return toast(r.msg||'Không đọc được bảng kinh phí');}
- fillStats('sc_',r.cur,true);fillStats('sp_',r.prev,true);
- status.innerHTML=`<span style="color:var(--ok)">✓ Đã import: ${escapeHtml(fl.name)} · các tháng có trong file: ${r.months.join(', ')}.</span> Kiểm tra các số liệu đã điền tại mục 2.`;
- toast('Đã nạp bảng so sánh kinh phí thuốc.','ok')}
+ if(!four)fd.append('file',file);
+ const period=abcPeriod(prev),check={ready:false};
+ ABC[side]=check;
+ output.textContent='Đang kiểm tra dữ liệu…';
+ try{
+  const r=await abcPost(four?'inspect-four':'inspect',fd);
+  if(ABC[side]!==check)return;
+  const actual=r.period?Number(r.period.month)+'/'+r.period.year:'';
+  if(actual&&actual!==period)throw new Error('Tệp ghi tháng '+actual+'. Hãy chọn tệp tháng '+period+'.');
+  output.replaceChildren();
+  if(!prev&&r.has_class===false)document.querySelector('[name=abcMode][value=calc]').checked=true;
+  if(prev&&!actual){
+   $('abcPrevPeriodLabel').querySelector('span').textContent='Không tìm thấy kỳ trong tệp. Tôi xác nhận tệp này thuộc tháng '+period+'.';
+   $('abcPrevPeriodLabel').hidden=false;
+  }
+  abcReview(details,r,period,prev);
+  $(prev?'abcPrevReviewLabel':'abcReviewLabel').hidden=!r.review_id;
+  Object.assign(check,{ready:true,id:r.review_id,hasClass:r.has_class});
+ }catch(e){
+  if(ABC[side]===check){check.error=e.message;output.innerHTML=abcMessage(e.message)}
+ }
+}
+function abcTable(head,body){
+ return `<div class="tw" tabindex="0"><table class="abc-data"><thead><tr>${head.map(label=>`<th scope="col">${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const abcTextCell=v=>`<td>${escapeHtml(v??'—')}</td>`;
+const abcMoney=v=>`<td class="n">${abcNumber(v)}</td>`;
+// Keep the table small even for large source registers. Only the visible page is rendered.
+function abcList(root,headers,renderRow){
+ root.innerHTML='<div data-table></div><div class="abc-tools"><button type="button" class="ghost" data-prev>Trang trước</button><span role="status"></span><button type="button" class="ghost" data-next>Trang sau</button></div>';
+ const before=root.querySelector('[data-prev]'),after=root.querySelector('[data-next]'),table=root.querySelector('[data-table]');
+ let rows=[],offset=0;
+ const size=40;
+ function draw(){
+  table.innerHTML=rows.length?abcTable(headers,rows.slice(offset,offset+size).map(renderRow).join('')):'Không có dòng phù hợp.';
+  before.hidden=after.hidden=rows.length<=size;before.disabled=offset===0;after.disabled=offset+size>=rows.length;
+  root.querySelector('[role=status]').textContent=rows.length?`${f(offset+1)}–${f(Math.min(rows.length,offset+size))} / ${f(rows.length)} dòng`:'';
+ }
+ before.onclick=()=>{offset-=size;draw()};
+ after.onclick=()=>{offset+=size;draw()};
+ return items=>{rows=items;offset=0;draw()};
+}
+function abcReview(root,r,period,prev){
+ const sources=Object.entries(r.sources||{}),reviews=r.reviews||[];
+ const title=prev?'Tháng trước':'Tháng báo cáo';
+ root.innerHTML=`<div class="abc-headline"><b>${title} ${escapeHtml(period)}</b><strong>${abcNumber(r.total)} đồng</strong>${f(r.rows)} mặt hàng · ${f(reviews.length)} cảnh báo</div>`;
+ if(r.sheet)root.insertAdjacentHTML('beforeend',`<p class="abc-hint">Trang ${escapeHtml(r.sheet)} · ${r.has_class?'Có phân hạng ABC':'Tự phân hạng ABC'}${r.period?'':' · Tệp không ghi kỳ, hãy kiểm tra lại tháng.'}</p>`);
+ if(sources.length){
+  const rows=sources.map(([name,s],i)=>{
+   const count=reviews.filter(x=>x.source===name).length;
+   const excluded=s.unknown?(s.excluded?abcNumber(s.excluded)+' + chưa rõ':'Chưa xác định'):abcNumber(s.excluded??0);
+   const link=count?`<button type="button" data-source="${i}" aria-label="Xem ${count} cảnh báo ${escapeHtml(name)}">${excluded} · ${f(count)} cảnh báo</button>`:excluded;
+   return `<tr>${abcTextCell(name)}${[s.rows,s.invalid,s.total].map(abcMoney).join('')}<td class="n">${link}</td>${abcMoney(s.unknown??0)}</tr>`;
+  });
+  root.insertAdjacentHTML('beforeend',abcTable(['Nguồn','Đã tính','Loại','Đã tính (đ)','Ngoài tổng (đ)','Chưa rõ tiền'],rows.join('')));
+ }
+ if(r.temporary_ven_total)root.insertAdjacentHTML('beforeend',`<div class="abc-warn">Tạm xếp VEN E cho ${abcNumber(r.temporary_ven_total)} đồng. Kiểm tra trước khi xác nhận.</div>`);
+ root.insertAdjacentHTML('beforeend',abcWarnings((r.warnings||[]).filter(w=>!r.temporary_ven_total||!w.startsWith('Tạm tính VEN E'))));
+ if(!reviews.length)return;
+ const details=document.createElement('details');root.append(details);
+ const names=[...new Set(reviews.map(x=>x.source))];
+ details.innerHTML=`<summary>Đối chiếu ${f(reviews.length)} cảnh báo theo dòng gốc</summary>
+  <div class="abc-tools"><select aria-label="Nguồn cần đối chiếu"><option value="">Tất cả nguồn</option>${names.map(name=>`<option>${escapeHtml(name)}</option>`).join('')}</select>
+  <input type="search" class="abc-in" aria-label="Tìm cảnh báo" placeholder="Mã, tên thuốc hoặc lý do"></div><div data-list></div>`;
+ const show=abcList(details.querySelector('[data-list]'),['Nguồn','Dòng','Mã dược','Tên gốc','Hàm lượng','Quy cách','Số tiền (đ)','Tình trạng','Ghi chú'],
+  x=>`<tr>${[x.source,x.row,x.ma,x.ten,x.hl,x.qc].map(abcTextCell).join('')}${x.amount==null?abcTextCell('Chưa xác định'):abcMoney(x.amount)}${abcTextCell(x.status)}${abcTextCell(x.note)}</tr>`);
+ const sel=details.querySelector('select'),q=details.querySelector('input');
+ function filter(){
+  show(reviews.filter(x=>(!sel.value||x.source===sel.value)&&abcMatch(q.value,x.ma,x.ten,x.hl,x.qc,x.status,x.note)));
+ }
+ sel.onchange=q.oninput=filter;filter();
+ for(const button of root.querySelectorAll('[data-source]'))button.onclick=()=>{
+  details.open=true;sel.value=sources[button.dataset.source][0];q.value='';filter();sel.focus();
+ };
+}
+const abcFold=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/đ/g,'d').trim();
+const abcMatch=(query,...fields)=>!query||abcFold(fields.join(' ')).includes(abcFold(query));
+function abcMatrix(root,S,rows,archive=false){
+ const unit=archive?'mặt hàng-tháng':'mặt hàng';
+ const cells=['AV','AE','AN','BV','BE','BN','CV','CE','CN'];
+ function chip(k,entry){
+  const label=k.length===2&&cells.includes(k)?k:'Nhóm '+k;
+  return `<button type="button" data-filter="${k}" aria-pressed="false"><b>${label}</b>
+   <small>${f(entry.n)} ${unit}</small><span>${abcNumber(entry.v)} đ</span><small>${abcPct(entry.pv)}</small></button>`;
+ }
+ const breakdown=[...Object.entries(S.abc),...Object.entries(S.ven)].map(([label,s])=>
+  `<tr>${abcTextCell(label)}${abcMoney(s.n)}<td class="n">${abcPct(S.n?100*s.n/S.n:0)}</td>${abcMoney(s.v)}<td class="n">${abcPct(s.pv)}</td></tr>`).join('');
+ root.innerHTML=`<div class="abc-headline"><strong>${abcNumber(S.total)} đồng</strong>${f(S.n)} ${unit} · AN ${f(S.cells.AN.n)} · AV ${f(S.cells.AV.n)}</div>
+  ${S.method?`<div class="abc-hint">${escapeHtml(S.method)}</div>`:''}
+  <details><summary>Tỷ lệ thực tế theo hạng ABC và phân loại VEN</summary>${abcTable(['Hạng','Số lượng','Tỷ lệ số lượng','Chi phí (đ)','Tỷ lệ chi phí'],breakdown)}</details>
+  <h3>Ma trận ABC/VEN</h3>
+  ${S.abc.A.v?`<div class="abc-note">Trong kinh phí hạng A, AN chiếm <b>${abcPct(100*S.cells.AN.v/S.abc.A.v)}</b> và AV chiếm <b>${abcPct(100*S.cells.AV.v/S.abc.A.v)}</b>.</div>`:''}
+  <div class="abc-hint">Chọn một ô để xem danh sách thuốc và tỷ trọng trên tổng kinh phí. Chọn lại để bỏ lọc.</div>
+  <div class="abc-matrix">${cells.map(k=>chip(k,S.cells[k])).join('')}</div>
+  <div class="abc-group">${['I','II','III'].map(k=>chip(k,S.mat[k])).join('')}</div>
+  <div class="abc-tools"><select aria-label="Lọc phân hạng"><option value="">Tất cả mặt hàng</option>
+   ${[...cells,'A','B','C','V','E','N','I','II','III'].map(k=>`<option value="${k}">Nhóm ${k}</option>`).join('')}
+   </select><input type="search" class="abc-in" aria-label="Tìm trong ma trận" placeholder="Mã, tên hoặc hoạt chất"></div>
+  <div data-list></div>`;
+ const headings=['Mã dược','Thuốc','Hàm lượng','Quy cách','Hoạt chất','ĐVT','ABC/VEN','Nhóm','Số lượng','Đơn giá (đ)','Chi phí (đ)'];
+ if(archive)headings.unshift('Kỳ');
+ const show=abcList(root.querySelector('[data-list]'),headings,x=>`<tr>${archive?abcTextCell(x.month+'/'+x.year):''}${[x.ma,x.ten,x.hl,x.qc,x.hc,x.dvt,x.hang+x.ven,x.nhom].map(abcTextCell).join('')}${[x.sl||null,x.gia||null,x.tt].map(abcMoney).join('')}</tr>`);
+ const select=root.querySelector('select'),query=root.querySelector('input'),buttons=root.querySelectorAll('[data-filter]');
+ function filter(){
+  const k=select.value;
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.filter===k));
+  show(rows.filter(x=>(!k||[x.hang+x.ven,x.nhom,x.hang,x.ven].includes(k))&&abcMatch(query.value,x.ma,x.ten,x.hc,x.hl,x.qc)));
+ }
+ select.onchange=query.oninput=filter;
+ for(const button of buttons)button.onclick=()=>{select.value=select.value===button.dataset.filter?'':button.dataset.filter;filter()};
+ filter();
+}
+function abcComparison(root,s){
+ const rows=s.details;
+ root.innerHTML=`<h3>Biến động chi phí · ${abcPeriod(true)} → ${abcPeriod()}</h3>
+  <div class="abc-headline"><strong>${abcSigned(s.delta)} đồng</strong>${abcPct(s.delta_pct)} · ${f(s.prev_n)} → ${f(s.cur_n)} mặt hàng</div>
+  <div class="abc-note">Thuốc mới ${f(s.new_drugs)} · Ngừng dùng ${f(s.stopped_drugs)} · Đổi hạng ABC ${f(s.abc_changes)} · Đổi VEN ${f(s.ven_changes??0)} · Chưa đối chiếu ${f(s.uncertain_pairs)}</div>
+  <div class="abc-hint">Do số lượng <b>${abcSigned(s.qty_effect)} đ</b> · Do đơn giá <b>${abcSigned(s.price_effect)} đ</b> · Khác hoặc chưa tách được <b>${abcSigned(s.other_effect)} đ</b></div>
+  <div class="abc-tools">
+   <select aria-label="Lọc biến động">
+    <option value="all">Biến động lớn nhất</option><option value="up">Tăng chi lớn nhất</option>
+    <option value="down">Giảm chi lớn nhất</option><option value="ven">Đổi VEN</option>
+    <option value="abc">Đổi hạng ABC</option><option value="pending">Chưa đối chiếu</option>
+   </select>
+   <input type="search" class="abc-in" placeholder="Tìm theo mã hoặc tên" aria-label="Tìm thuốc trong so sánh">
+  </div>
+  <p class="abc-hint">Các khoản do lượng và do giá tính bằng đồng. Dấu — cho biết chưa đủ dữ liệu để tách riêng.</p><div data-list></div>`;
+ const select=root.querySelector('select'),query=root.querySelector('input');
+ const show=abcList(root.querySelector('[data-list]'),['Mã dược','Thuốc','Hàm lượng','Quy cách','ĐVT','Trạng thái','ABC','VEN','Kỳ trước (đ)','Kỳ này (đ)','Chênh lệch (đ)','Do lượng (đ)','Do giá (đ)','SL trước','SL này','Giá trước','Giá này'],
+  x=>`<tr>${[x.ma,x.ten,x.hl,x.qc,x.dvt,x.status,(x.prev_abc||'—')+' → '+(x.cur_abc||'—'),(x.prev_ven||'—')+' → '+(x.cur_ven||'—')].map(abcTextCell).join('')}${[x.prev_tt,x.cur_tt,x.diff,x.qty_effect,x.price_effect,x.prev_sl,x.cur_sl,x.prev_price,x.cur_price].map(abcMoney).join('')}</tr>`);
+ const changed=(a,b)=>a&&b&&a!==b;
+ const tests={all:()=>true,up:x=>x.diff>0,down:x=>x.diff<0,ven:x=>changed(x.prev_ven,x.cur_ven),abc:x=>changed(x.prev_abc,x.cur_abc),pending:x=>x.status.startsWith('Chưa đối chiếu')};
+ function filter(){
+  show(rows.filter(x=>tests[select.value](x)&&abcMatch(query.value,x.ma,x.ten,x.hl,x.qc)).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)));
+ }
+ select.onchange=query.oninput=filter;filter();
+}
+function abcResetComments(restore=true){
+ if(!ABC.preview)return;
+ const comments=restore&&ABC.preview.automatic_comments||ABC.preview.comments;
+ $('abcComments').innerHTML=comments.map((x,i)=>`<label>${escapeHtml(x.title)}<textarea id="abcComment${i}" rows="${Math.min(10,Math.max(3,Math.ceil(x.text.length/85)))}">${escapeHtml(x.text)}</textarea></label>`).join('');
+ $('abcOut').replaceChildren();
+}
+function abcPreviewReport(r){
+ const view=$('abcPreview');
+ view.innerHTML=`<h3>Tháng ${abcPeriod()} · Xem trước báo cáo</h3>${abcWarnings(r.warnings)}<div data-matrix></div><div data-compare></div>`;
+ abcMatrix(view.querySelector('[data-matrix]'),r.summary,r.rows);
+ if(r.comparison)abcComparison(view.querySelector('[data-compare]'),r.comparison);
+ ABC.preview=r;
+ const sources=($('abcUseFour').checked?Object.keys(abcFiles):['abcCur']).map(id=>$(id).files[0].name);
+ const prev=$('abcPrev').files[0]?.name||r.summary.prev_src||'Chưa có dữ liệu tháng trước';
+ $('abcApprovalSource').textContent='Tháng '+abcPeriod()+' · '+sources.join(', ')+' · Đối chiếu '+prev;
+ abcResetComments(false);$('abcApproval').hidden=false;
+}
+function abcOpenArchive(){
+ const panel=$('abcArchive');
+ $('abcArchiveYear').value=$('abcY').value;
+ if(panel.open)abcLoadArchive();else panel.open=true;
+ panel.scrollIntoView({block:'start'});panel.querySelector('summary').focus();
+}
+function abcArchiveOptions(){
+ const kind=$('abcArchiveKind').value;
+ $('abcArchivePartLabel').hidden=kind==='year';
+ $('abcArchivePartLabel').querySelector('span').textContent=kind==='quarter'?'Quý':'Tháng';
+ $('abcArchivePart').replaceChildren(...Array.from({length:kind==='quarter'?4:12},(_,i)=>new Option(i+1,i+1)));
+ $('abcArchivePart').value=kind==='quarter'?Math.ceil(+$('abcM').value/3):$('abcM').value;
+}
+async function abcLoadArchive(){
+ const seq=++ABC.archiveSeq,status=$('abcArchiveStatus'),out=$('abcArchiveOut');
+ out.replaceChildren();
+ const year=+$('abcArchiveYear').value,kind=$('abcArchiveKind').value;
+ if(!Number.isInteger(year)||year<2000||year>2100){status.textContent='Chọn năm từ 2000 đến 2100.';return}
+ const params=new URLSearchParams({year});
+ if(kind!=='year')params.set(kind,$('abcArchivePart').value);
+ status.textContent='Đang đọc lịch sử…';
+ try{
+  const r=await api('/api/abc/archive?'+params);
+  if(seq!==ABC.archiveSeq)return;
+  if(r.ok===false)throw new Error(r.msg);
+  if(!r.periods?.length){status.textContent='Chưa có báo cáo đã lưu trong khoảng thời gian này.';return}
+  status.textContent='Đã lưu '+r.periods.length+' tháng. Mỗi mặt hàng được tính riêng cho từng tháng có sử dụng.';
+  out.innerHTML=abcTable(['Tháng','Mặt hàng','Chi phí (đ)','Lưu lúc','Cách phân hạng','Báo cáo'],r.periods.map(p=>
+   `<tr>${abcTextCell(p.month+'/'+p.year)}${abcMoney(p.n)}${abcMoney(p.total)}${abcTextCell((p.saved||'').replace('T',' '))}${abcTextCell(p.method)}<td>${p.name?abcLink(p.name,'Tải Word'):'—'}</td></tr>`).join(''))+'<div data-matrix></div>';
+  if(r.summary)abcMatrix(out.querySelector('[data-matrix]'),r.summary,r.rows,true);
+ }catch(e){if(seq===ABC.archiveSeq)status.innerHTML=abcMessage(e.message)}
+}
 function renderWatch(){
  $('abcWatch').querySelector('tbody').innerHTML=ABC.watch.map((w,i)=>`
   <tr data-i="${i}">
@@ -1277,73 +1656,122 @@ function renderWatch(){
   </tr>`).join('');
 }
 function readWatch(){return [...$('abcWatch').querySelectorAll('tbody tr')].map(tr=>{const c=tr.querySelectorAll('input,select'),base=ABC.watch[+tr.dataset.i]||{};return {id:base.id,on:c[0].checked,title:c[1].value,kw:c[2].value.split(',').map(x=>x.trim()).filter(Boolean),mode:c[3].value,summary:c[4].value}})}
-function watchAdd(){ABC.watch=readWatch();ABC.watch.push({on:true,title:'Tình hình sử dụng ...:',kw:[],mode:'detail',summary:'Tình hình sử dụng thuốc hoạt chất ...'});renderWatch()}
-function watchDel(i){ABC.watch=readWatch();ABC.watch.splice(i,1);renderWatch()}
-async function watchSave(){const r=await post('/api/abc/watch',{watch:readWatch()});if(r.ok){ABC.watch=r.watch;renderWatch();toast('Đã lưu danh sách hoạt chất theo dõi','ok')}else toast(r.msg)}
-async function watchReset(){if(!confirm('Khôi phục danh sách hoạt chất mặc định?'))return;const r=await post('/api/abc/watch',{reset:true});if(r.ok){ABC.watch=r.watch;renderWatch()}}
-async function abcExportMonth(){
+function watchAdd(){
+ abcInvalidate();ABC.watch=readWatch();
+ ABC.watch.push({on:true,title:'',kw:[],mode:'detail',summary:''});renderWatch();
+ $('abcWatch').querySelector('tbody tr:last-child input[type=text]').focus();
+}
+function watchDel(index){abcInvalidate();ABC.watch=readWatch();ABC.watch.splice(index,1);renderWatch()}
+async function watchSave(reset=false){
+ if(reset&&!confirm('Khôi phục danh sách hoạt chất mặc định?'))return;
+ if(ABC.watchBusy)return;
+ ABC.watchBusy=true;
+ const snapshot=JSON.stringify(readWatch());
+ try{
+  const r=await post('/api/abc/watch',reset?{reset:true}:{watch:JSON.parse(snapshot)});
+  if(!r.ok)throw new Error(r.msg);
+  if(snapshot===JSON.stringify(readWatch())){abcInvalidate();ABC.watch=r.watch;renderWatch()}
+  toast('Đã lưu danh sách hoạt chất theo dõi.','ok');
+ }catch(e){toast(e.message,'er')}
+ finally{ABC.watchBusy=false}
+}
+function watchReset(){return watchSave(true)}
+function abcRequire(field,message){
+ $(field).focus();throw new Error(message);
+}
+function abcApproval(fd,prev){
+ const check=prev?ABC.previous:ABC.current,period=abcPeriod(prev);
+ if(!check)throw new Error('Hãy chọn đủ tệp đầu vào của tháng '+period+'.');
+ if(!check.ready)throw new Error(check.error||'Đang đối chiếu tệp tháng '+period+'. Vui lòng chờ.');
+ if(check.id){
+  const id=prev?'abcPrevReviewAck':'abcReviewAck';
+  if(!$(id).checked)abcRequire(id,'Hãy xác nhận các cảnh báo tháng '+period+' ở mục 1.');
+  fd.append(prev?'prev_review_id':'review_id',check.id);
+ }
+}
+function abcRequest(action){
+ if(!abcPeriod()||ABC.period!==abcPeriod())abcRequire('abcM','Chọn đúng tháng và năm báo cáo.');
+ if(!ABC.loaded||ABC.historyPending)throw new Error('Đang đọc lịch sử. Vui lòng chờ.');
  const four=$('abcUseFour').checked;
- const m=+$('abcM').value,y=+$('abcY').value;
- if(!Number.isInteger(m)||!Number.isInteger(y)||!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng và năm báo cáo.');
  const fd=four?abcFourFD():new FormData();
- if(!fd)return toast('Vui lòng chọn đủ 4 file xuất và danh mục.');
- if(!four){const cur=$('abcCur').files[0];if(!cur)return toast('Chưa chọn file ABC/VEN của tháng.');fd.append('cur',cur);}
+ if(!fd)throw new Error('Hãy chọn đủ bốn tệp của tháng báo cáo.');
+ abcApproval(fd,false);
+ if(!four)fd.append('cur',$('abcCur').files[0]);
  fd.append('four',four?'1':'0');
- fd.append('opts',JSON.stringify({month:m,year:y,mode:document.querySelector('input[name=abcMode]:checked').value,a:+$('abcA').value,b:+$('abcB').value}));
- const btn=$('abcExcelGo');btn.disabled=true;btn.textContent='Đang tạo Excel...';$('abcExcelOut').textContent='';
- const r=await fetch('/api/abc/export-month',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- btn.disabled=false;btn.textContent='Xuất dữ liệu ABC/VEN tháng (.xlsx)';
- if(m!==+$('abcM').value||y!==+$('abcY').value)return;
- if(!r.ok){$('abcExcelOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Lỗi xuất Excel')}</div>`;return;}
- let h=`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${f(r.rows)} mặt hàng.</div>`;
- h+=`<div class="bar" style="margin:10px 0"><button class="go" onclick="location='/api/abc/download?name='+encodeURIComponent('${r.name}')">Tải Excel tháng ${m}/${y} (.xlsx)</button></div>`;
- (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
- if(r.reviews)h+=`<div class="abc-hint">Có ${r.reviews} dòng tự dò/chưa khớp: xem sheet 'Canh_bao_can_kiem_tra' trong Excel.</div>`;
- $('abcExcelOut').innerHTML=h;
+ const opts={month:+$('abcM').value,year:+$('abcY').value,a:+$('abcA').value,b:+$('abcB').value,
+  mode:document.querySelector('[name=abcMode]:checked').value,use_history:$('abcUseHistory').checked};
+ if(!(0<opts.a&&opts.a<opts.b&&opts.b<=100))abcRequire('abcA','Mục tiêu A phải dương và nhỏ hơn mục tiêu A + B, tối đa 100%.');
+ if(action!=='excel'&&$('abcPrev').files.length){
+  abcApproval(fd,true);
+  if(!$('abcPrevPeriodLabel').hidden&&!$('abcPrevPeriodAck').checked)abcRequire('abcPrevPeriodAck','Hãy xác nhận kỳ của tệp tháng trước ở mục 1.');
+  opts.confirm_prev_period=$('abcPrevPeriodAck').checked;
+  fd.append('prev',$('abcPrev').files[0]);
+ }
+ if(action==='compare'&&!ABC.hasPrevious)abcRequire('abcPrev','Chọn tệp tháng '+abcPeriod(true)+' để so sánh.');
+ if(action==='preview'||action==='word'){
+  if(ABC.importBusy||ABC.watchBusy)throw new Error('Vui lòng chờ xử lý số liệu và danh sách theo dõi.');
+  opts.stats=readStats('sc_');opts.pstats=readStats('sp_');opts.watch=readWatch();
+  if(action==='word'){
+   if(!ABC.preview)throw new Error('Hãy xem trước báo cáo và kiểm tra lại nhận xét.');
+   opts.preview_id=ABC.preview.preview_id;
+   opts.edits=Object.fromEntries(ABC.preview.comments.map((x,i)=>[x.key,$('abcComment'+i).value]));
+  }
+ }
+ fd.append('opts',JSON.stringify(opts));return fd;
 }
-function abcPrevChanged(){
- const f=$('abcPrev').files[0];$('abcPrevStatus').innerHTML=f?
- `<div class="msg ok" style="margin-top:8px">Đã chọn file tháng trước: <b>${escapeHtml(f.name)}</b>. Bấm “So sánh với tháng trước” để xem kết quả.</div>`:'';
+async function abcAction(action){
+ if(ABC.busy)return;
+ const paths={preview:'preview',excel:'export-month',compare:'compare-month',word:$('abcUseFour').checked?'generate-four':'generate'};
+ const output=$({preview:'abcPreview',excel:'abcExcelOut',compare:'abcCompareOut',word:'abcOut'}[action]);
+ const busy=action==='word'?output:$('abcProgress');
+ let fd;
+ try{fd=abcRequest(action)}catch(e){busy.innerHTML=abcMessage(e.message);toast(e.message,'er');return}
+ if(action==='preview'&&ABC.preview&&ABC.preview.comments.some((x,i)=>$('abcComment'+i).value!==x.text)
+    &&!confirm('Xem trước lại sẽ thay nhận xét đang chỉnh. Tiếp tục?'))return;
+ const revision=ABC.revision,buttons=['abcPreviewGo','abcExcelGo','abcCompareGo','abcGo'];
+ ABC.busy=true;buttons.forEach(id=>$(id).disabled=true);
+ if(action==='preview'){$('abcApproval').hidden=true;ABC.preview=null}
+ if(action==='word')$('abcMain').inert=true;
+ output.replaceChildren();
+ busy.innerHTML='<div class="abc-note">Đang xử lý báo cáo tháng '+abcPeriod()+'…</div>';
+ try{
+  const r=await abcPost(paths[action],fd);
+  if(revision!==ABC.revision)return;
+  busy.replaceChildren();
+  if(action==='preview'){abcPreviewReport(r);return}
+  const label={excel:'Tải Excel tháng',compare:'Tải bảng so sánh',word:'Tải Word'}[action];
+  output.innerHTML=`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${abcNumber(r.total??r.summary?.cur_total??r.summary?.total)} đồng</div>
+   <div class="abc-actions">${abcLink(r.name,label+' '+abcPeriod())}</div>`;
+  if(action==='word'){
+   const open=document.createElement('button');open.className='ghost';open.textContent='Mở bằng Word';
+   open.onclick=async()=>{try{const res=await post('/api/abc/open',{name:r.name});if(!res.ok)toast(res.msg,'er')}catch(e){toast(e.message,'er')}};
+   output.querySelector('.abc-actions').append(open);
+   output.insertAdjacentHTML('beforeend','<div class="abc-hint">Đã lưu danh mục, số liệu và nhận xét đã duyệt vào lịch sử của tháng này.</div>');
+   if(r.history){
+    ABC.history=r.history;
+    $('abcHistoryLabel').hidden=!r.history.has_reference||!!$('abcPrev').files.length;
+   }
+   if($('abcArchive').open)abcLoadArchive();
+  }
+  if(action==='compare'){
+   const details=document.createElement('details');output.append(details);
+   details.innerHTML=`<summary>So sánh ${escapeHtml(r.prev_src)} · ${abcSigned(r.summary.delta)} đồng · Xem 15 biến động lớn nhất</summary><div></div>`;
+   abcComparison(details.querySelector('div'),{...r.summary,details:r.top});
+  }
+  if(action!=='word')output.insertAdjacentHTML('beforeend',abcWarnings(r.warnings));
+ }catch(e){if(revision===ABC.revision)busy.innerHTML=abcMessage(e.message)}
+ finally{
+  ABC.busy=false;buttons.forEach(id=>$(id).disabled=false);
+  if(action==='word'){$('abcMain').inert=false;$('abcGo').focus({preventScroll:true})}
+ }
 }
-async function abcCompareMonth(){
- const file=$('abcPrev').files[0];if(!file)return toast('Chọn Excel tháng trước do PharmaDesk xuất.');
- const four=$('abcUseFour').checked,m=+$('abcM').value,y=+$('abcY').value;
- if(!Number.isInteger(m)||!Number.isInteger(y)||!(m>=1&&m<=12&&y>=2000&&y<=2100))return toast('Chọn đúng tháng/năm báo cáo.');
- const fd=four?abcFourFD():new FormData();if(!fd)return toast('Hãy chọn đủ 4 file tháng hiện tại.');
- if(!four){const cur=$('abcCur').files[0];if(!cur)return toast('Chưa có Excel tháng hiện tại.');fd.append('cur',cur);}
- fd.append('prev',file);fd.append('four',four?'1':'0');
- fd.append('opts',JSON.stringify({month:m,year:y,mode:document.querySelector('input[name=abcMode]:checked').value,a:+$('abcA').value,b:+$('abcB').value}));
- const btn=$('abcCompareGo');btn.disabled=true;btn.textContent='Đang đối chiếu...';$('abcCompareOut').textContent='';
- const r=await fetch('/api/abc/compare-month',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- btn.disabled=false;btn.textContent='So sánh với tháng trước (.xlsx)';
- if(m!==+$('abcM').value||y!==+$('abcY').value)return;
- if(!r.ok){$('abcCompareOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Không đọc được hai tháng')}</div>`;return;}
- const s=r.summary,delta=(s.delta>=0?'+':'')+f(s.delta),pct=s.delta_pct==null?'—':s.delta_pct.toFixed(2).replace('.',',')+'%';
- let h=`<div class="msg ok">Đã so sánh tháng trước với tháng ${m}/${y}: <b>${f(s.prev_n)} → ${f(s.cur_n)}</b> mặt hàng · Chênh lệch chi phí <b>${delta} đồng (${pct})</b>.</div>`;
- h+=`<div class="abc-hint">Thuốc mới: <b>${s.new_drugs}</b> · Không còn sử dụng: <b>${s.stopped_drugs}</b> · Chuyển nhóm ABC: <b>${s.abc_changes}</b> · Chưa đối chiếu quy cách: <b>${s.uncertain_pairs||0}</b>. Đối chiếu theo Tên thuốc + Hàm lượng + Quy cách. File tháng cũ thiếu quy cách cần kiểm tra.</div>`;
- h+=`<div class="bar" style="margin:10px 0"><button class="go" onclick="location='/api/abc/download?name='+encodeURIComponent('${r.name}')">Tải bảng so sánh 2 tháng (.xlsx)</button></div>`;
- h+=`<details><summary>Xem 15 thuốc có biến động chi phí lớn nhất</summary><div class="tw"><table><thead><tr><th>Tên thuốc / Hàm lượng / Quy cách</th><th>ABC trước → này</th><th class="n">Chi phí trước</th><th class="n">Chi phí này</th><th class="n">Chênh lệch</th><th>Trạng thái</th></tr></thead><tbody>`;
- h+=r.top.map(x=>`<tr><td>${escapeHtml(x.ten)} ${escapeHtml(x.hl)} · ${escapeHtml(x.qc||"Chưa có quy cách")}</td><td>${escapeHtml(x.prev_abc||'—')} → ${escapeHtml(x.cur_abc||'—')}</td><td class="n">${f(x.prev_tt)}</td><td class="n">${f(x.cur_tt)}</td><td class="n">${f(x.diff)}</td><td>${escapeHtml(x.status)}</td></tr>`).join('')+'</tbody></table></div></details>';
- (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
- $('abcCompareOut').innerHTML=h;
-}
-async function abcRun(){const four=$('abcUseFour').checked;const cur=four?null:$('abcCur').files[0];if(!four&&!cur)return toast('Chưa chọn file Excel ABC/VEN của tháng báo cáo.');
- const m=+$('abcM').value,y=+$('abcY').value;if(!Number.isInteger(m)||m<1||m>12||!Number.isInteger(y)||y<2000||y>2100)return toast('Nhập tháng (1–12) và năm báo cáo (2000–2100).');
- const fd=four?abcFourFD():new FormData();if(!fd)return toast('Vui lòng chọn đủ 4 file xuất và danh mục.');if(!four)fd.append('cur',cur);const pv=$('abcPrev').files[0];if(pv)fd.append('prev',pv);
- fd.append('opts',JSON.stringify({month:m,year:y,mode:document.querySelector('input[name=abcMode]:checked').value,a:+$('abcA').value,b:+$('abcB').value,stats:readStats('sc_'),pstats:readStats('sp_'),watch:readWatch()}));
- $('abcGo').disabled=true;$('abcGo').textContent='Đang tạo báo cáo...';$('abcOut').innerHTML='';
- const r=await fetch(four?'/api/abc/generate-four':'/api/abc/generate',{method:'POST',body:fd}).then(x=>x.json()).catch(e=>({ok:false,msg:String(e)}));
- $('abcGo').disabled=false;$('abcGo').textContent='Tạo báo cáo ABC/VEN (.docx)';
- if(m!==+$('abcM').value||y!==+$('abcY').value)return;
- if(!r.ok){$('abcOut').innerHTML=`<div class="msg er">${escapeHtml(r.msg||'Có lỗi khi tạo báo cáo')}</div>`;return}
- const S=r.summary,row=(k,o,u)=>`<tr><td>${k}</td><td class="n">${f(o.n)}</td><td class="n">${o.pv.toFixed(2).replace('.',',')}%</td><td class="n">${f(o.v)}</td></tr>`;
- let h=`<div class="msg ok">Đã tạo <b>${escapeHtml(r.name)}</b> · ${S.method}${S.prev_src?' · so sánh với '+escapeHtml(S.prev_src):' · chưa có dữ liệu tháng trước'}</div>`;
- (r.warnings||[]).forEach(w=>h+=`<div class="abc-warn">${escapeHtml(w)}</div>`);
- h+=`<div class="bar" style="margin:14px 0"><button class="ghost" onclick="location='/api/abc/download?name='+encodeURIComponent('${r.name}')">Tải file Word</button><button class="ghost" onclick="post('/api/abc/open',{name:'${r.name}'}).then(x=>{if(!x.ok)toast(x.msg)})">Mở bằng Word / thư mục</button></div>`;
- h+=`<div class="stats"><div class="stat"><small>Số loại thuốc</small><div>${f(S.n)}</div></div><div class="stat"><small>Tổng giá trị (đồng)</small><div style="font-size:18px">${f(S.total)}</div></div><div class="stat"><small>Hạng A: AN / AV</small><div>${S.an} / ${S.av}</div></div><div class="stat"><small>Nhóm I (giá trị)</small><div>${S.mat.I.pv.toFixed(2).replace('.',',')}%</div></div></div>`;
- h+=`<div class="tw" style="max-height:none"><table><thead><tr><th>Nhóm</th><th class="n">Chủng loại</th><th class="n">Tỷ lệ giá trị</th><th class="n">Giá trị (VNĐ)</th></tr></thead><tbody>`+['V','E','N'].map(k=>row(k,S.ven[k])).join('')+['A','B','C'].map(k=>row('Hạng '+k+ ' — '+S.abc[k].pn.toFixed(2).replace('.',',')+'% mặt hàng',S.abc[k])).join('')+['I','II','III'].map(k=>row('Nhóm '+k,S.mat[k])).join('')+`</tbody></table></div>`;
- h+=`<div class="abc-hint" style="margin-top:10px">Dữ liệu tháng ${m}/${y} đã được lưu trong lịch sử để so sánh cho tháng sau. Hãy mở file Word, kiểm tra và bổ sung nhận xét của Khoa Dược trước khi trình ký.</div>`;
- $('abcOut').innerHTML=h;abcHist()}
+$('abcMain').addEventListener('input',event=>{
+ const input=event.target,id=input.id;
+ if(id==='abcM'||id==='abcY'){ABC.periodEdited=true;if(abcPeriod()!==ABC.period)abcInvalidate()}
+ if(input.closest('#abcWatch')||input.name==='abcMode'||['abcA','abcB','abcReviewAck','abcPrevReviewAck','abcPrevPeriodAck'].includes(id))abcInvalidate();
+ if(input.closest('#abcComments'))$('abcOut').replaceChildren();
+ if(id.startsWith('abcArchive')){++ABC.archiveSeq;$('abcArchiveOut').replaceChildren();$('abcArchiveStatus').replaceChildren()}
+});
 
 // ================= Tuong tac thuoc (V2.7) =================
 const TTT={loaded:false,inspectSeq:0,reportSeq:0,periodEdited:false};

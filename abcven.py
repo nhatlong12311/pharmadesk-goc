@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Pharma Desk - Bao cao phan tich ABC/VEN (V2.6)
+PharmaDesk - Báo cáo phân tích ABC/VEN
 Nguon vao: file Excel (danh muc thuoc su dung trong thang) -> phan tich ABC/VEN -> dien vao mau Word.
 Chi dung openpyxl/xlrd/python-docx (khong nap pandas) de mo nhanh.
 """
 import hashlib
+import shutil
+import tempfile
 import unicodedata
 from decimal import Decimal
 from functools import lru_cache
@@ -98,6 +100,7 @@ def _map_header(row):
     take("hl", lambda h: h in ("ham luong", "nong do ham luong"))
     take("qc", lambda h: h in ("quy cach", "quy cach dong goi", "quy cach dong goi thuoc"))
     take("ven", lambda h: h == "ven")
+    take("provisional", lambda h: h == "tien tam ven e")
     take("nuoc", lambda h: h.startswith("nuoc san xuat") or h == "nuoc sx")
     take("dvt", lambda h: h in ("dvt", "don vi tinh"))
     take("gia", lambda h: h in ("don gia", "gia", "don gia binh quan"))
@@ -113,10 +116,91 @@ def _valid_header(c):
     return "ten" in c and "ven" in c and ("tt" in c or ("gia" in c and "sl" in c))
 
 
+def _text(value):
+    # Excel .xls readers return integral codes as floats. Keep text codes and their leading zeroes.
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return "" if value is None else str(value).strip()
+
+
+def _source_totals():
+    return {"rows": 0, "invalid": 0, "total": 0.0, "excluded": 0.0, "unknown": 0}
+
+
+def _exclude(stats, reviews, line, status, note):
+    """Keep signed known adjustments separate from unquantifiable exclusions."""
+    stats["invalid"] += 1
+    if line["amount"] is None:
+        stats["unknown"] += 1
+    else:
+        stats["excluded"] += line["amount"]
+    reviews.append(dict(line, status=status, note="Không tính vào ABC/VEN. " + note, excluded=True))
+
+
+def _input_info(rows, sources, reviews, warnings, temporary_ven_total, period=None):
+    for name, stats in sources.items():
+        if not stats["rows"]:
+            warnings.append(f"{name} không có dòng nào được tính. Kiểm tra tệp và các cột dữ liệu.")
+        if stats["invalid"]:
+            warnings.append(f"{name} có {stats['invalid']} dòng không tính vào báo cáo, "
+                            f"tổng đã xác định {f0(stats['excluded'])} đồng, "
+                            f"{stats['unknown']} dòng chưa xác định số tiền.")
+    if temporary_ven_total:
+        warnings.append(f"Tạm tính VEN E cho {f0(temporary_ven_total)} đồng thiếu hoặc sai nhóm VEN.")
+    if not rows:
+        raise ValueError("Không có dòng thuốc hợp lệ có thành tiền dương. " + " ".join(warnings))
+    info = {"rows": len(rows), "total": sum(r["tt"] for r in rows),
+            "raw_rows": sum(s["rows"] for s in sources.values()), "sources": sources,
+            "warnings": warnings, "reviews": reviews, "has_class": all(r["hang"] for r in rows),
+            "temporary_ven_total": temporary_ven_total, "period": period}
+    if reviews:
+        warnings.append(f"{len(reviews)} cảnh báo cần rà soát trước khi lập báo cáo.")
+        # An acknowledgement covers only the current data and its original source lines.
+        payload = json.dumps([reviews, rows, sources, period], ensure_ascii=False, sort_keys=True).encode()
+        info["review_id"] = hashlib.sha256(payload).hexdigest()
+    return info
+
+
+def _verified_ven(value, issues, notes):
+    ven = _text(value).upper()
+    if ven in ("V", "E", "N"):
+        return ven, False
+    issues.append("VEN không hợp lệ" if ven else "Chưa có VEN")
+    notes.append(f"VEN gốc {ven or '(trống)'}. Tạm tính E, cần xác minh.")
+    return "E", True
+
+
+def _summary_period(value):
+    if isinstance(value, datetime.date):
+        month, year = value.month, value.year
+    else:
+        match = re.fullmatch(r"(?:thang )?(\d{1,2}) (?:nam )?(\d{4})", norm(value))
+        if not match:
+            return None
+        month, year = map(int, match.groups())
+    validate_period(month, year)
+    return {"month": month, "year": year}
+
+
 def read_drug_file(path, sheet=None):
-    """Tra ve (rows, info). Tu chon sheet phu hop nhat neu sheet=None."""
-    best = None
-    for name, count, headers in sheet_headers(path, 15, sheet):
+    """Read the best matching drug table and its workbook-level reporting period."""
+    best = period = reported_total = None
+    prior_warnings = []
+    for name, count, headers in sheet_headers(path, 15):
+        if name.casefold() == "tong_hop" and headers and len(headers[0]) >= 2:
+            period = _summary_period(headers[0][1])
+            if (norm(headers[0][0]) == "bao cao abc ven" and len(headers) >= 3
+                    and len(headers[2]) >= 2 and norm(headers[2][0]) == "tong thanh tien"
+                    and _text(headers[2][1])):
+                reported_total = num(headers[2][1])
+        if name.casefold() == "doi_soat_nguon":
+            for entry in headers[1:]:
+                if len(entry) >= 6 and entry[0] == "Tổng" and num(entry[3]) > 0:
+                    prior_warnings.append(f"Tệp đã xuất từng loại {f0(num(entry[3]))} dòng, "
+                                          f"số tiền đã xác định {f0(num(entry[4]))} đồng. "
+                                          "Xem trang Doi_soat_nguon của tệp đầu vào.")
+        if sheet is not None and name != sheet:
+            continue
         for hi, row in enumerate(headers):
             c = _map_header(row)
             if _valid_header(c):
@@ -129,43 +213,69 @@ def read_drug_file(path, sheet=None):
         raise ValueError("Không tìm thấy bảng thuốc trong file Excel. Cần có các cột: Tên thuốc, VEN và Thành tiền "
                          "(hoặc Đơn giá + Số lượng).")
     _, _, sname, hi, c = best
-    rows, warn, bad_ven, skipped = [], [], [], 0
-    g = lambda r, k: (r[c[k]] if k in c and c[k] < len(r) else None)
-    for r in sheet_rows(path, sname, hi + 2):
-        ten = str(g(r, "ten") or "").strip()
-        if not ten or norm(ten) in ("grand total", "total", "tong", "tong cong"):
+    rows, warnings, reviews = [], prior_warnings, []
+    stats, temporary_ven_total = _source_totals(), 0.0
+    for rowno, r in enumerate(sheet_rows(path, sname, hi + 2), hi + 2):
+        def get(key):
+            return r[c[key]] if key in c and c[key] < len(r) else None
+        ten, ma = _text(get("ten")), _text(get("ma"))
+        if norm(ten or ma or get("stt") or r[0]) in ("grand total", "total", "tong", "tong cong"):
             continue
-        gia, sl, tt = num(g(r, "gia")), num(g(r, "sl")), num(g(r, "tt"))
-        if tt <= 0 and gia > 0 and sl > 0:
-            tt = gia * sl
-        if tt <= 0:
-            skipped += 1
+        if not ten and not ma and not any(_text(get(k)) for k in ("sl", "gia", "tt")):
             continue
-        ma = str(g(r, "ma") or "").strip()
-        if not ma and "stt" in c:
-            s = g(r, "stt")
-            if isinstance(s, str) and re.search(r"[A-Za-z]", s):
-                ma = s.strip()  # file thang cu dat ma duoc o cot STT
-        ven = str(g(r, "ven") or "").strip().upper()[:1]
-        if ven not in ("V", "E", "N"):
-            bad_ven.append(ten)
-            ven = "E"
-        hang = str(g(r, "hang") or "").strip().upper()[:1]
-        rows.append({"ma": ma, "ten": ten, "hc": str(g(r, "hc") or "").strip(),
-                     "hl": str(g(r, "hl") or "").strip(), "qc": str(g(r, "qc") or "").strip(), "ven": ven,
-                     "dvt": str(g(r, "dvt") or "").strip(), "gia": gia, "sl": sl, "tt": tt,
-                     "hang": hang if hang in ("A", "B", "C") else ""})
-    if not rows:
-        raise ValueError("Bảng thuốc không có dòng nào có Thành tiền > 0.")
-    if bad_ven:
-        warn.append(f"{len(bad_ven)} thuốc thiếu/sai nhóm VEN (đã tạm tính là E): " + ", ".join(bad_ven[:5]) +
-                    (" ..." if len(bad_ven) > 5 else ""))
-    if skipped:
-        warn.append(f"Bỏ qua {skipped} dòng có thành tiền bằng 0.")
+        if not ma and isinstance(get("stt"), str) and re.search(r"[A-Za-z]", get("stt")):
+            ma = _text(get("stt"))  # Older files store the drug code in STT.
+        try:
+            gia, sl = num(get("gia")), num(get("sl"))
+            # An explicit zero or credit must never be replaced by a positive product.
+            if _text(get("tt")):
+                tt = num(get("tt"))
+            elif _text(get("gia")) and _text(get("sl")) and not (gia < 0 and sl < 0):
+                tt = num(gia * sl)
+            else:
+                tt = None
+        except ValueError as exc:
+            raise ValueError(f"{sname}, dòng {rowno}. {exc}") from exc
+        line = dict(source=sname, row=rowno, ma=ma, ten=ten, amount=tt,
+                    hl=_text(get("hl")), qc=_text(get("qc")))
+        if tt is None or tt <= 0:
+            _exclude(stats, reviews, line, "Thiếu thành tiền" if tt is None else "Thành tiền không dương",
+                     "Kiểm tra thành tiền, hàng trả hoặc điều chỉnh trong tệp nguồn.")
+            continue
+        issues, notes = [], []
+        if gia > 0 and sl > 0 and not math.isclose(tt, gia*sl, rel_tol=1e-9, abs_tol=.5):
+            issues.append("Chênh lệch thành tiền")
+            notes.append(f"Giữ thành tiền gốc {f0(tt)} đồng. Đơn giá nhân số lượng bằng {f0(gia*sl)} đồng.")
+        if not ten:
+            ten = f"Chưa rõ tên ({ma or f'dòng {rowno}'})"
+            issues.append("Thiếu tên thuốc")
+            notes.append(f"Tạm ghi {ten}.")
+        ven, temporary = _verified_ven(get("ven"), issues, notes)
+        provisional = tt if temporary else 0
+        if not temporary and ven == "E" and num(get("provisional")) > 0:
+            provisional = num(get("provisional"))
+            if provisional > tt and not math.isclose(provisional, tt):
+                raise ValueError(f"Dòng {rowno} có tiền tạm VEN E lớn hơn thành tiền.")
+            issues.append("Tạm tính VEN E từ lần xuất trước")
+            notes.append(f"Cần xác minh VEN cho {f0(provisional)} đồng.")
+        temporary_ven_total += provisional
+        if issues:
+            reviews.append(dict(line, status=" / ".join(issues), note=" ".join(notes)))
+        hang = _text(get("hang")).upper()
+        rows.append(dict(ma=ma, ten=ten, hc=_text(get("hc")), hl=line["hl"], qc=line["qc"],
+                         ven=ven, dvt=_text(get("dvt")), gia=gia, sl=sl, tt=tt, provisional=provisional,
+                         hang=hang if hang in ("A", "B", "C") else ""))
+        stats["rows"] += 1
+        stats["total"] += tt
+    if reported_total is not None and not math.isclose(reported_total, stats["total"], rel_tol=1e-9, abs_tol=.005):
+        reviews.append(dict(source=sname, row=None, ma="", ten="", amount=stats["total"]-reported_total,
+                            status="Tổng tiền khác trang Tong_hop",
+                            note=f"Chi tiết {f0(stats['total'])} đồng, trang Tong_hop {f0(reported_total)} đồng. "
+                                 "Kiểm tra tệp gốc trước khi dùng số tiền từ chi tiết."))
     if "hc" not in c:
-        warn.append("File không có cột Hoạt chất: mục theo dõi hoạt chất (Colistin, Meropenem...) sẽ trống.")
-    info = {"sheet": sname, "rows": len(rows), "total": sum(x["tt"] for x in rows),
-            "has_class": all(x["hang"] for x in rows), "warnings": warn}
+        warnings.append("File không có cột Hoạt chất, mục theo dõi hoạt chất sẽ trống.")
+    info = _input_info(rows, {sname: stats}, reviews, warnings, temporary_ven_total, period)
+    info["sheet"] = sname
     return rows, info
 
 
@@ -204,10 +314,8 @@ def _read_strict_catalog(path):
 
 
 def _valid_drug_code(code):
-    # Ma duoc hop le co the co dau cach, cham, gach cheo, dau ngoac kep.
-    # Khong ep ve ma chu-so thuan vi se lam mat thuoc dang su dung.
-    return bool(code and len(code) >= 4 and re.search(r'[A-Z]', code)
-                and code not in ('MA DUOC', 'MA THUOC'))
+    # Short codes and all-numeric codes (including zero) occur in real exports.
+    return bool(code) and norm(code) not in ("ma duoc", "ma thuoc", "ma duoc vat tu", "ma dvt", "ma vt")
 
 
 def _largest_sheet_rows(path):
@@ -220,30 +328,42 @@ def _load_catalog(path):
     try:
         data = _largest_sheet_rows(path)
     except Exception:
-        data=_read_strict_catalog(path)
-    found={}; duplicates=[]
-    for line, r in enumerate(data,1):
-        if len(r)<27: continue
-        code=str(r[1] or '').strip().upper()
-        if not _valid_drug_code(code):continue
-        item={'ma':code,'ten':str(r[2] or '').strip(),'hl':str(r[5] or '').strip(),
-              'hc':str(r[4] or '').strip(),'dvt':str(r[8] or '').strip(),
-              'qc':str(r[10] or '').strip(),
-              'ven':str(r[26] or '').strip().upper()[:1], 'line':line}
-        if not item['ten']:continue
-        if code in found:
-            old=found[code]
-            if norm(old['ten']) != norm(item['ten']) or _catalog_identity(old) != _catalog_identity(item):
-                duplicates.append(code)
-        else:found[code]=item
-    if not found: raise ValueError('Danh mục không có mã thuốc hợp lệ ở cột B.')
-    return found,duplicates
+        data = _read_strict_catalog(path)
+    found, duplicates = {}, []
+    for line, row in enumerate(data, 1):
+        # In a sparse workbook AA may be empty for every code. Still require
+        # the layout through I, so an outpatient B/C/E/G report is not a catalog.
+        if len(row) < 9:
+            continue
+        def get(i):
+            return _text(row[i]) if i < len(row) else ""
+        code = get(1).upper()
+        if not _valid_drug_code(code) or not get(2) or norm(code) in ("tong", "tong cong", "total"):
+            continue
+        item = dict(ma=code, ten=get(2), hl=get(5), hc=get(4), dvt=get(8),
+                    qc=get(10), ven=get(26).upper(), line=line)
+        old = found.setdefault(code, item)
+        if old is not item and (unit_identity(old["ten"]) != unit_identity(item["ten"])
+                                or _catalog_identity(old) != _catalog_identity(item)):
+            duplicates.append(code)
+    if not found:
+        raise ValueError("Kiểm tra cấu trúc danh mục dược, mã ở cột B, tên ở C, đơn vị ở I và VEN ở AA.")
+    return found, duplicates
 
 
-def _reported_name(raw):
-    # Remove manufacturer/batch decorations, not the drug strength itself.
-    name=str(raw or '').strip().split(' (')[0].strip()
-    return name
+@lru_cache(maxsize=8192)
+def unit_identity(value):
+    """Fold case and spacing, retaining symbols such as %, /, + and micro."""
+    text = unicodedata.normalize("NFKC", _text(value)).casefold().replace("đ", "d")
+    text = "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+    text = re.sub(r"(?:μg|mcg)\b", "ug", text)
+    text = re.sub(r"(?<=\d),(?=\d)", ".", text)
+    text = re.sub(r"(?<=\d)\s+(?=(?:ug|mg|kg|g|ml|l|mmol|mol|meq|iu|ui)\b)", "", text)
+    return re.sub(r"\s*([/+%])\s*", r"\1", " ".join(text.split()))
+
+
+def drug_identity(row):
+    return tuple(unit_identity(row.get(k)) for k in ("ten", "hl", "qc"))
 
 
 _UNITS = r"(?:mcg|ug|mg|kg|g|ml|l|mmol|mol|meq|iu|ui|%)"
@@ -253,6 +373,7 @@ _STRENGTH = re.compile(
     rf"(?:\s*/\s*({_NUMBER})?\s*({_UNITS})(?![a-z]))?", re.I)
 
 
+@lru_cache(maxsize=8192)
 def _strengths(value):
     text = unicodedata.normalize("NFKC", str(value)).casefold().replace("μg", "ug")
     result = []
@@ -263,12 +384,12 @@ def _strengths(value):
 
 
 def _catalog_identity(drug):
-    strength = unicodedata.normalize("NFKC", drug['hl']).casefold().strip()
-    return (strength, norm(drug['qc']), drug['ven'], norm(drug['hc']), norm(drug['dvt']))
+    return tuple(unit_identity(drug[k]) for k in ('hl', 'qc', 'ven', 'hc', 'dvt'))
 
 
 def _match_reported(raw, by_name):
-    name = norm(_reported_name(raw))
+    # Match decorations only for suggestions. Never strip the original name from the review.
+    name = norm(raw.split(' (')[0])
     candidates = by_name.get(name, [])
     if not candidates:
         candidates = [drug for space in re.finditer(" ", name) if space.start() >= 8
@@ -286,99 +407,141 @@ def _match_reported(raw, by_name):
     return None
 
 
-def prepare_four_files(khu,bhyt,noi,dm):
-    """Returns current ABC/VEN rows and review list; no silent name-based approval."""
-    catalog,duplicates=_load_catalog(dm)
+def _issue_values(row, inpatient):
+    """Return (quantity, signed amount, problem, note) for a fixed-column issue record."""
+    def value(i):
+        return row[i] if i < len(row) and _text(row[i]) else None
+
+    if inpatient:
+        p, j, q = value(15), value(9), value(16)
+        if p is None or q is None:
+            return None, None, "Thiếu dữ liệu nội trú", "Kiểm tra đúng tệp nội trú và cột J, P, Q."
+        issued = num(p)
+        if issued <= 0:
+            return None, None, "Số lượng P không dương", "Không thể tính đơn giá nội trú Q/P."
+        qty, price = issued - num(j), num(q) / issued
+    else:
+        if value(4) is None or value(6) is None:
+            return None, None, "Thiếu dữ liệu ngoại trú", "Kiểm tra đúng tệp ngoại trú và cột E, G."
+        qty, price = num(value(4)), num(value(6))
+    amount = num(qty * price)
+    if qty <= 0:
+        return qty, amount, "Số lượng không dương", "Kiểm tra hàng trả hoặc điều chỉnh."
+    if price <= 0:
+        return qty, amount, "Đơn giá không hợp lệ", "Kiểm tra đơn giá ở tệp nguồn."
+    return qty, amount, "", ""
+
+
+def prepare_four_files(khu, bhyt, noi, dm):
+    """Reconcile issues against the catalog, keeping excluded and tentative amounts traceable."""
+    catalog, duplicates = _load_catalog(dm)
     duplicate_codes = set(duplicates)
     by_name = None
     warnings, reviews, conflicts = [], [], []
     stats, grouped, seen_ven = {}, {}, {}
-    normalize = lru_cache(maxsize=8192)(norm)
-    if duplicates:warnings.append(f'{len(set(duplicates))} mã lặp có thông tin khác nhau trong danh mục; cần đối chiếu trước khi xác định VEN.')
-    for name,path in [('Ngoại trú khu C',khu),('Ngoại trú BHYT',bhyt),('Nội trú',noi)]:
-        data = _largest_sheet_rows(path)
-        count=0; invalid=0
-        for rowno,r in enumerate(data,1):
-            g=lambda i: r[i] if i<len(r) else None
-            code=str(g(1) or '').strip().upper()
-            if not _valid_drug_code(code):continue
-            if name=='Nội trú':
-                P=num(g(15)); J=num(g(9)); Q=num(g(16))
-                qty=P-J
-                if qty<=0:continue
-                if P<=0:
-                    reviews.append({'source':name,'row':rowno,'ma':code,'status':'Lỗi P = 0','note':'Không tính được Q/P'})
-                    invalid+=1;continue
-                price=Q/P
-            else:
-                qty=num(g(4));price=num(g(6))
-                if qty<=0:continue
-            if price<=0:
-                invalid+=1
-                reviews.append({'source':name,'row':rowno,'ma':code,'status':'Đơn giá không hợp lệ','note':'Kiểm tra cột nguồn'})
+    temporary_ven_total = 0.0
+    if duplicate_codes:
+        warnings.append(f"{len(duplicate_codes)} mã lặp có thông tin khác nhau trong danh mục, cần đối chiếu VEN.")
+    for name, path in [("Ngoại trú khu C", khu), ("Ngoại trú BHYT", bhyt), ("Nội trú", noi)]:
+        inpatient = name == "Nội trú"
+        source = stats[name] = _source_totals()
+        for rowno, row in enumerate(_largest_sheet_rows(path), 1):
+            def get(i):
+                return _text(row[i]) if i < len(row) else ""
+            code, reported = get(1).upper(), get(2)
+            if norm(code or reported or get(0)) in ("tong", "tong cong", "total", "grand total"):
+                continue
+            if code and not _valid_drug_code(code):
+                continue
+            if norm(reported) in ("ten thuoc", "ten duoc", "ten biet duoc") and norm(code) in ("ma", ""):
+                continue
+            if not any(get(i) for i in (4, 6, 9, 15, 16)) and not (code and reported):
+                continue
+            line = dict(source=name, row=rowno, ma=get(1), ten=reported)
+            try:
+                qty, amount, problem, note = _issue_values(row, inpatient)
+            except ValueError as exc:
+                qty, amount, problem, note = None, None, "Sai dữ liệu số", str(exc)
+            line["amount"] = amount
+            if problem:
+                _exclude(source, reviews, line, problem, note)
+                continue
+            if not (code or reported):
+                _exclude(source, reviews, line, "Thiếu cả mã và tên thuốc", "Kiểm tra dòng xuất.")
                 continue
             item = None if code in duplicate_codes else catalog.get(code)
-            status='Theo mã'; note=''
-            if item is None:
+            issues, notes = [], []
+            doses = _strengths(reported)
+            expected = item and (_strengths(item["hl"]) or _strengths(item["ten"]))
+            if doses and expected and doses != expected:
+                issues.append("Chưa đối chiếu")
+                notes.append(f"Hàm lượng khác danh mục ({item['ten']} {item['hl']}). Giữ riêng theo tên nguồn.")
+                item = None
+            elif item is None:
                 if by_name is None:
                     by_name = {}
                     for drug in catalog.values():
-                        if drug['ma'] not in duplicate_codes:
-                            by_name.setdefault(norm(drug['ten']), []).append(drug)
-                if code not in duplicate_codes:
-                    item = _match_reported(g(2), by_name)
+                        if drug["ma"] not in duplicate_codes:
+                            by_name.setdefault(norm(drug["ten"]), []).append(drug)
+                if code not in duplicate_codes and reported:
+                    item = _match_reported(reported, by_name)
                 if item:
-                    status='Tự tìm theo tên/hàm lượng/quy cách'
-                    note='Đề xuất '+item['ma']+'; người dùng cần kiểm tra lại trước khi chấp nhận.'
+                    issues.append("Tự tìm theo tên/hàm lượng/quy cách")
+                    notes.append(f"Đề xuất {item['ma']} ({item['ten']}). Kiểm tra trước khi chấp nhận.")
                 else:
-                    status='Chưa đối chiếu';note='Giữ tên từ file xuất, VEN tạm E; cần xác minh.'
+                    issues.append("Chưa đối chiếu")
+                    notes.append("Mã trùng trong danh mục." if code in duplicate_codes else "Không khớp danh mục.")
+            source_unit = "" if inpatient else get(3)
             if item:
-                ten=item['ten'];hl=item['hl'];qc=item['qc'];ven=item['ven'];hc=item['hc'];dvt=item['dvt']
+                ten, hl, qc, hc, dvt = (item[k] for k in ("ten", "hl", "qc", "hc", "dvt"))
+                if source_unit and dvt and unit_identity(source_unit) != unit_identity(dvt):
+                    issues.append("Khác đơn vị")
+                    notes.append(f"Nguồn ghi {source_unit}, danh mục ghi {dvt}. Giữ riêng, không quy đổi.")
+                    dvt = source_unit
+                elif not dvt:
+                    dvt = source_unit
             else:
-                ten=_reported_name(g(2));hl='';qc='';ven='';hc='';dvt=str(g(3) or '') if name!='Nội trú' else ''
-            if ven not in ('V','E','N'):
-                status = status+' / Chưa có VEN';note=(note+'; ' if note else '')+'VEN sẽ được tạm tính E khi phân tích.'
-                ven='E'
+                ten, hl, qc, hc, dvt = reported, "", "", "", source_unit
+            if not ten:
+                ten = f"Chưa rõ tên ({code})"
+                issues.append("Thiếu tên thuốc")
+                notes.append(f"Tạm ghi {ten}.")
+            ven, temporary = _verified_ven(item["ven"] if item else "", issues, notes)
+            if temporary:
+                temporary_ven_total += amount
             if not qc:
-                status = status+' / Thiếu quy cách'
-                note=(note+'; ' if note else '')+'Không có quy cách trong danh mục; cần kiểm tra để tránh gộp nhầm.'
-            if status!='Theo mã':
-                reviews.append({'source':name,'row':rowno,'ma':code,'ten':ten,'hl':hl,'qc':qc,'status':status,'note':note})
-            # Aggregate as rows arrive. Keep the first code and the original addition order.
-            identity = (normalize(ten), normalize(hl), normalize(qc))
+                issues.append("Thiếu quy cách")
+                notes.append("Không tự gộp với mã khác.")
+            if issues:
+                reviews.append(dict(line, hl=hl, qc=qc, status=" / ".join(issues), note=" ".join(notes)))
+
+            # Keep the first code and the original addition order within a safe group.
+            drug = dict(ma=code, ten=ten, hl=hl, qc=qc, hc=hc, dvt=dvt, ven=ven, sl=qty, tt=amount, hang="")
+            drug["provisional"] = amount if temporary else 0
+            identity = drug_identity(drug)
             prior = seen_ven.setdefault(identity, set())
             if prior and ven not in prior:
-                conflicts.append({'source':'Gộp','row':None,'ma':code,'status':'VEN không thống nhất',
-                                  'note':'Giữ riêng các mặt hàng khác VEN; cần xác minh danh mục.'})
+                conflicts.append(dict(line, hl=hl, qc=qc, status="VEN không thống nhất",
+                                      note="Giữ riêng các mặt hàng khác VEN, cần xác minh danh mục."))
             prior.add(ven)
-            # Missing packaging/strength must not erase the distinction between product codes.
-            uncertain = code if not qc or not hl else ''
-            key = identity + (ven, normalize(dvt), uncertain)
+            uncertain = code if not qc or not hl else ""
+            if not code:
+                uncertain = (name, rowno)
+            key = identity + (ven, unit_identity(dvt), unit_identity(hc), uncertain)
             if key in grouped:
-                dst = grouped[key]
-                dst['sl'] += qty
-                dst['tt'] += qty * price
+                grouped[key]["sl"] += qty
+                grouped[key]["tt"] += amount
+                grouped[key]["provisional"] += drug["provisional"]
             else:
-                grouped[key] = {'ma':code,'ten':ten,'hl':hl,'qc':qc,'hc':hc,'dvt':dvt,'ven':ven,
-                                'sl':qty,'tt':qty*price,'hang':''}
-            count += 1
-        stats[name]={'rows':count,'invalid':invalid}
-    # Review IDs include the ordered warnings. All row warnings precede conflicts.
+                grouped[key] = drug
+            source["rows"] += 1
+            source["total"] += amount
     reviews.extend(conflicts)
-    raw_count = sum(source['rows'] for source in stats.values())
-    rows=list(grouped.values())
-    for r in rows:r['gia']=r['tt']/r['sl']
-    missing_qc=sum(not r['qc'] for r in rows)
-    if missing_qc:
-        warnings.append(f'{missing_qc} mặt hàng chưa có quy cách; xem sheet cảnh báo để kiểm tra, không tự gán quy cách.')
-    warnings.append(f'{len(reviews)} cảnh báo cần rà soát. Kết quả tự dò tên/hàm lượng/quy cách chỉ là gợi ý, không phải xác nhận.')
-    info={'rows':len(rows),'total':sum(r['tt'] for r in rows),'raw_rows':raw_count,
-          'warnings':warnings,'reviews':reviews,'sources':stats,'has_class':False}
-    if any(r['status'].startswith(('Tự tìm', 'Chưa đối chiếu')) for r in reviews):
-        review_data = json.dumps([reviews, rows], ensure_ascii=False, sort_keys=True).encode()
-        info['review_id'] = hashlib.sha256(review_data).hexdigest()
-    if not rows:raise ValueError('Không có dòng thuốc hợp lệ trong ba file xuất.')
-    return rows,info
+    rows = list(grouped.values())
+    for row in rows:
+        row["gia"] = row["tt"] / row["sl"]
+    return rows, _input_info(rows, stats, reviews, warnings, temporary_ven_total)
+
 
 # ----------------------------------------------------------------------------- phan tich
 def nhom_of(hang, ven):
@@ -414,7 +577,7 @@ def classify(rows, use_existing=False, a_pct=78.0, b_pct=95.0):
         # Find boundaries within financial bands; prioritize both item-count bands if feasible.
         a_candidates = [i for i in range(1,n) if 75 <= shares[i] <= 80]
         if not a_candidates:
-            a_candidates = [min(range(1,n+1),key=lambda i:abs(shares[i]-a_pct))]
+            a_candidates = [min(range(1,n),key=lambda i:abs(shares[i]-a_pct))]
         # Uu tien A va B KHAC so luong mat hang, nhung khong pha vo nguong.
         # Neu co phuong an: A nhieu hon B toi thieu ~1.7% tong so mat hang,
         # trong khi A/B van thoa ca nguong chi phi va 10-20% mat hang.
@@ -474,10 +637,9 @@ def abc_rule_warnings(A):
         value_pct=s["v"]/total*100
         item_pct=s["n"]/n*100
         if not low-1e-8 <= value_pct <= high+1e-8:
-            warnings.append(f"ABC nhóm {k}: giá trị {value_pct:.2f}% ngoài mức {low}–{high}% - cần kiểm tra.")
+            warnings.append(f"Chi phí nhóm {k} chiếm {pct(value_pct)}, ngoài mức {low}–{high}%.")
         if not 10-1e-8 <= item_pct <= 20+1e-8:
-            warnings.append(f"ABC nhóm {k}: {s['n']}/{n} mặt hàng ({item_pct:.2f}%), ngoài mức 10–20%; "
-                            "không tự ép tỷ lệ mặt hàng làm sai tỷ trọng kinh phí.")
+            warnings.append(f"Nhóm {k} có {s['n']}/{n} mặt hàng ({pct(item_pct)}), ngoài mức 10–20%.")
     return warnings
 
 
@@ -496,25 +658,39 @@ def analyze(rows):
          "ven": agg(lambda r: r["ven"], "VEN"),
          "abc": agg(lambda r: r["hang"], "ABC"),
          "mat": agg(lambda r: r["nhom"], ["I", "II", "III"])}
+    a["cells"] = agg(lambda r: r["hang"] + r["ven"], [h + v for h in "ABC" for v in "VEN"])
     a["an"] = [r for r in rows if r["hang"] == "A" and r["ven"] == "N"]
     a["av"] = [r for r in rows if r["hang"] == "A" and r["ven"] == "V"]
     return a
 
 
 def drug_key(r):
-    identity = [norm(r.get(k, '')) for k in ('ten','hl','qc','dvt')]
+    identity = (*drug_identity(r), unit_identity(r.get("hc")), unit_identity(r.get("dvt")))
     if not r.get('qc') or not r.get('hl'):
-        identity.append(str(r.get('ma') or '').strip().upper())
-    return '|'.join(identity)
+        identity += (str(r.get("ma") or "").strip().upper(),)
+    return identity
 
 
-# ----------------------------------------------------------------------------- lich su
+def report_summary(analysis, method="", sheet="", prev_src=None):
+    total, count = analysis["total"], analysis["n"]
+    result = dict(n=count, total=total, method=method, sheet=sheet, prev_src=prev_src,
+                  an=len(analysis["an"]), av=len(analysis["av"]))
+    for axis in ("abc", "ven", "mat", "cells"):
+        buckets = analysis[axis]
+        if sum(x["n"] for x in buckets.values()) != count or not math.isclose(
+                math.fsum(x["v"] for x in buckets.values()), total, abs_tol=.005):
+            raise ValueError("Tổng số dòng hoặc kinh phí phân nhóm không khớp. Hãy kiểm tra lại dữ liệu ABC/VEN.")
+        result[axis] = {k: dict(x, pv=x["v"] / total * 100 if total else 0,
+                               pn=x["n"] / count * 100 if count else 0) for k, x in buckets.items()}
+    return result
+
+
 def _hist_path(m, y):
     return CFG["data"] / "Lich_su" / f"{y}-{m:02d}.json"
 
 
-def save_period(m, y, rows=None, stats=None, method=None):
-    p = _hist_path(m, y)
+def save_period(m, y, rows=None, stats=None, method=None, **metadata):
+    validate_period(m, y)
     d = load_period(m, y) or {"month": m, "year": y}
     if rows is not None:
         d["rows"] = rows
@@ -522,18 +698,60 @@ def save_period(m, y, rows=None, stats=None, method=None):
         d["stats"] = stats
     if method:
         d["method"] = method
+    d.update(metadata)
     d["saved"] = datetime.datetime.now().isoformat(timespec="seconds")
-    atomic_write_json(p, d)
+    atomic_write_json(_hist_path(m, y), d)
 
 
 def load_period(m, y):
     p = _hist_path(m, y)
-    if p.exists():
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
-            return None
-    return None
+    if not p.exists():
+        return None
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if (d.get("month"), d.get("year")) != (m, y):
+            raise ValueError("Sai tháng hoặc năm.")
+        return d
+    except (OSError, ValueError, AttributeError) as exc:
+        raise ValueError(f"Không đọc được lịch sử tháng {m}/{y}. Kiểm tra tệp {p.name} trước khi tiếp tục.") from exc
+
+
+def _previous_data(month, year, use_history=False):
+    """Snapshot the reference, never replace another month's source when generating Word."""
+    pm, py = prev_period(month, year)
+    if not use_history:
+        saved = (load_period(month, year) or {}).get("reference")
+        if saved and (saved.get("month"), saved.get("year")) == (pm, py):
+            return saved, True
+    prev = load_period(pm, py) or {}
+    return {"month": pm, "year": py, "rows": prev.get("rows"), "stats": prev.get("stats", {}),
+            "source": f"lịch sử tháng {pm}/{py}"}, False
+
+
+def _word_name(m, y):
+    return f"Phan_tich_ABC_VEN_thang_{m}_nam_{y}.docx"
+
+
+def archive(year, quarter=None, month=None):
+    validate_period(1 if month is None else month, year)
+    if quarter is not None and (quarter not in range(1, 5) or month is not None):
+        raise ValueError("Chọn một tháng hoặc một quý từ 1 đến 4.")
+    rows, periods = [], []
+    for m in range(1, 13):
+        if (month and month != m) or (quarter and quarter != (m - 1) // 3 + 1):
+            continue
+        data = load_period(m, year)
+        if not data or not data.get("rows"):
+            continue
+        items = data["rows"]
+        name = _word_name(m, year)
+        periods.append(dict(month=m, year=year, n=len(items), total=sum(r["tt"] for r in items),
+                            method=data.get("method"), saved=data.get("saved"),
+                            name=name if (CFG["data"] / "Bao_cao" / name).is_file() else None))
+        for row in items:
+            rows.append(dict(row, month=m, year=year, nhom=nhom_of(row["hang"], row["ven"])))
+    summary = report_summary(analyze(rows)) if rows else None
+    return dict(periods=periods, total=summary["total"] if rows else 0, rows=rows, summary=summary)
 
 
 # ----------------------------------------------------------------------------- so lieu kinh phi
@@ -569,36 +787,66 @@ def _stat_key(label):
     return None
 
 
-def parse_stats(path, month):
-    """Doc bang so sanh kinh phi: cot 'Thang N'. Tra ve {cur, prev, found}."""
-    best = {}
-    for _, data in iter_sheets(path):
-        hdr_i, months = None, {}
+def parse_stats(path, month, year=None):
+    """Select each requested period independently, including across annual sheets."""
+    if not 1 <= month <= 12:
+        raise ValueError("Tháng báo cáo không hợp lệ.")
+    pm = month - 1 or 12
+    candidates, months = [], set()
+    for sheet, data in iter_sheets(path):
+        # Headers accept 'Tháng 3', 'Tháng 3/2026' and 'Tháng 3 năm 2026'.
+        # A year in the header takes precedence over the sheet name.
+        years, columns = set(), []
         for i, row in enumerate(data[:10]):
-            m = {}
-            for j, c in enumerate(row):
-                h = norm(c)
-                mm = re.fullmatch(r"thang (\d{1,2})", h)
-                if mm:
-                    m[int(mm[1])] = j
-            if m:
-                hdr_i, months = i, m
+            columns = []
+            for j, cell in enumerate(row):
+                label = norm(cell)
+                match = re.fullmatch(r"thang (\d{1,2})(?: (?:nam )?(20\d{2}|2100))?", label)
+                if match and 1 <= int(match[1]) <= 12:
+                    columns.append((j, int(match[1]), int(match[2]) if match[2] else None))
+                else:
+                    years.update(re.findall(r"\b(?:20\d{2}|2100)\b", label))
+            if columns:
                 break
-        if hdr_i is None:
+        if not columns:
             continue
-        vals = {mo: {} for mo in months}
-        for row in data[hdr_i + 1:]:
-            k = _stat_key(row[0] if row else None)
-            if not k:
+        years = years or set(re.findall(r"\b(?:20\d{2}|2100)\b", norm(sheet)))
+        if len(years) > 1 and any(y is None for _, _, y in columns):
+            raise ValueError(f"Trang {sheet} có nhiều năm. Hãy ghi tháng và năm ở từng cột kinh phí.")
+        sheet_year = int(next(iter(years))) if years else None
+        values = [(_stat_key(row[0]), row) for row in data[i + 1:] if row]
+        for j, mo, col_year in columns:
+            yr = col_year or sheet_year
+            if yr is None or year is None or yr == year:
+                months.add(mo)
+            if mo not in (month, pm):
                 continue
-            for mo, j in months.items():
-                v = row[j] if j < len(row) else None
-                if v not in (None, ""):
-                    vals[mo][k] = num(v)
-        if sum(len(v) for v in vals.values()) > sum(len(v) for v in best.values()):
-            best = vals
-    pm = month - 1 if month > 1 else 12
-    return {"cur": best.get(month, {}), "prev": best.get(pm, {}), "months": sorted(best)}
+            vals = {k: row[j] for k, row in values if k and j < len(row) and row[j] not in (None, "")}
+            if vals:
+                candidates.append((mo, yr, sheet, vals))
+
+    if year is None:
+        years = {yr for mo, yr, _, _ in candidates if mo == month and yr is not None}
+        if len(years) > 1:
+            raise ValueError("Có nhiều năm trong bảng kinh phí. Hãy chọn năm báo cáo.")
+        year = next(iter(years), None)
+
+    def pick(mo, yr, allow_undated):
+        matches = [(y == yr, len(v), name, v) for m, y, name, v in candidates
+                   if m == mo and (y == yr or (allow_undated and y is None))]
+        if not matches:
+            return {}, None
+        _, _, sheet, raw = max(matches, key=lambda x: x[:2])
+        return {k: num(v) for k, v in raw.items()}, sheet
+
+    cur, cur_sheet = pick(month, year, True)
+    if month == 1:
+        # A December column with no year cannot identify the previous year.
+        prev, prev_sheet = pick(12, year - 1, False) if year else ({}, None)
+    else:
+        prev, prev_sheet = pick(pm, year, True)
+    return {"cur": cur, "prev": prev, "months": sorted(months),
+            "cur_sheet": cur_sheet, "prev_sheet": prev_sheet}
 
 
 # ----------------------------------------------------------------------------- hoat chat theo doi
@@ -606,10 +854,8 @@ DEFAULT_WATCH = [
     {"id": "colistin", "on": True, "kw": ["colistin"], "mode": "total",
      "title": "Kháng sinh nhóm Colistin", "summary": "Kháng sinh nhóm Colistin chiếm kinh phí"},
     {"id": "meropenem", "on": True, "kw": ["meropenem"], "mode": "detail",
-     "title": "Kháng sinh nhóm thuốc biệt dược:", "sub": "Hoạt chất Meropenem",
-     "summary": "Tình hình sử dụng kháng sinh hoạt chất Meropenem", "brand": ["Meronem"],
-     "recommend": "Đề nghị tăng cường sử dụng thêm nhóm kháng sinh meropenem loại giá thấp là {ds} "
-                  "để giảm kinh phí sử dụng thuốc của bệnh viện."},
+     "title": "Tình hình sử dụng Meropenem:",
+     "summary": "Tình hình sử dụng kháng sinh hoạt chất Meropenem"},
     {"id": "albumin", "on": True, "kw": ["albumin"], "mode": "detail",
      "title": "Tình hình sử dụng Albumin:", "summary": "Tình hình sử dụng thuốc hoạt chất Albumin"},
     {"id": "rivaroxaban", "on": True, "kw": ["rivaroxaban"], "mode": "detail",
@@ -618,7 +864,7 @@ DEFAULT_WATCH = [
     {"id": "sevofluran", "on": True, "kw": ["sevofluran"], "mode": "detail",
      "title": "Tình hình sử dụng thuốc gây mê hoạt chất Sevofluran:",
      "summary": "Tình hình sử dụng thuốc hoạt chất Sevofluran"},
-    {"id": "ticagrelor", "on": True, "kw": ["ticagrelor"], "hl": ["90"], "mode": "detail",
+    {"id": "ticagrelor", "on": True, "kw": ["ticagrelor"], "hl": ["90 mg"], "mode": "detail",
      "title": "Tình hình sử dụng hoạt chất Ticagrelor 90mg:",
      "summary": "Tình hình sử dụng thuốc hoạt chất Ticagrelor 90mg"},
 ]
@@ -629,38 +875,60 @@ def load_watch():
     if p.exists():
         try:
             w = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(w, list) and w:
-                return w
-        except Exception:
+            if isinstance(w, list):
+                return _watch_entries(w, DEFAULT_WATCH)
+        except (OSError, ValueError):
             pass
     return copy.deepcopy(DEFAULT_WATCH)
 
 
-def save_watch(items):
+def _watch_entries(items, previous):
+    """Copy only user-facing fields. Never reuse a brand, subheading or recommendation."""
+    if not isinstance(items, list):
+        raise ValueError("Danh sách hoạt chất theo dõi không hợp lệ.")
     clean = []
-    old = {x.get("id"): x for x in load_watch()}
+    old = {x.get("id"): x for x in previous}
     for i, it in enumerate(items):
-        kw = [k.strip() for k in (it.get("kw") or []) if str(k).strip()]
+        if not isinstance(it, dict) or not isinstance(it.get("kw", []), list):
+            raise ValueError("Từ khóa theo dõi không hợp lệ.")
+        kw = [k.strip() for k in it.get("kw", []) if isinstance(k, str) and norm(k)]
         if not kw:
             continue
-        base = copy.deepcopy(old.get(it.get("id"), {}))
-        base.update({"id": it.get("id") or f"w{i}_{int(datetime.datetime.now().timestamp())}",
-                     "on": bool(it.get("on", True)), "kw": kw,
-                     "mode": "total" if it.get("mode") == "total" else "detail",
-                     "title": (it.get("title") or "").strip() or kw[0].capitalize(),
-                     "summary": (it.get("summary") or "").strip() or ("Tình hình sử dụng thuốc hoạt chất " + kw[0].capitalize())})
-        clean.append(base)
+        # Draft IDs must be stable between preview and approval.
+        key = str(it.get("id") or f"w{i}_{hashlib.sha256(str(kw).encode()).hexdigest()[:12]}")
+        prior = old.get(key)
+        changed = prior and list(map(norm, kw)) != list(map(norm, prior["kw"]))
+        entry = {"id": key, "on": bool(it.get("on", True)), "kw": kw,
+                 "mode": "total" if it.get("mode") == "total" else "detail"}
+        if prior and not changed and prior.get("hl"):
+            entry["hl"] = prior["hl"]
+        for field, default in (("title", kw[0].capitalize()),
+                               ("summary", "Tình hình sử dụng thuốc hoạt chất " + kw[0].capitalize())):
+            value = str(it.get(field) or "").strip()
+            if (changed and value == prior.get(field)) or value == "Kháng sinh nhóm thuốc biệt dược:":
+                value = ""
+            entry[field] = value or default
+        clean.append(entry)
+    return clean
+
+
+def clean_watch(items):
+    return _watch_entries(items, load_watch())
+
+
+def save_watch(items):
+    clean = clean_watch(items)
     atomic_write_json(CFG["data"] / "hoat_chat_theo_doi.json", clean)
     return clean
 
 
 def _match(rows, spec):
     kws = [norm(k) for k in spec.get("kw", [])]
-    hls = [norm(k) for k in spec.get("hl", [])]
+    hls = {unit_identity(k) for k in spec.get("hl", [])}
     out = []
     for r in rows:
         h = norm(r.get("hc", ""))
-        if any(k and k in h for k in kws) and (not hls or any(x in norm(r.get("hl", "")) for x in hls)):
+        if any(k and k in h for k in kws) and (not hls or unit_identity(r.get("hl")) in hls):
             out.append(r)
     return out
 
@@ -669,11 +937,13 @@ def _group(rows):
     g = {}
     for r in rows:
         k = drug_key(r)
-        e = g.setdefault(k, {"ten": r["ten"], "hl": r.get("hl", ""), "dvt": r["dvt"], "gia": r["gia"], "sl": 0.0, "tt": 0.0})
-        e["sl"] += r["sl"]
+        e = g.setdefault(k, {"ten": r["ten"], "hl": r.get("hl", ""), "qc": r.get("qc", ""), "dvt": r["dvt"], "sl": 0.0, "tt": 0.0})
+        # One missing quantity makes the combined quantity and average price unknown.
+        qty = r.get("sl") or 0
+        e["sl"] = e["sl"] + qty if e["sl"] is not None and qty > 0 else None
         e["tt"] += r["tt"]
     for entry in g.values():
-        entry['gia'] = entry['tt']/entry['sl'] if entry['sl'] else 0.0
+        entry['gia'] = entry['tt']/entry['sl'] if entry['sl'] else None
     return g
 
 
@@ -682,137 +952,176 @@ def watch_lines(cur_rows, prev_rows, spec, m, pm):
     cg = _group(_match(cur_rows, spec))
     pg = _group(_match(prev_rows, spec)) if prev_rows is not None else None
     items = []
-    for k in set(cg) | set(pg or {}):
+    # Stable order for ties is essential when reviewing individual lines before export.
+    for k in dict.fromkeys(chain(cg, pg or {})):
         c, p = cg.get(k), (pg or {}).get(k)
         src = c or p
-        items.append({"ten": (c or p)["ten"], "hl": src["hl"], "dvt": src["dvt"], "gia": src["gia"],
+        items.append({"ten": src["ten"], "hl": src["hl"], "qc": src["qc"], "dvt": src["dvt"], "gia": src["gia"],
                       "cq": c["sl"] if c else 0.0, "pq": p["sl"] if p else 0.0, "ct": c["tt"] if c else 0.0})
-    items.sort(key=lambda x: (-x["gia"], x["ten"]))
-    for x in items:  # ten chua co so (ham luong) -> them ham luong cho ro
-        x["name"] = x["ten"] + (" " + x["hl"] if x["hl"] and len(x["hl"]) <= 10 and ";" not in x["hl"] and not re.search(r"\d", x["ten"]) else "")
+    items.sort(key=lambda x: (-(x["gia"] or 0), x["ten"]))
+    for x in items:
+        name = x["ten"]
+        if x["hl"] and unit_identity(x["hl"]) not in unit_identity(name):
+            name += " " + x["hl"]
+        x["name"] = name + (f" ({x['qc']})" if x["qc"] else "")
     tc = sum(x["ct"] for x in items)
     tp = sum(e["tt"] for e in pg.values()) if pg is not None else None
     return items, tc, tp
 
 
+def _quantity(value):
+    return f"{value:,.6f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
+
+
 def drug_sentence(prefix, x, m, pm, have_prev):
-    u = (x["dvt"] or "").lower()
-    base = f"{prefix} {x['name']} đơn giá {f0(x['gia'])} đồng"
+    u = (" " + x["dvt"].lower()) if x["dvt"] else ""
+    base = f"{prefix} {x['name']}"
     cq, pq = x["cq"], x["pq"]
-    if cq > 0 and not have_prev:
-        return f"{base} sử dụng {f0(cq)} {u}."
-    if cq > 0:
-        d = cq - pq
-        if pq == 0:
-            return f"{base} sử dụng {f0(cq)} {u}, tăng {f0(cq)} {u} so với tháng {pm} (tháng {pm} không sử dụng)."
-        if d == 0:
-            return f"{base} sử dụng {f0(cq)} {u}, không đổi so với tháng {pm}."
-        return f"{base} sử dụng {f0(cq)} {u}, {word(d)} {f0(abs(d))} {u} so với tháng {pm}."
-    if have_prev and pq > 0:
-        return f"{base} không sử dụng trong tháng {m}, giảm {f0(pq)} {u} so với tháng {pm}."
-    return f"{base} không sử dụng trong tháng {m}."
+    if cq is None:
+        return f"{base} có kinh phí {f0(x['ct'])} đồng, chưa đủ dữ liệu về số lượng và đơn giá bình quân."
+    if cq == 0:
+        return f"{base} có trong dữ liệu tháng {pm}, chưa tìm thấy dòng tương ứng trong tháng {m}."
+    text = f"{base} có đơn giá bình quân {f0(x['gia'])} đồng, sử dụng {_quantity(cq)}{u}"
+    if have_prev and pq is None:
+        text += f", chưa có số lượng tháng {pm} để so sánh"
+    elif have_prev and pq > 0:
+        d = round(cq - pq, 6)
+        change = f"{word(d)} {_quantity(abs(d))}{u}" if d else "không đổi"
+        text += f", {change} so với tháng {pm}"
+    return text + "."
 
 
 # ----------------------------------------------------------------------------- noi dung bao cao
+_COMMENT_TITLES = {
+    "ven_top": "VEN · Tỷ trọng cao nhất", "ven_n": "VEN · Nhóm N",
+    "abc_A": "ABC · Hạng A", "abc_B": "ABC · Hạng B", "abc_C": "ABC · Hạng C",
+    "assessment": "ABC · Kiểm tra ngưỡng",
+    "mat_I": "Ma trận · Nhóm I", "mat_II": "Ma trận · Nhóm II",
+    "mat_III": "Ma trận · Nhóm III", "mat_total": "Ma trận · Nhóm I và II",
+    "an": "Hạng A · Nhóm AN", "av": "Hạng A · Nhóm AV",
+    "item1": "Kinh phí sử dụng thuốc", "item2": "Thuốc không thiết yếu", "item3": "Thuốc quan trọng",
+}
+
+
+def _comment_fields(T):
+    """The same field map binds the review form to the Word paragraphs."""
+    for key, title in _COMMENT_TITLES.items():
+        yield key, title, T, key
+    for i, w in enumerate(T["watch"]):
+        title = w["spec"]["title"].rstrip(":")
+        for j in range(len(w.get("lines", []))):
+            yield f"watch.{i}.lines.{j}", f"{title} · Thuốc {j + 1}", w["lines"], j
+        key = "text" if "text" in w else "sum"
+        yield f"watch.{i}.{key}", title + " · Tổng kinh phí", w, key
+    yield "recommendation", "Kiến nghị bổ sung của dược sĩ (nếu có)", T, "recommendation"
+
+
+def editable_comments(T):
+    return [{"key": key, "title": title, "text": target[field]}
+            for key, title, target, field in _comment_fields(T)]
+
+
+def apply_comments(T, edits):
+    """Accept only plain text for the exact fields in this preview."""
+    if edits is None:
+        return T
+    fields = {key: (target, field) for key, _, target, field in _comment_fields(T)}
+    if not isinstance(edits, dict) or not edits.keys() <= fields.keys():
+        raise ValueError("Danh sách nhận xét đã thay đổi. Hãy xem trước lại báo cáo.")
+    for key, text in edits.items():
+        if (not isinstance(text, str) or (key != "recommendation" and not text.strip())
+                or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", text)):
+            raise ValueError("Nhận xét phải là văn bản hợp lệ. Chỉ phần kiến nghị có thể để trống.")
+    for key, text in edits.items():
+        target, field = fields[key]
+        target[field] = text.strip()
+    return T
+
+
 def build_text(m, y, A, P, stats, pstats, watch, cur_rows, prev_rows):
-    """A: phan tich thang nay; P: phan tich thang truoc (hoac None)."""
-    pm = prev_period(m, y)[0]
-    have = P is not None
-    T = {}
+    """Generate the same plain-text comments for review and for the exported report."""
+    pm, py = prev_period(m, y)
+    period = f"{pm}/{py}" if py != y else str(pm)
+    T = {"watch": [], "recommendation": ""}
+    total = A["total"]
 
     def chg(cur, prev, unit="đồng"):
         if prev is None:
             return ""
-        d = cur - prev
-        return f", {word(d)} so với tháng {pm}" if d == 0 else f" {word(d)} {f0(abs(d))} {unit} so với tháng {pm}"
+        d = round(cur) - round(prev)
+        change = f"{word(d)} {f0(abs(d))} {unit}" if d else "không đổi"
+        return f", {change} so với tháng {period}"
 
-    # --- muc 1
-    if have:
-        d = A["total"] - P["total"]
-        s = (f"Kinh phí sử dụng thuốc tháng {m} {word(d)} so với tháng {pm}" +
-             ("" if d == 0 else f" là {f0(abs(d))} đồng") + ".")
-    else:
-        s = f"Kinh phí sử dụng thuốc tháng {m} là {f0(A['total'])} đồng."
-    st = stats or {}
-    ps = pstats or {}
+    top = max("VEN", key=lambda k: A["ven"][k]["v"])
+    T["ven_top"] = f"Nhóm thuốc {top} chiếm tỷ trọng cao nhất về giá trị, đạt {pct(A['ven'][top]['v'] / total * 100)}."
+    nsh = A["ven"]["N"]["v"] / total * 100
+    text = f"Nhóm thuốc N chiếm {pct(nsh)} tổng giá trị sử dụng"
+    if P:
+        d = round(nsh - P["ven"]["N"]["v"] / P["total"] * 100, 2)
+        change = f"{word(d)} {abs(d):.2f} điểm phần trăm".replace(".", ",") if d else "không đổi"
+        text += f", {change} so với tháng {period}"
+    T["ven_n"] = text + "."
+    for k in "ABC":
+        T[f"abc_{k}"] = f"Thuốc hạng {k} chiếm {pct(A['abc'][k]['v'] / total * 100)} giá trị sử dụng."
+    checks = abc_rule_warnings(A)
+    T["assessment"] = ("Cần kiểm tra lại phân loại ABC. " + " ".join(checks) if checks else
+                       "Các tỷ lệ ABC nằm trong khoảng kiểm tra đã cấu hình.")
+    for k, labels in (("I", "AV, AE, AN, BV, CV"), ("II", "BE, BN, CE"), ("III", "CN")):
+        group = A["mat"][k]
+        T[f"mat_{k}"] = (f"Nhóm {k} ({labels}) chiếm {pct(group['n'] / A['n'] * 100)} số mặt hàng "
+                         f"và {pct(group['v'] / total * 100)} giá trị sử dụng.")
+    combined = (A["mat"]["I"]["v"] + A["mat"]["II"]["v"]) / total * 100
+    T["mat_total"] = f"Nhóm I và II chiếm {pct(combined)} tổng giá trị sử dụng."
+    for key, label in (("an", "không thiết yếu"), ("av", "quan trọng")):
+        amount = sum(r["tt"] for r in A[key])
+        prior = sum(r["tt"] for r in P[key]) if P else None
+        T[key] = (f"Nhóm {key.upper()} có {f0(len(A[key]))} thuốc {label}, "
+                  f"tổng giá trị {f0(amount)} đồng{chg(amount, prior)}.")
 
-    def pv(k):
-        return ps.get(k) if ps and k in ps else None
+    def with_averages(values):
+        result = dict(values or {})
+        for key, cost, count in (("bq_tay", "ngoai_tay", "bn_tay"), ("bq_dong", "dongy", "bn_dong")):
+            if key not in result and cost in result and result.get(count):
+                result[key] = result[cost] / result[count]
+        return result
 
-    def cp(k, unit="đồng"):
-        return chg(st[k], pv(k), unit)
-
-    if "noitru" in st:
-        s += (f" Trong đó, kinh phí thuốc nội trú" + (f" {word(st['noitru'] - pv('noitru'))} {f0(abs(st['noitru'] - pv('noitru')))}"
-              if pv("noitru") is not None else f" là {f0(st['noitru'])}") + " đồng.")
-    if "ngoai_tay" in st:
-        s += (" Kinh phí thuốc ngoại trú tây y" + (f" {word(st['ngoai_tay'] - pv('ngoai_tay'))} {f0(abs(st['ngoai_tay'] - pv('ngoai_tay')))}"
-              if pv("ngoai_tay") is not None else f" là {f0(st['ngoai_tay'])}") + " đồng.")
-    bq_tay = st.get("bq_tay") or (st["ngoai_tay"] / st["bn_tay"] if st.get("ngoai_tay") and st.get("bn_tay") else None)
-    pbq_tay = pv("bq_tay") or (ps["ngoai_tay"] / ps["bn_tay"] if ps.get("ngoai_tay") and ps.get("bn_tay") else None)
-    if "bn_tay" in st:
-        s += f" Trong tháng {m} có {f0(st['bn_tay'])} bệnh nhân ngoại trú lãnh thuốc tây y{cp('bn_tay', 'bệnh nhân')}"
-        if bq_tay:
-            s += f", trung bình toa tháng {m} là {f0(bq_tay)} đồng{chg(bq_tay, pbq_tay)}"
-        s += "."
-    if "dongy" in st:
-        s += f" Kinh phí thuốc đông y tháng {m} dùng {f0(st['dongy'])} đồng{cp('dongy')}"
-        bq_d = st.get("bq_dong") or (st["dongy"] / st["bn_dong"] if st.get("bn_dong") else None)
-        pbq_d = pv("bq_dong") or (ps["dongy"] / ps["bn_dong"] if ps.get("dongy") and ps.get("bn_dong") else None)
-        if bq_d:
-            s += f", trung bình toa {f0(bq_d)} đồng{chg(bq_d, pbq_d)}"
-        s += "."
-    if "bn_dong" in st:
-        s += f" Tháng {m} có {f0(st['bn_dong'])} bệnh nhân ngoại trú lãnh thuốc đông y{cp('bn_dong', 'bệnh nhân')}."
-    if "hs_noitru" in st:
-        s += f" Đối với hồ sơ nhập viện nội trú tháng {m} có {f0(st['hs_noitru'])} hồ sơ{cp('hs_noitru', 'hồ sơ')}."
+    st, ps = with_averages(stats), with_averages(pstats)
+    s = f"Kinh phí sử dụng thuốc tháng {m} là {f0(total)} đồng{chg(total, P['total'] if P else None)}."
+    for key, title, unit in (
+            ("noitru", "Kinh phí thuốc nội trú", "đồng"),
+            ("ngoai_tay", "Kinh phí thuốc ngoại trú Tây y", "đồng"),
+            ("bn_tay", "Số bệnh nhân ngoại trú lãnh thuốc Tây y", "bệnh nhân"),
+            ("bq_tay", "Kinh phí bình quân mỗi toa Tây y", "đồng"),
+            ("dongy", "Kinh phí thuốc Đông y", "đồng"),
+            ("bn_dong", "Số bệnh nhân ngoại trú lãnh thuốc Đông y", "bệnh nhân"),
+            ("bq_dong", "Kinh phí bình quân mỗi toa Đông y", "đồng"),
+            ("hs_noitru", "Số hồ sơ nhập viện nội trú", "hồ sơ")):
+        if key in st:
+            s += f" {title} là {f0(st[key])} {unit}{chg(st[key], ps.get(key), unit)}."
     T["item1"] = s
+    for key, ven, label in (("item2", "N", "không thiết yếu"), ("item3", "V", "quan trọng")):
+        value = A["ven"][ven]["v"]
+        prior = P["ven"][ven]["v"] if P else None
+        T[key] = f"Kinh phí sử dụng thuốc {label} tháng {m} là {f0(value)} đồng{chg(value, prior)}."
 
-    # --- muc 2, 3
-    for key, ven, lab in (("item2", "N", "không thiết yếu"), ("item3", "V", "quan trọng")):
-        c = A["ven"][ven]["v"]
-        if have:
-            d = c - P["ven"][ven]["v"]
-            T[key] = f"Kinh phí sử dụng thuốc {lab} tháng {m} {word(d)} so với tháng {pm}" + \
-                     ("" if d == 0 else f" là {f0(abs(d))} đồng") + "."
-        else:
-            T[key] = f"Kinh phí sử dụng thuốc {lab} tháng {m} là {f0(c)} đồng."
-
-    # --- cac hoat chat theo doi
-    W = []
     for spec in watch:
         if not spec.get("on", True):
             continue
         items, tc, tp = watch_lines(cur_rows, prev_rows, spec, m, pm)
-        e = {"spec": spec, "items": items, "tc": tc, "tp": tp}
-        if spec.get("mode") == "total":
-            d = None if tp is None else tc - tp
-            e["text"] = (f"{spec['summary']} {f0(tc)} đồng" +
-                         ("" if d is None else (f" {word(d)} so với tháng {pm}" + ("" if d == 0 else f" là {f0(abs(d))} đồng"))) + ".")
+        entry = {"spec": spec, "items": items, "tc": tc, "tp": tp}
+        # Missing active ingredients must never become a conclusion of non-use.
+        if not any(x["ct"] for x in items):
+            summary = f"Chưa tìm thấy dòng phù hợp trong dữ liệu tháng {m}."
+            if spec.get("mode") == "total":
+                summary = f"{spec['title'].rstrip(':')}. {summary}"
         else:
-            brands = [norm(b) for b in spec.get("brand", [])]
-            lines = []
-            for x in items:
-                if brands:
-                    pre = "Thuốc biệt dược" if any(b in norm(x["ten"]) for b in brands) else "Thuốc generic"
-                else:
-                    pre = "Thuốc"
-                lines.append(drug_sentence(pre, x, m, pm, prev_rows is not None))
-            e["lines"] = lines
-            if items:
-                d = None if tp is None else tc - tp
-                e["sum"] = (f"{spec['summary']} tháng {m} là {f0(tc)} đồng" +
-                            ("" if d is None else f", {word(d)}" + ("" if d == 0 else f" {f0(abs(d))} đồng") + f" so với tháng {pm}") + ".")
-                if spec.get("recommend"):
-                    gen = [x for x in items if x["cq"] > 0 and not any(b in norm(x["ten"]) for b in brands)]
-                    if gen:
-                        ds = [f"{x['name']} đơn giá {f0(x['gia'])} đồng" for x in gen]
-                        ds = ds[0] if len(ds) == 1 else ", ".join(ds[:-1]) + " và " + ds[-1]
-                        e["sum"] += " " + spec["recommend"].replace("{ds}", ds)
-            else:
-                e["sum"] = f"Không có thuốc hoạt chất này được sử dụng trong tháng {m}."
-        W.append(e)
-    T["watch"] = W
+            summary = f"{spec['summary']} tháng {m} là {f0(tc)} đồng{chg(tc, tp or None)}."
+        if spec.get("mode") == "total":
+            entry["text"] = summary
+        else:
+            entry["lines"] = [drug_sentence("Thuốc", x, m, period, prev_rows is not None) for x in items]
+            entry["sum"] = summary
+        T["watch"].append(entry)
     return T
 
 
@@ -830,8 +1139,6 @@ def _fill_table(tbl, data):
 def make_report(out_path, m, y, A, P, T, template):
     from docx import Document
     doc = Document(str(template))
-    pm = prev_period(m, y)[0]
-    have = P is not None
     nm, ny = next_period(m, y)
 
     tb = doc.tables
@@ -854,83 +1161,47 @@ def make_report(out_path, m, y, A, P, T, template):
     set_par(find_par(doc, lambda t: t.startswith("- Tổng số loại thuốc")), f"- Tổng số loại thuốc sử dụng: {f0(A['n'])}")
     set_par(find_par(doc, lambda t: t.startswith("- Tổng giá trị sử dụng")), f"- Tổng giá trị sử dụng: {f0(A['total'])} đồng")
 
-    tot = A["total"]
-    # --- VEN
-    rows = []
-    for k in "VEN":
-        rows.append([k, f0(A["ven"][k]["n"]), pct(A["ven"][k]["n"] / A["n"] * 100), f0(A["ven"][k]["v"]), pct(A["ven"][k]["v"] / tot * 100)])
-    rows.append(["Tổng", f0(A["n"]), "100%", f0(tot), "100%"])
-    _fill_table(t_ven, [r[0:] for r in rows])
-    top = max("VEN", key=lambda k: A["ven"][k]["v"])
-    set_par(find_par(doc, lambda t: t.startswith("- Nhóm thuốc") and "nhiều nhất" in t),
-            f"- Nhóm thuốc {top} chiếm tỷ lệ nhiều nhất {pct(A['ven'][top]['v'] / tot * 100)}")
-    nsh = A["ven"]["N"]["v"] / tot * 100
-    if have:
-        dsh = nsh - P["ven"]["N"]["v"] / P["total"] * 100
-        tail = f" {word(round(dsh, 2))}" + ("" if round(dsh, 2) == 0 else f" {pct(abs(dsh))}") + f" so với tháng {pm}."
-    else:
-        tail = "."
-    set_par(find_par(doc, lambda t: t.startswith("- Nhóm thuốc N")), f"- Nhóm thuốc N chiếm tỷ lệ {pct(nsh)}{tail}")
-
-    # --- ABC
-    rows = []
+    # Resolve every template marker before writing any reviewer-supplied text.
+    # Otherwise the "highest VEN" paragraph can itself become the N marker.
+    markers = {
+        "ven_top": (find_par(doc, lambda t: t.startswith("- Nhóm thuốc") and "nhiều nhất" in t), "- "),
+        "ven_n": (find_par(doc, lambda t: t.startswith("- Nhóm thuốc N") and "nhiều nhất" not in t), "- "),
+        "assessment": (find_par(doc, lambda t: "Phù hợp với Thông tư 21" in t), ""),
+        "mat_total": (find_par(doc, lambda t: t.startswith("Tỷ lệ hợp lý")), "\t\t"),
+        "an": (find_par(doc, lambda t: t.startswith("- ") and "thuốc không thiết yếu" in t), "- "),
+        "av": (find_par(doc, lambda t: t.startswith("- ") and "thuốc quan trọng AV" in t), "- "),
+    }
     for k in "ABC":
-        rows.append([k, f0(A["abc"][k]["n"]), pct(A["abc"][k]["n"] / A["n"] * 100), f0(A["abc"][k]["v"]), pct(A["abc"][k]["v"] / tot * 100)])
-    rows.append(["Tổng", f0(A["n"]), "100%", f0(tot), "100%"])
-    _fill_table(t_abc, rows)
-    for k, lab in (("A", "Thuốc hạng A chiếm tỷ lệ {} giá trị sử dụng. "), ("B", "Thuốc hạng B chiếm {} giá trị sử dụng."),
-                   ("C", "Thuốc hạng C chiếm {} giá trị sử dụng.")):
-        set_par(find_par(doc, lambda t, k=k: t.startswith(f"Thuốc hạng {k} chiếm")),
-                "\t" + lab.format(pct(A["abc"][k]["v"] / tot * 100)))
-
-    assessment = find_par(doc, lambda t: 'Phù hợp với Thông tư 21' in t)
-    checks = abc_rule_warnings(A)
-    set_par(assessment, ('Cần kiểm tra lại phân loại ABC: ' + ' '.join(checks)) if checks else
-            'Các tỷ lệ ABC nằm trong khoảng kiểm tra đã cấu hình.')
-
-    # --- ma tran
-    rows = []
+        markers[f"abc_{k}"] = (find_par(doc, lambda t: t.startswith(f"Thuốc hạng {k} chiếm")), "\t")
     for k in ("I", "II", "III"):
-        rows.append([k, f0(A["mat"][k]["n"]), pct(A["mat"][k]["n"] / A["n"] * 100), f0(A["mat"][k]["v"]), pct(A["mat"][k]["v"] / tot * 100)])
-    rows.append(["Tổng", f0(A["n"]), "100%", f0(tot), "100%"])
-    _fill_table(t_mat, rows)
-    for k in ("I", "II", "III"):
-        pre = {"I": "Nhóm I:", "II": "Nhóm II:", "III": "Nhóm III:"}[k]
-        set_par(find_par(doc, lambda t, pre=pre: t.startswith(pre)),
-                f"Nhóm {k}: Có tỷ lệ về số lượng thuốc {pct(A['mat'][k]['n'] / A['n'] * 100)}, "
-                f"tỷ lệ về giá trị {pct(A['mat'][k]['v'] / tot * 100)}.")
-    ph = find_par(doc, lambda t: t.startswith("Tỷ lệ hợp lý"))
-    hl = (A["mat"]["I"]["v"] + A["mat"]["II"]["v"]) / tot * 100
-    set_par(ph, "\t\t" + re.sub(r"là\s*[\d.,]+%", f"là {pct(hl)}", ph.text.strip()))
+        markers[f"mat_{k}"] = (find_par(doc, lambda t: t.startswith(f"Nhóm {k}:")), "")
+    # Group descriptions now appear in the reviewed comments. Do not keep
+    # separate, unreviewed interpretations or advice from the example report.
+    for par in doc.paragraphs:
+        if par.text.strip().startswith("Đây là nhóm thuốc"):
+            par._p.getparent().remove(par._p)
 
-    # --- hang A: AN / AV
+    for tbl, axis, keys in ((t_ven, "ven", "VEN"), (t_abc, "abc", "ABC"),
+                            (t_mat, "mat", ("I", "II", "III"))):
+        rows = []
+        for k in keys:
+            group = A[axis][k]
+            rows.append([k, f0(group["n"]), pct(group["n"] / A["n"] * 100),
+                         f0(group["v"]), pct(group["v"] / A["total"] * 100)])
+        rows.append(["Tổng", f0(A["n"]), "100%", f0(A["total"]), "100%"])
+        _fill_table(tbl, rows)
+
     pa = find_par(doc, lambda t: t.startswith("Phân tích thuốc hạng A"))
     set_par(pa, [("Phân tích thuốc hạng A theo ABC/VEN:", {"b": True}),
                  (f" Hạng A có tổng cộng {f0(A['abc']['A']['n'])} thuốc, trong đó có:", {"b": False})])
-
-    def a_block(par_pred, tbl, lst, label_fn, key):
-        par = find_par(doc, par_pred)
-        v = sum(r["tt"] for r in lst)
-        pv_ = None
-        if have:
-            pv_ = sum(r["tt"] for r in P[key])
-        sfx = ""
-        if pv_ is not None:
-            d = v - pv_
-            sfx = f", {word(d)}" + ("" if d == 0 else f" {f0(abs(d))} đồng") + f" so với tháng {pm}"
-        if lst:
-            set_par(par, "- " + label_fn(len(lst), v) + sfx + ".")
-            fill_rows(tbl, [[str(i), r["ten"], r["hc"], r["dvt"], f0(r["gia"]), f0(r["sl"]), f0(r["tt"])] for i, r in enumerate(lst, 1)])
-        else:
-            set_par(par, "- " + label_fn(0, 0) + (f" (tháng {pm}: {f0(pv_)} đồng)" if pv_ else "") + ".")
+    for tbl, key in ((t_an, "an"), (t_av, "av")):
+        if not A[key]:
             tbl._tbl.getparent().remove(tbl._tbl)
-
-    a_block(lambda t: t.startswith("- ") and "thuốc không thiết yếu" in t, t_an, A["an"],
-            lambda n, v: (f"{f0(n)} thuốc không thiết yếu (nhóm AN), tổng giá trị {f0(v)} đồng" if n
-                          else "Không có thuốc không thiết yếu (nhóm AN) trong hạng A"), "an")
-    a_block(lambda t: t.startswith("- ") and "thuốc quan trọng AV" in t, t_av, A["av"],
-            lambda n, v: (f"{f0(n)} thuốc quan trọng AV chiếm tỉ lệ cao {f0(v)} đồng" if n
-                          else "Không có thuốc quan trọng (nhóm AV) trong hạng A"), "av")
+            continue
+        fill_rows(tbl, [[str(i), r["ten"], r["hc"], r["dvt"],
+                         f0(r["gia"]) if r.get("gia", 0) > 0 else "Chưa có",
+                         _quantity(r["sl"]) if r.get("sl", 0) > 0 else "Chưa có",
+                         f0(r["tt"])] for i, r in enumerate(A[key], 1)])
 
     # --- ket luan
     head = find_par(doc, lambda t: "Kết luận và kiến nghị" in t)
@@ -938,10 +1209,9 @@ def make_report(out_path, m, y, A, P, T, template):
     p_item = find_par(doc, lambda t: t.startswith("1. Kinh phí"))
     p_tot = find_par(doc, lambda t: t.startswith("4. Kháng sinh nhóm Colistin"))
     p_h = find_par(doc, lambda t: t.startswith("6. Tình hình"))
-    p_sub = find_par(doc, lambda t: t.startswith("Hoạt chất Meropenem"))
     p_b = find_par(doc, lambda t: t.startswith("Thuốc biệt dược Meronem"))
     p_s = find_par(doc, lambda t: t.startswith("Tình hình sử dụng kháng sinh hoạt chất"))
-    protos = {k: copy.deepcopy(v._p) for k, v in (("item", p_item), ("tot", p_tot), ("h", p_h), ("sub", p_sub), ("b", p_b), ("s", p_s))}
+    protos = {k: copy.deepcopy(v._p) for k, v in (("item", p_item), ("tot", p_tot), ("h", p_h), ("b", p_b), ("s", p_s))}
     parent = head._parent
     # xoa phan cu giua tieu de ket luan va chu ky
     el = head._p.getnext()
@@ -970,12 +1240,14 @@ def make_report(out_path, m, y, A, P, T, template):
             add("tot", f"{n}. {w['text']}")
         else:
             add("h", f"{n}. {spec['title']}")
-            if spec.get("sub"):
-                add("sub", spec["sub"])
             for ln in w["lines"]:
                 add("b", ln)
             add("s", w["sum"])
         n += 1
+    if T.get("recommendation"):
+        add("item", f"{n}. {T['recommendation']}")
+    for key, (par, prefix) in markers.items():
+        set_par(par, prefix + T[key])
     e = copy.deepcopy(protos["s"])
     cur.addnext(e)
     set_par(Paragraph(e, parent), "")
@@ -992,88 +1264,195 @@ def generate(cur_path, month, year, prev_path=None, mode="calc", a_pct=78.0, b_p
                               stats, pstats, watch, prev_sheet)
 
 
-def generate_from_rows(rows, info, month, year, prev_path=None, mode="calc", a_pct=78.0,
-                       b_pct=95.0, stats=None, pstats=None, watch=None, prev_sheet=None):
+def _check_period(info, month, year, label):
     validate_period(month, year)
+    period = info.get("period")
+    if period and (period["month"], period["year"]) != (month, year):
+        raise ValueError(f"{label} thuộc tháng {period['month']:02d}/{period['year']}. "
+                         f"Hãy chọn đúng tệp tháng {month:02d}/{year}.")
+
+
+def _classify_month(rows, info, month, year, mode, a_pct, b_pct):
+    _check_period(info, month, year, "Tệp báo cáo")
+    total = math.fsum(r["tt"] for r in rows)
+    if not rows or total <= 0 or not math.isfinite(total):
+        raise ValueError("Không có tổng kinh phí hợp lệ để lập báo cáo.")
+    totals = [info.get("total", total)]
+    if info.get("sources"):
+        totals.append(math.fsum(x["total"] for x in info["sources"].values()))
+    if any(not math.isclose(total, t, abs_tol=.005) for t in totals):
+        raise ValueError("Tổng tiền sau khi gộp không khớp với các nguồn. Hãy kiểm tra lại tệp.")
+    return classify(rows, mode == "file", a_pct, b_pct)
+
+
+def _reference(month, year, a_pct, b_pct, uploaded=None, use_history=False):
     pm, py = prev_period(month, year)
-    method = classify(rows, mode == "file", a_pct, b_pct)
-    A = analyze(rows)
-    warnings = list(info["warnings"])
+    if uploaded is not None:
+        rows, info = uploaded
+        _check_period(info, pm, py, "Tệp tháng trước")
+        classify(rows, info.get("has_class", False), a_pct, b_pct)
+        return dict(month=pm, year=py, rows=rows, source=f"tệp tải lên tháng {pm}/{py}",
+                    stats={}, warnings=info.get("warnings", []))
+    ref, _ = _previous_data(month, year, use_history)
+    for r in ref.get("rows") or []:
+        r["nhom"] = nhom_of(r["hang"], r["ven"])
+    return ref
 
-    # thang truoc: file moi tai len > lich su
-    prev_rows = P = None
-    prev_src = None
+
+def generate_from_rows(rows, info, month, year, prev_path=None, mode="calc", a_pct=78.0,
+                       b_pct=95.0, stats=None, pstats=None, watch=None, prev_sheet=None,
+                       *, previous=None, use_history=False, preview=False, preview_id=None, edits=None):
+    """The preview and the Word document share the exact same inputs and calculation."""
+    method = _classify_month(rows, info, month, year, mode, a_pct, b_pct)
+    analysis = analyze(rows)
+    warnings = list(info.get("warnings", [])) + abc_rule_warnings(analysis)
     if prev_path:
-        prows, pinfo = read_drug_file(prev_path, prev_sheet)
-        classify(prows, pinfo.get('has_class', False), a_pct, b_pct)
-        prev_rows, prev_src = prows, "file tải lên"
-        warnings += ["Tháng trước: " + w for w in pinfo["warnings"]]
-    else:
-        h = load_period(pm, py)
-        if h and h.get("rows"):
-            prev_rows, prev_src = h["rows"], f"lịch sử tháng {pm}/{py}"
-            for r in prev_rows:
-                r.setdefault("nhom", nhom_of(r.get("hang", "C"), r.get("ven", "E")))
-    if prev_rows is not None:
-        P = analyze(prev_rows)
-    else:
-        warnings.append(f"Chưa có dữ liệu tháng {pm}/{py}: các câu so sánh với tháng trước được bỏ qua. "
-                        "Hãy chọn file tháng trước để có so sánh.")
-
-    # so lieu kinh phi
+        previous = read_drug_file(prev_path, prev_sheet)
+    ref = _reference(month, year, a_pct, b_pct, previous, use_history)
+    prev_rows = ref.get("rows")
+    prior = analyze(prev_rows) if prev_rows else None
+    warnings.extend("Tháng trước: " + w for w in ref.get("warnings", []))
+    if not prev_rows:
+        warnings.append(f"Chưa có dữ liệu tháng {ref['month']}/{ref['year']}. "
+                        "Báo cáo bỏ qua so sánh danh mục thuốc với tháng trước.")
     stats = {k: num(v) for k, v in (stats or {}).items() if v not in (None, "")}
-    pstats = {k: num(v) for k, v in (pstats or {}).items() if v not in (None, "")}
-    if not pstats:
-        h = load_period(pm, py)
-        if h and h.get("stats"):
-            pstats = h["stats"]
+    if pstats is not None:
+        ref["stats"] = {k: num(v) for k, v in pstats.items() if v not in (None, "")}
     if not stats:
-        warnings.append("Chưa nhập số liệu kinh phí nội/ngoại trú: mục 1 của phần Kết luận chỉ nêu tổng kinh phí.")
-
-    W = watch if watch is not None else load_watch()
-    T = build_text(month, year, A, P, stats, pstats, W, rows, prev_rows)
-    template = CFG["root"] / "ABC_VEN" / "Mau_bao_cao_ABC_VEN.docx"
-    if not template.exists():
-        raise FileNotFoundError(f"Không thấy file mẫu Word: {template}")
-    name = f"Phan_tich_ABC_VEN_thang_{month}_nam_{year}.docx"
-    out = CFG["data"] / "Bao_cao" / name
-    make_report(out, month, year, A, P, T, template)
-    # Commit history only after the report was successfully written.
-    if prev_path:
-        save_period(pm, py, rows=prev_rows)
-    save_period(month, year, rows=rows, stats=stats, method=method)
-
-    # kiem tra nhanh
-    warnings.extend(abc_rule_warnings(A))
-    for e in T["watch"]:
+        warnings.append("Chưa nhập số liệu nội/ngoại trú. Kết luận kinh phí chỉ nêu tổng tiền.")
+    selected = watch if watch is not None else load_watch()
+    text = build_text(month, year, analysis, prior, stats, ref["stats"], selected, rows, prev_rows)
+    for e in text["watch"]:
         if not e["items"] and e["spec"].get("on", True):
-            warnings.append(f"Hoạt chất theo dõi '{e['spec']['kw'][0]}' không có dòng nào trong file Excel.")
-    summary = {
-        "n": A["n"], "total": A["total"], "method": method, "sheet": info["sheet"], "prev_src": prev_src,
-        "ven": {k: {"n": A["ven"][k]["n"], "v": A["ven"][k]["v"], "pv": A["ven"][k]["v"] / A["total"] * 100} for k in "VEN"},
-        "abc": {k: {"n": A["abc"][k]["n"], "v": A["abc"][k]["v"], "pv": A["abc"][k]["v"] / A["total"] * 100, "pn": A["abc"][k]["n"] / A["n"] * 100} for k in "ABC"},
-        "mat": {k: {"n": A["mat"][k]["n"], "v": A["mat"][k]["v"], "pv": A["mat"][k]["v"] / A["total"] * 100} for k in ("I", "II", "III")},
-        "an": len(A["an"]), "av": len(A["av"]),
-    }
-    return {"ok": True, "name": name, "path": str(out), "summary": summary, "warnings": warnings}
+            warnings.append(f"Không tìm thấy hoạt chất theo dõi '{e['spec']['kw'][0]}' trong tệp.")
+    summary = report_summary(analysis, method, info.get("sheet", "ABC_VEN"), ref["source"] if prior else None)
+    # Recalculate against the actual upload. Do not apply edits to a different month, file or history.
+    comments = editable_comments(text)
+    basis = [month, year, rows, info.get("review_id"), ref, stats, selected, mode, a_pct, b_pct, comments]
+    token = hashlib.sha256(json.dumps(basis, sort_keys=True, ensure_ascii=False,
+                                      allow_nan=False).encode("utf-8")).hexdigest()
+    saved = load_period(month, year) or {}
+    approved = saved.get("comments") if saved.get("preview_id") == token else None
+    if preview:
+        return dict(ok=True, summary=summary, rows=rows, warnings=warnings,
+                    comments=approved or comments, automatic_comments=comments if approved else None,
+                    preview_id=token, comparison=compare_month_rows(rows, prev_rows) if prior else None)
+    if (edits is not None or preview_id is not None) and preview_id != token:
+        raise ValueError("Dữ liệu đã đổi sau khi xem trước. Hãy xem và duyệt lại nhận xét trước khi xuất Word.")
+    if approved and preview_id:
+        apply_comments(text, {c["key"]: c["text"] for c in approved})
+    if edits is not None:
+        apply_comments(text, edits)
+    template = CFG["root"] / "ABC_VEN" / "Mau_bao_cao_ABC_VEN.docx"
+    if not template.is_file():
+        raise FileNotFoundError(f"Không thấy file mẫu Word: {template}")
+    name = _word_name(month, year)
+    out = CFG["data"] / "Bao_cao" / name
+    # Keep the original Word file intact if writing the history fails, including on Windows.
+    with tempfile.TemporaryDirectory(dir=out.parent) as work:
+        stage, backup = Path(work) / name, Path(work) / "original.docx"
+        make_report(stage, month, year, analysis, prior, text, template)
+        if out.exists():
+            shutil.copyfile(out, backup)
+        stage.replace(out)
+        try:
+            save_period(month, year, rows=rows, stats=stats, method=method,
+                        reference=ref if prev_rows or ref["stats"] else None,
+                        watch=selected, comments=editable_comments(text), preview_id=token,
+                        sources=info.get("sources", {}), reviews=info.get("reviews", []),
+                        mode=mode, a=a_pct, b=b_pct)
+        except Exception:
+            if backup.exists():
+                backup.replace(out)
+            else:
+                out.unlink(missing_ok=True)
+            raise
+    return dict(ok=True, name=name, path=str(out), summary=summary, warnings=warnings)
 
 
-# ----------------------------------------------------------------------------- Xuat Excel ABC/VEN thang
+def _analysis_sheets(wb, rows, analysis, sources):
+    """Keep the import sheet stable. Add human-readable drilldowns for review."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
 
-def export_month_xlsx(rows, month, year, warnings=None, reviews=None):
+    def layout(ws, widths):
+        for i, width in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(i)].width = width
+        ws.sheet_view.showGridLines = False
+
+    def header(ws, *fields):
+        ws.append(fields)
+        for cell in ws[ws.max_row]:
+            cell.fill = PatternFill("solid", fgColor="17365D")
+            cell.font = Font(color="FFFFFF", bold=True)
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+        ws.row_dimensions[ws.max_row].height = 30
+
+    breakdown = report_summary(analysis)
+    matrix = wb.create_sheet("Ma_tran_ABC_VEN")
+    layout(matrix, [22, 28, 28, 28, 28])
+    header(matrix, "Phân hạng", "V", "E", "N", "Tổng")
+    for h in "ABC":
+        cells = [breakdown["cells"][h + v] for v in "VEN"] + [breakdown["abc"][h]]
+        for label, key, fmt in (("Số mặt hàng", "n", "#,##0"), ("Chi phí (đồng)", "v", "#,##0.00"),
+                                ("Tỷ trọng tiền", "pv", '0.00"%"')):
+            matrix.append([f"{h} · {label}", *(c[key] for c in cells)])
+            for cell in matrix[matrix.max_row][1:]:
+                cell.number_format = fmt
+                cell.fill = PatternFill("solid", fgColor="E8F4F1" if h == "A" else "EEF4FB" if h == "B" else "F5F7FA")
+    matrix.append(["Tổng (đồng)", *(breakdown["ven"][v]["v"] for v in "VEN"), breakdown["total"]])
+    for cell in matrix[11][1:]:
+        cell.number_format = "#,##0.00"
+        cell.font = Font(bold=True)
+    matrix.freeze_panes = "B2"
+    matrix.append([])
+    matrix.append(["Chi tiết", "Lọc cột Tổ hợp ở trang Du_lieu_ABC_VEN để xem từng ô."])
+    focus = wb.create_sheet("Phan_tich_AN_AV")
+    layout(focus, [14, 19, 46, 36, 24, 30, 14, 16, 22, 23, 20, 20])
+    header(focus, "Tổ hợp", "Mã dược", "Tên thuốc", "Hoạt chất", "Hàm lượng", "Quy cách", "ĐVT",
+           "Số lượng", "Đơn giá", "Thành tiền", "% hạng A", "% tổng chi phí")
+    for r in rows:
+        if r["hang"] == "A" and r["ven"] in "NV":
+            focus.append(["A" + r["ven"], *(r.get(k) for k in ("ma", "ten", "hc", "hl", "qc", "dvt")),
+                          r.get("sl") or None, r.get("gia") or None, r["tt"],
+                          r["tt"] / analysis["abc"]["A"]["v"], r["tt"] / analysis["total"]])
+    for row in focus.iter_rows(min_row=2):
+        for cell in row[7:]:
+            cell.number_format = "#,##0.00" if cell.column <= 10 else "0.00%"
+    focus.freeze_panes = "D2"
+    focus.auto_filter.ref = f"A1:L{focus.max_row}"
+    if sources:
+        check = wb.create_sheet("Doi_soat_nguon")
+        layout(check, [36, 18, 23, 18, 25, 23])
+        header(check, "Nguồn", "Dòng đã tính", "Đã tính (đồng)", "Dòng bị loại",
+               "Tiền loại đã biết (đồng)", "Dòng chưa rõ số tiền")
+        fields = ("rows", "total", "invalid", "excluded", "unknown")
+        for name, source in sources.items():
+            check.append([name, *(source[k] for k in fields)])
+        check.append(["Tổng", *(sum(s[k] for s in sources.values()) for k in fields)])
+        for row in check.iter_rows(min_row=2):
+            row[2].number_format = row[4].number_format = "#,##0.00"
+        check.append([])
+        check.append(["Tổng sau khi gộp (đồng)", None, analysis["total"]])
+        check.append(["Chênh lệch sau gộp (đồng)", None, round(
+            math.fsum(s["total"] for s in sources.values()) - analysis["total"], 2)])
+        check.append(["Chi tiết dòng cần rà soát", "Xem trang Canh_bao_can_kiem_tra."])
+        check.freeze_panes = "B2"
+
+
+def export_month_xlsx(rows, month, year, warnings=None, reviews=None, sources=None):
     """Luu bang thuoc da gop/phan hang va chi tiet canh bao de doi chieu."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
-    from openpyxl.utils import get_column_letter
-    from openpyxl.worksheet.table import Table, TableStyleInfo
 
     wb=Workbook(); ws=wb.active; ws.title='Du_lieu_ABC_VEN'
     ws.append(['Mã dược','Tên thuốc','Hoạt chất','Hàm lượng','Quy cách','VEN','ĐVT',
-               'Đơn giá bình quân','Số lượng xuất','Thành tiền','Phân hạng ABC','Nhóm ABC/VEN'])
+               'Đơn giá bình quân','Số lượng xuất','Thành tiền','Phân hạng ABC','Nhóm ABC/VEN','Tổ hợp','Tiền tạm VEN E'])
     for r in rows:
-        ws.append([r.get(k,'') for k in ('ma','ten','hc','hl','qc','ven','dvt','gia','sl','tt','hang','nhom')])
-    ws.freeze_panes='C2'; ws.auto_filter.ref=f'A1:L{len(rows)+1}'
-    for col,width in {'A':17,'B':47,'C':36,'D':26,'E':37,'F':10,'G':12,'H':22,'I':19,'J':23,'K':19,'L':20}.items():
+        ws.append([*(r.get(k,'') for k in ('ma','ten','hc','hl','qc','ven','dvt')),
+                   r.get('gia') or None, r.get('sl') or None, r['tt'], r['hang'], r['nhom'], r['hang'] + r['ven'], r.get('provisional') or None])
+    ws.freeze_panes='C2'; ws.auto_filter.ref=f'A1:N{len(rows)+1}'
+    for col,width in {'A':17,'B':47,'C':36,'D':26,'E':37,'F':10,'G':12,'H':22,'I':19,'J':23,'K':19,'L':20,'M':15,'N':22}.items():
         ws.column_dimensions[col].width=width
     for r in ws.iter_rows(min_row=2,min_col=8,max_col=10):
         for cell in r:cell.number_format='#,##0.00' if cell.column==8 else '#,##0.##'
@@ -1102,16 +1481,18 @@ def export_month_xlsx(rows, month, year, warnings=None, reviews=None):
         summary.cell(row,4).number_format='#,##0.##'
     summary.freeze_panes='A4'
 
+    _analysis_sheets(wb, rows, a, sources)
     rev=wb.create_sheet('Canh_bao_can_kiem_tra')
-    rev.append(['Nguồn','Dòng Excel','Mã dược','Tên thuốc','Hàm lượng','Quy cách','Trạng thái','Ghi chú'])
+    rev.append(['Nguồn','Dòng Excel','Mã dược','Tên thuốc','Hàm lượng','Quy cách','Trạng thái','Ghi chú','Số tiền (đồng)','Xử lý'])
     for r in reviews or []:
-        rev.append([r.get('source',''),r.get('row',''),r.get('ma',''),r.get('ten',''),r.get('hl',''),r.get('qc',''),r.get('status',''),r.get('note','')])
+        rev.append([r.get('source',''),r.get('row',''),r.get('ma',''),r.get('ten',''),r.get('hl',''),r.get('qc',''),r.get('status',''),r.get('note',''),
+                    r.get('amount'), 'Loại khỏi báo cáo' if r.get('excluded') else 'Cần rà soát'])
     if warnings:
         rev.append([]);rev.append(['CẢNH BÁO CHUNG'])
         for w in warnings:rev.append([w])
     for c in rev[1]:c.fill=PatternFill('solid',fgColor='9C5700');c.font=Font(color='FFFFFF',bold=True)
-    for col,width in {'A':24,'B':15,'C':20,'D':45,'E':28,'F':36,'G':32,'H':85}.items():rev.column_dimensions[col].width=width
-    rev.freeze_panes='D2';rev.auto_filter.ref=f'A1:H{1+len(reviews or [])}'
+    for col,width in {'A':24,'B':15,'C':20,'D':45,'E':28,'F':36,'G':32,'H':85,'I':23,'J':22}.items():rev.column_dimensions[col].width=width
+    rev.freeze_panes='D2';rev.auto_filter.ref=f'A1:J{1+len(reviews or [])}'
     name=f'Du_lieu_ABC_VEN_thang_{month:02d}_nam_{year}.xlsx'
     path=CFG['data']/'Bao_cao'/name
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -1121,68 +1502,103 @@ def export_month_xlsx(rows, month, year, warnings=None, reviews=None):
 # ----------------------------------------------------------------------------- so sanh 2 ky tu file Excel phan mem da xuat
 
 def compare_month_rows(current, previous):
-    """Doi chieu theo Ten + Ham luong + Quy cach, khong nhap nhang hai quy cach."""
-    normalize = lru_cache(maxsize=8192)(norm)
+    """Reconcile both sides before counting starts, stops or financial drivers."""
+    def identity(row):
+        return (*drug_identity(row), unit_identity(row.get("dvt")), unit_identity(row.get("hc")))
 
-    def identity_of(row):
-        return tuple(normalize(row.get(k, '')) for k in ('ten', 'hl', 'qc'))
+    # Preserve conflicting VEN labels within each period, but allow a real change across periods.
+    split_by_code, split_by_ven = set(), set()
+    for period in (current, previous):
+        labels, codes = {}, {}
+        for r in period:
+            key, code = identity(r), _text(r.get("ma")).upper()
+            labels.setdefault(key, set()).add(r["ven"])
+            codes.setdefault((key, code), set()).add(r["ven"])
+        split_by_code.update(k for k, values in labels.items() if len(values) > 1)
+        split_by_ven.update(k for k, values in codes.items() if len(values) > 1)
 
-    variants={}
-    for r in chain(current, previous):
-        identity = identity_of(r)
-        variants.setdefault(identity,set()).add((r.get('ven',''),normalize(r.get('dvt',''))))
     def keyed(items):
-        result={}
+        result = {}
         for r in items:
-            identity = identity_of(r)
-            uncertain=not r.get('qc') or not r.get('hl') or len(variants[identity])>1
-            key=identity+(str(r.get('ma','')).strip().upper() if uncertain else '',normalize(r.get('dvt','')))
-            if not key[0]:continue
-            if key not in result:
-                result[key]={'ma':r.get('ma',''),'ten':r.get('ten',''),'hl':r.get('hl',''),'qc':r.get('qc',''),
-                             'sl':0.0,'tt':0.0,'hang':r.get('hang',''), 'ven':r.get('ven','')}
-            result[key]['sl']+=num(r.get('sl'))
-            result[key]['tt']+=num(r.get('tt'))
+            base = identity(r)
+            code = _text(r.get("ma")).upper() if not all(base[:3]) or base in split_by_code else ""
+            key = (*base, code, r["ven"] if (base, code) in split_by_ven else "")
+            entry = result.setdefault(key, dict(ma=r.get("ma", ""), ten=r.get("ten", ""), hl=r.get("hl", ""),
+                                                 qc=r.get("qc", ""), dvt=r.get("dvt", ""), hc=r.get("hc", ""),
+                                                 sl=0., tt=0., hang=r.get("hang", ""), ven=r["ven"]))
+            qty = num(r.get("sl"))
+            entry["sl"] = entry["sl"] + qty if qty > 0 and entry["sl"] is not None else None
+            entry["tt"] += num(r.get("tt"))
+            if entry["hang"] != r.get("hang", ""):
+                entry["hang"] = "Nhiều hạng"
         return result
-    c=keyed(current);p=keyed(previous)
-    # File xuất bản cũ có thể thiếu Quy cách: không coi biến thể không khớp
-    # là thuốc mới / ngừng dùng khi cùng tên + hàm lượng tồn tại phía kia.
-    old_names_without_qc={(k[0],k[1]) for k in p if not k[2]}
-    new_names_without_qc={(k[0],k[1]) for k in c if not k[2]}
-    details=[]
-    for key in sorted(set(c)|set(p)):
-        a=c.get(key);b=p.get(key)
-        v=a or b
-        cur_cost=a['tt'] if a else 0; prev_cost=b['tt'] if b else 0
-        cur_qty=a['sl'] if a else 0; prev_qty=b['sl'] if b else 0
-        old_group=b['hang'] if b else ''
-        new_group=a['hang'] if a else ''
-        if not b and (key[0],key[1]) in old_names_without_qc:
-            status='Chưa đối chiếu: tháng trước thiếu quy cách'
-        elif not a and (key[0],key[1]) in new_names_without_qc:
-            status='Chưa đối chiếu: tháng này thiếu quy cách'
-        elif not b:status='Thuốc mới'
-        elif not a:status='Không còn sử dụng'
-        elif old_group!=new_group:status=f'Chuyển {old_group or "?"} → {new_group or "?"}'
-        else:status='Đang sử dụng'
-        details.append({'ma':v['ma'],'ten':v['ten'],'hl':v['hl'],'qc':v['qc'],
-                        'prev_sl':prev_qty,'cur_sl':cur_qty,
-                        'prev_price':prev_cost/prev_qty if prev_qty else 0,
-                        'cur_price':cur_cost/cur_qty if cur_qty else 0,
-                        'prev_tt':prev_cost,'cur_tt':cur_cost,'diff':cur_cost-prev_cost,
-                        'change_pct':((cur_cost/prev_cost-1)*100 if prev_cost else None),
-                        'prev_abc':old_group,'cur_abc':new_group,
-                        'prev_ven':b['ven'] if b else '', 'cur_ven':a['ven'] if a else '',
-                        'status':status})
-    details.sort(key=lambda x:-abs(x['diff']))
-    old=sum(x['tt'] for x in p.values());new=sum(x['tt'] for x in c.values())
-    return {'prev_n':len(p),'cur_n':len(c),'prev_total':old,'cur_total':new,
-            'delta':new-old,'delta_pct':((new/old-1)*100 if old else None),
-            'uncertain_pairs':sum(x['status'].startswith('Chưa đối chiếu:') for x in details),
-            'new_drugs':sum(x['status']=='Thuốc mới' for x in details),
-            'stopped_drugs':sum(x['status']=='Không còn sử dụng' for x in details),
-            'abc_changes':sum(bool(x['prev_abc'] and x['cur_abc'] and x['prev_abc']!=x['cur_abc']) for x in details),
-            'details':details}
+
+    c, p = keyed(current), keyed(previous)
+    def unresolved(left, right):
+        # If one side lacks packaging, both unmatched rows are uncertain, not a start and a stop.
+        right_names = {k[:2] for k in right}
+        missing_qc = {k[:2] for k in right if not k[2]}
+        variants = {k[:3] for k in right}
+        missing_dose = {k[0] for k in right if not k[1]}
+        names = {k[0] for k in right}
+        reasons = {}
+        for k in left.keys() - right.keys():
+            if k[:2] in missing_qc or (not k[2] and k[:2] in right_names):
+                reasons[k] = "thiếu quy cách"
+            elif k[0] in missing_dose or (not k[1] and k[0] in names):
+                reasons[k] = "thiếu hàm lượng"
+            elif k[:3] in variants:
+                reasons[k] = "khác đơn vị, hoạt chất hoặc mã cần xác minh"
+        return reasons
+
+    uncertain = {**unresolved(c, p), **unresolved(p, c)}
+    details = []
+    for key in sorted(c.keys() | p.keys()):
+        a, b = c.get(key), p.get(key)
+        v = a or b
+        cur_cost, prev_cost = (a["tt"] if a else 0), (b["tt"] if b else 0)
+        cur_qty, prev_qty = (a["sl"] if a else 0), (b["sl"] if b else 0)
+        old_group, new_group = (b["hang"] if b else ""), (a["hang"] if a else "")
+        if key in uncertain:
+            status = "Chưa đối chiếu: " + uncertain[key]
+        elif not b:
+            status = "Thuốc mới"
+        elif not a:
+            status = "Không còn sử dụng"
+        elif old_group != new_group:
+            status = f"Chuyển {old_group or '?'} → {new_group or '?'}"
+        else:
+            status = "Đang sử dụng"
+        change = cur_cost - prev_cost
+        old_price = prev_cost / prev_qty if prev_qty else None
+        new_price = cur_cost / cur_qty if cur_qty else None
+        qty_effect = price_effect = None
+        if a and b and prev_qty and cur_qty and v["dvt"] and key[1] and key[2]:
+            qty_effect = (cur_qty - prev_qty) * old_price
+            price_effect = change - qty_effect  # (p1-p0)*q1, keeping the two effects additive
+        details.append(dict(ma=v["ma"], ten=v["ten"], hl=v["hl"], qc=v["qc"], hc=v["hc"], dvt=v["dvt"],
+                            prev_sl=prev_qty, cur_sl=cur_qty, prev_price=old_price, cur_price=new_price,
+                            prev_tt=prev_cost, cur_tt=cur_cost, diff=change,
+                            change_pct=change / prev_cost * 100 if prev_cost else None,
+                            prev_abc=old_group, cur_abc=new_group, prev_ven=b["ven"] if b else "",
+                            cur_ven=a["ven"] if a else "", status=status,
+                            qty_effect=qty_effect, price_effect=price_effect))
+    details.sort(key=lambda x: -abs(x["diff"]))
+    old, new = (math.fsum(x["tt"] for x in rows) for rows in (previous, current))
+    for col, expected in (("prev_tt", old), ("cur_tt", new)):
+        if not math.isclose(math.fsum(d[col] for d in details), expected, abs_tol=.005):
+            raise ValueError("Tổng kinh phí đối chiếu khác với nguồn. Hãy kiểm tra danh mục.")
+    return dict(prev_n=len(p), cur_n=len(c), prev_total=old, cur_total=new, delta=new-old,
+                delta_pct=(new-old)/old*100 if old else None,
+                uncertain_pairs=len(uncertain),
+                new_drugs=sum(x["status"] == "Thuốc mới" for x in details),
+                stopped_drugs=sum(x["status"] == "Không còn sử dụng" for x in details),
+                abc_changes=sum(x["status"].startswith("Chuyển ") for x in details),
+                ven_changes=sum(bool(x["prev_ven"] and x["cur_ven"] and x["prev_ven"] != x["cur_ven"]) for x in details),
+                qty_effect=math.fsum(x["qty_effect"] or 0 for x in details),
+                price_effect=math.fsum(x["price_effect"] or 0 for x in details),
+                other_effect=math.fsum(x["diff"] for x in details if x["qty_effect"] is None),
+                details=details)
 
 
 def export_compare_xlsx(cmp, month, year):
@@ -1191,22 +1607,37 @@ def export_compare_xlsx(cmp, month, year):
     wb=Workbook();ws=wb.active;ws.title='So_sanh_hai_thang'
     ws.append(['Mã dược','Tên thuốc','Hàm lượng','Quy cách','SL tháng trước','SL tháng này',
                'Đơn giá tháng trước','Đơn giá tháng này','Tiền tháng trước','Tiền tháng này',
-               'Chênh lệch tiền','% thay đổi','ABC trước','ABC này','VEN trước','VEN này','Tình trạng'])
+               'Chênh lệch tiền','% thay đổi','ABC trước','ABC này','VEN trước','VEN này','Tình trạng',
+               'ĐVT', 'Do số lượng (đồng)', 'Do đơn giá (đồng)', 'Khác / chưa tách (đồng)', 'Hoạt chất'])
     for r in cmp['details']:
-        ws.append([r[k] for k in ('ma','ten','hl','qc','prev_sl','cur_sl','prev_price','cur_price',
+        ws.append([*(r[k] for k in ('ma','ten','hl','qc','prev_sl','cur_sl','prev_price','cur_price',
                                   'prev_tt','cur_tt','diff','change_pct','prev_abc','cur_abc',
-                                  'prev_ven','cur_ven','status')])
-    ws.freeze_panes='D2';ws.auto_filter.ref=f'A1:Q{ws.max_row}'
-    for c,w in {'A':18,'B':47,'C':23,'D':37,'E':18,'F':18,'G':22,'H':22,'I':22,'J':22,'K':22,'L':16,'M':13,'N':13,'O':13,'P':13,'Q':23}.items():ws.column_dimensions[c].width=w
+                                  'prev_ven','cur_ven','status','dvt','qty_effect','price_effect')),
+                   r['diff'] if r['qty_effect'] is None else None, r['hc']])
+    ws.freeze_panes='D2';ws.auto_filter.ref=f'A1:V{ws.max_row}'
+    for c,w in {'A':18,'B':47,'C':23,'D':37,'E':18,'F':18,'G':22,'H':22,'I':22,'J':22,'K':22,'L':16,'M':13,'N':13,'O':13,'P':13,'Q':43,'R':15,'S':23,'T':23,'U':24,'V':42}.items():ws.column_dimensions[c].width=w
     for row in ws.iter_rows(min_row=2):
+        for cell in row[18:21]:
+            cell.number_format = '#,##0.00'
         for cell in row[4:12]:cell.number_format='#,##0.00' if cell.column in (7,8,12) else '#,##0.##'
     for c in ws[1]:c.fill=PatternFill('solid',fgColor='17365D');c.font=Font(color='FFFFFF',bold=True);c.alignment=Alignment(wrap_text=True)
     ws.row_dimensions[1].height=32
     summary=wb.create_sheet('Tong_hop_so_sanh',0)
     pm,py=prev_period(month,year)
     summary.append(['Đối chiếu ABC/VEN',f'Tháng {pm:02d}/{py} → {month:02d}/{year}'])
-    for label,key in [('Mặt hàng tháng trước','prev_n'),('Mặt hàng tháng này','cur_n'),('Tiền tháng trước','prev_total'),('Tiền tháng này','cur_total'),('Chênh lệch tiền','delta'),('% thay đổi','delta_pct'),('Thuốc mới','new_drugs'),('Thuốc không còn dùng','stopped_drugs'),('Chưa đối chiếu quy cách','uncertain_pairs'),('Thuốc đổi nhóm ABC','abc_changes')]:summary.append([label,cmp[key]])
-    summary.column_dimensions['A'].width=32;summary.column_dimensions['B'].width=29
+    for label,key in [('Mặt hàng tháng trước','prev_n'),('Mặt hàng tháng này','cur_n'),('Tiền tháng trước','prev_total'),('Tiền tháng này','cur_total'),('Chênh lệch tiền','delta'),('% thay đổi','delta_pct'),('Thuốc mới','new_drugs'),('Thuốc không còn dùng','stopped_drugs'),('Dòng chưa đối chiếu','uncertain_pairs'),('Thuốc đổi nhóm ABC','abc_changes')]:summary.append([label,cmp[key]])
+    for label, field in (('Thuốc đổi VEN', 'ven_changes'), ('Do số lượng (đồng)', 'qty_effect'),
+                         ('Do đơn giá (đồng)', 'price_effect'), ('Khác / chưa tách (đồng)', 'other_effect')):
+        summary.append([label, cmp[field]])
+    summary.column_dimensions['A'].width=36
+    summary.column_dimensions['B'].width=42
+    for idx in (4,5,6,13,14,15):
+        summary.cell(idx,2).number_format='#,##0.00'
+    summary.append([])
+    summary.append(['Ảnh hưởng do số lượng', 'Chênh lệch lượng × đơn giá kỳ trước'])
+    summary.append(['Ảnh hưởng do đơn giá', 'Chênh lệch giá × số lượng kỳ này'])
+    summary.append(['Khác / chưa tách', 'Thuốc mới, ngừng dùng hoặc chưa đủ thông tin để tách.'])
+    summary.append(['Tổng ba phần', 'Bằng chênh lệch kinh phí giữa hai kỳ.'])
     for c in summary[1]:c.font=Font(bold=True,color='17365D')
     summary['B7'].number_format='0.00"%"'
     name=f'So_sanh_ABC_VEN_thang_{month:02d}_nam_{year}.xlsx'
@@ -1226,121 +1657,125 @@ def make_blueprint():
         return jsonify(month=m, year=y, watch=load_watch(), fields=[{"key": k, "label": l} for k, l in STAT_FIELDS],
                        template=(CFG["root"] / "ABC_VEN" / "Mau_bao_cao_ABC_VEN.docx").exists())
 
-    @bp.get("/api/abc/history")
-    def history():
-        m, y = int(request.args.get("month", 1)), int(request.args.get("year", 2000))
+    def history_data(m, y):
+        validate_period(m, y)
         pm, py = prev_period(m, y)
-        h, c = load_period(pm, py) or {}, load_period(m, y) or {}
-        return jsonify(prev_has_rows=bool(h.get("rows")), prev_stats=h.get("stats") or {}, cur_stats=c.get("stats") or {}, pm=pm, py=py)
+        current = load_period(m, y) or {}
+        ref, saved = _previous_data(m, y)
+        latest, _ = _previous_data(m, y, True)
+        return dict(prev_has_rows=bool(ref.get("rows")), prev_stats=ref["stats"],
+                       cur_stats=current.get("stats") or {}, pm=pm, py=py,
+                       has_reference=saved, reference_source=ref["source"],
+                       history_has_rows=bool(latest.get("rows")), history_stats=latest["stats"])
+
+    @bp.get("/api/abc/history")
+    @safe
+    def history():
+        return jsonify(history_data(int(request.args.get("month", 0)), int(request.args.get("year", 0))))
+
+    @bp.get("/api/abc/archive")
+    @safe
+    def archive_periods():
+        def optional(key):
+            return int(request.args[key]) if request.args.get(key) else None
+        return jsonify(ok=True, **archive(int(request.args.get("year", 0)), optional("quarter"), optional("month")))
+
+    def read_input(four=False):
+        from contextlib import ExitStack
+        if four:
+            with ExitStack() as stack:
+                paths = [stack.enter_context(upload(k)) for k in ("khu", "bhyt", "noi", "dm")]
+                if any(p is None for p in paths):
+                    raise ValueError("Hãy chọn đủ ba tệp xuất thuốc và danh mục dược.")
+                return prepare_four_files(*paths)
+        with upload("cur") as path:
+            if not path:
+                raise ValueError("Hãy chọn Excel ABC/VEN tháng báo cáo.")
+            return read_drug_file(path)
 
     @bp.post("/api/abc/inspect")
     @safe
     def inspect():
-        with upload("file") as p:
-            _, info = read_drug_file(p)
-        return jsonify(ok=True, **{k: info[k] for k in ("sheet", "rows", "total", "has_class", "warnings")})
-
-    def require_review(info):
-        if info.get('review_id') and request.form.get('review_id') != info['review_id']:
-            raise ValueError('Hãy xem và xác nhận các dòng đối chiếu của bộ file hiện tại trước khi lập báo cáo.')
+        with upload("file") as path:
+            if not path:
+                raise ValueError("Chưa chọn tệp Excel.")
+            _, info = read_drug_file(path)
+        return jsonify(ok=True, **info)
 
     @bp.post("/api/abc/inspect-four")
     @safe
     def inspect_four():
-        from contextlib import ExitStack
-        with ExitStack() as stack:
-            paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
-            if any(p is None for p in paths):raise ValueError('Cần chọn đủ ba file xuất và danh mục dược.')
-            _,info=prepare_four_files(*paths)
-        return jsonify(ok=True,**info)
+        _, info = read_input(True)
+        return jsonify(ok=True, **info)
 
-    @bp.post("/api/abc/generate-four")
-    @guarded(_LOCK,('docx',),perm='Không ghi được file Word.')
-    def generate_four():
-        from contextlib import ExitStack
-        o=json.loads(request.form.get('opts','{}'))
-        with ExitStack() as stack:
-            paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
-            if any(p is None for p in paths):return jsonify(ok=False,msg='Cần chọn đủ bốn file đầu vào.')
-            rows,info=prepare_four_files(*paths)
-            require_review(info)
-            with upload('prev') as prev:
-                res = generate_from_rows(rows, dict(info, sheet='ABC_VEN'), int(o['month']), int(o['year']),
-                                         prev, o.get('mode','calc'), float(o.get('a',78)), float(o.get('b',95)),
-                                         o.get('stats'), o.get('pstats'),
-                                         watch=(save_watch(o['watch']) if o.get('watch') else None))
-        res.pop('path',None)
-        res['reviews']=info['reviews']
-        return jsonify(res)
+    def require_review(info, field="review_id"):
+        if info.get("review_id") and request.form.get(field) != info["review_id"]:
+            which = "tháng trước" if field == "prev_review_id" else "tháng báo cáo"
+            raise ValueError(f"Hãy rà soát và xác nhận các dòng cần kiểm tra của {which} trước khi xuất.")
 
-    @bp.post('/api/abc/export-month')
-    @guarded(_LOCK, ('openpyxl',), perm='Không ghi được file Excel. Hãy đóng file đang mở rồi thử lại.')
+    def inputs(force_four=False, include_previous=True):
+        opts = json.loads(request.form.get("opts", "{}"))
+        m, y = int(opts.get("month", 0)), int(opts.get("year", 0))
+        validate_period(m, y)
+        rows, info = read_input(force_four or request.form.get("four") == "1")
+        _check_period(info, m, y, "Tệp báo cáo")
+        require_review(info)
+        prev = None
+        if include_previous:
+            with upload("prev") as path:
+                if path:
+                    prev = read_drug_file(path)
+                    pm, py = prev_period(m, y)
+                    _check_period(prev[1], pm, py, "Tệp tháng trước")
+                    if not prev[1].get("period") and opts.get("confirm_prev_period") is not True:
+                        raise ValueError(f"Không xác định được kỳ của tệp tháng trước. Xác nhận đúng tháng {pm:02d}/{py}.")
+                    require_review(prev[1], "prev_review_id")
+        args = (m, y, opts.get("mode", "calc"), float(opts.get("a", 78)), float(opts.get("b", 95)))
+        return rows, info, args, prev, opts
+
+    @bp.post("/api/abc/export-month")
+    @guarded(_LOCK, ("openpyxl",), perm="Hãy đóng tệp Excel tháng rồi thử lại.")
     def export_month():
-        from contextlib import ExitStack
-        o=json.loads(request.form.get('opts','{}'))
-        month=int(o.get('month',0));year=int(o.get('year',0))
-        if not 1<=month<=12 or not 2000<=year<=2100:
-            return jsonify(ok=False,msg='Tháng hoặc năm báo cáo không hợp lệ.')
-        mode=o.get('mode','calc'); ap=float(o.get('a',78));bpct=float(o.get('b',95))
-        reviews=[]
-        with ExitStack() as stack:
-            if request.form.get('four')=='1':
-                paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
-                if any(p is None for p in paths):return jsonify(ok=False,msg='Hãy chọn đủ 4 file đầu vào.')
-                rows,info=prepare_four_files(*paths)
-                require_review(info)
-                reviews=info.get('reviews',[])
-            else:
-                p=stack.enter_context(upload('cur'))
-                if p is None:return jsonify(ok=False,msg='Hãy chọn file ABC/VEN của tháng.')
-                rows,info=read_drug_file(p)
-        method=classify(rows,mode=='file',ap,bpct)
-        warnings=list(info.get('warnings',[]))+abc_rule_warnings(analyze(rows))
-        name=export_month_xlsx(rows,month,year,warnings,reviews)
-        return jsonify(ok=True,name=name,rows=len(rows),warnings=warnings,reviews=len(reviews),method=method)
+        rows, info, args, _, _ = inputs(include_previous=False)
+        method = _classify_month(rows, info, *args)
+        warnings = info["warnings"] + abc_rule_warnings(analyze(rows))
+        name = export_month_xlsx(rows, *args[:2], warnings, info["reviews"], info["sources"])
+        return jsonify(ok=True, name=name, rows=len(rows), warnings=warnings, reviews=len(info["reviews"]),
+                       method=method, total=info["total"])
 
-    @bp.post('/api/abc/compare-month')
-    @guarded(_LOCK, ('openpyxl',), perm='Không ghi được file so sánh Excel.')
+    @bp.post("/api/abc/compare-month")
+    @guarded(_LOCK, ("openpyxl",), perm="Hãy đóng tệp Excel so sánh rồi thử lại.")
     def compare_month():
-        from contextlib import ExitStack
-        o=json.loads(request.form.get('opts','{}'))
-        m=int(o.get('month',0));y=int(o.get('year',0))
-        if not 1<=m<=12 or not 2000<=y<=2100:
-            return jsonify(ok=False,msg='Chọn tháng/năm báo cáo hợp lệ.')
-        with ExitStack() as stack:
-            prev=stack.enter_context(upload('prev'))
-            if not prev:return jsonify(ok=False,msg='Hãy chọn Excel tháng trước do PharmaDesk xuất.')
-            prev_rows,prev_info=read_drug_file(prev)
-            if request.form.get('four')=='1':
-                paths=[stack.enter_context(upload(k)) for k in ('khu','bhyt','noi','dm')]
-                if any(p is None for p in paths):return jsonify(ok=False,msg='Hãy chọn đủ 4 file của tháng hiện tại.')
-                current,info=prepare_four_files(*paths)
-                require_review(info)
-            else:
-                cur=stack.enter_context(upload('cur'))
-                if not cur:return jsonify(ok=False,msg='Hãy chọn Excel tháng hiện tại.')
-                current,info=read_drug_file(cur)
-        classify(current,o.get('mode')=='file',float(o.get('a',78)),float(o.get('b',95)))
-        # Giữ ABC của file tháng trước đã xuất; nếu file không có ABC thì tự phân loại.
-        classify(prev_rows,prev_info.get('has_class',False),float(o.get('a',78)),float(o.get('b',95)))
-        result=compare_month_rows(current,prev_rows)
-        if any(not r.get('qc') for r in prev_rows):
-            prev_info.setdefault('warnings',[]).append('File tháng trước có thuốc thiếu cột Quy cách: không tự ghép với thuốc có quy cách khác; hãy xuất lại file tháng cũ bằng bản cập nhật nếu còn 4 file nguồn.')
-        name=export_compare_xlsx(result,m,y)
-        return jsonify(ok=True,name=name,summary={k:v for k,v in result.items() if k!='details'},
-                       top=result['details'][:15], warnings=info.get('warnings',[])+prev_info.get('warnings',[]))
+        rows, info, args, previous, opts = inputs()
+        m, y, mode, a_pct, b_pct = args
+        _classify_month(rows, info, *args)
+        ref = _reference(m, y, a_pct, b_pct, previous, opts.get("use_history", False))
+        if not ref.get("rows"):
+            raise ValueError("Chưa có dữ liệu trong lịch sử. Hãy chọn tệp Excel tháng trước để so sánh.")
+        result = compare_month_rows(rows, ref["rows"])
+        warnings = info["warnings"] + ["Tháng trước: " + w for w in ref.get("warnings", [])]
+        if result["uncertain_pairs"]:
+            warnings.append("Các dòng chưa đủ thông tin đối chiếu được tách riêng khỏi thuốc mới và ngừng dùng.")
+        name = export_compare_xlsx(result, m, y)
+        return jsonify(ok=True, name=name, summary={k: v for k, v in result.items() if k != "details"},
+                       top=result["details"][:15], warnings=warnings, prev_src=ref["source"])
 
     @bp.post("/api/abc/parse-stats")
     @safe
     def pstats():
-        with upload("file") as p:
-            r = parse_stats(p, int(request.form.get("month", 1)))
-        if not r["cur"] and not r["prev"]:
-            return jsonify(ok=False, msg="Không nhận ra bảng kinh phí (cần cột 'Tháng N' và các dòng Kinh phí thuốc nội trú/ngoại trú...).")
-        return jsonify(ok=True, **r)
+        m = int(request.form.get("month", 0))
+        y = int(request.form.get("year") or 0) or None
+        validate_period(m, y or 2000)
+        with upload("file") as path:
+            if not path:
+                raise ValueError("Hãy chọn tệp kinh phí.")
+            result = parse_stats(path, m, y)
+        if not result["cur"]:
+            raise ValueError("Không có số liệu cho tháng báo cáo. Kiểm tra năm, cột tháng và các dòng kinh phí.")
+        return jsonify(ok=True, **result)
 
     @bp.post("/api/abc/watch")
-    @safe
+    @guarded(_LOCK)
     def watch():
         d = request.get_json(silent=True) or {}
         if d.get("reset"):
@@ -1348,17 +1783,25 @@ def make_blueprint():
             return jsonify(ok=True, watch=load_watch())
         return jsonify(ok=True, watch=save_watch(d.get("watch", [])))
 
+    @bp.post("/api/abc/preview")
+    @bp.post("/api/abc/generate-four")
     @bp.post("/api/abc/generate")
-    @guarded(_LOCK, ("docx",), perm="Không ghi được file Word. Nếu bạn đang mở file báo cáo cũ trong Word thì hãy đóng lại rồi thử lại.")
+    @guarded(_LOCK, ("docx",), perm="Không ghi được báo cáo. Hãy đóng tệp Word rồi thử lại.")
     def gen():
-        o = json.loads(request.form.get("opts", "{}"))
-        with upload("cur") as cur, upload("prev") as prev:
-            if not cur:
-                return jsonify(ok=False, msg="Chưa chọn file Excel ABC/VEN của tháng báo cáo.")
-            res = generate(cur, int(o["month"]), int(o["year"]), prev, o.get("mode", "calc"), float(o.get("a", 78)),
-                           float(o.get("b", 95)), o.get("stats"), o.get("pstats"),
-                           watch=(save_watch(o["watch"]) if o.get("watch") else None))
-        res.pop("path", None)
-        return jsonify(res)
+        is_preview = request.path.endswith("/preview")
+        rows, info, args, previous, opts = inputs(request.path.endswith("/generate-four"))
+        m, y, mode, a_pct, b_pct = args
+        watch_items = clean_watch(opts["watch"]) if opts.get("watch") is not None else None
+        result = generate_from_rows(
+            rows, info, m, y, mode=mode, a_pct=a_pct, b_pct=b_pct, previous=previous,
+            stats=opts.get("stats"), pstats=opts.get("pstats"), watch=watch_items,
+            preview=is_preview, preview_id=opts.get("preview_id"), edits=opts.get("edits"),
+            use_history=opts.get("use_history", False))
+        if not is_preview and watch_items is not None:
+            atomic_write_json(CFG["data"] / "hoat_chat_theo_doi.json", watch_items)
+        result.pop("path", None)
+        if not is_preview:
+            result["history"] = history_data(m, y)
+        return jsonify(**result, reviews=info["reviews"])
 
     return bp

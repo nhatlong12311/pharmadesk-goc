@@ -1,9 +1,9 @@
-IMPORT BANG SO SANH KINH PHI THUOC
+NHẬP KINH PHÍ THUỐC TRONG BÁO CÁO ABC/VEN
 
-1. Vao Bao cao ABC/VEN va chon thang/nam bao cao.
-2. Nhap 4 file xuat thuoc + danh muc duoc nhu cu.
-3. Tai muc 5, chon Bang so sanh kinh phi thuoc .xlsx do ban tu lap.
-4. Phan mem doc cac cot Thang N, dien so lieu vao muc 2 va thong bao import thanh cong.
-5. Nhan Tao bao cao Word khi can.
+1. Chọn tháng và năm báo cáo ở mục 1. Chọn nguồn thuốc của tháng này.
+2. Ở mục 2, chọn bảng kinh phí. Cột đầu chứa tên chỉ tiêu, các cột sau ghi “Tháng 4”, “Tháng 4/2026” hoặc “Tháng 4 năm 2026”. Nếu dùng nhiều năm, ghi năm ở từng cột hoặc dùng trang riêng cho mỗi năm.
+3. Kiểm tra số liệu và nguồn ghi dưới từng ô. Với báo cáo tháng 1, phần mềm chỉ lấy tháng 12 khi xác định được đúng năm trước. Không tìm thấy kỳ hiện tại sẽ có thông báo.
+4. Sửa số ngay trên giao diện nếu cần. Có thể nhập 1.234.567 hoặc 1.234,50. Ô bỏ trống sẽ không được đưa vào nhận xét. Trường số bệnh nhân, hồ sơ nhận số nguyên không âm.
+5. Chọn Xem trước báo cáo ở mục 4. Tại mục 5, kiểm tra lại từng nhận xét rồi duyệt và tạo Word.
 
-Luu y: File bang so sanh kinh phi thuoc KHAC voi file ABC/VEN thang truoc (muc 6).
+Tệp kinh phí ở mục 2 dùng để viết kết luận. Tệp Excel của tháng trước ở mục 1 dùng để đối chiếu danh sách thuốc.

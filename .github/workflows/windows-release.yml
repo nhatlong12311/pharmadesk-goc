@@ -21,8 +21,8 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          # Run 58 starts the 4.4 series at 4.4.0. Reruns keep their version.
-          $version = "4.4.$([int]$env:GITHUB_RUN_NUMBER - 58)"
+          # Run 60 starts the 4.5 series at 4.5.0. Reruns keep their version.
+          $version = "4.5.$([int]$env:GITHUB_RUN_NUMBER - 60)"
           "WINDOWS_VERSION=$version" >> $env:GITHUB_ENV
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-python@v5

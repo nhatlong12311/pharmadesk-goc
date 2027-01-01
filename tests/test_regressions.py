@@ -1273,7 +1273,7 @@ class Regressions(unittest.TestCase):
                 workbook(prev, [['Tên thuốc','VEN','Thành tiền'],['Mẫu','V',15]])
                 uploads['prev'] = (io.BytesIO(prev.read_bytes()), prev.name)
             return self.post('/api/abc/' + endpoint, data=dict(
-                uploads, four='1', opts=json.dumps({'month': 8, 'year': 2025}), review_id=review_id))
+                uploads, four='1', opts=json.dumps({'month': 8, 'year': 2025, 'confirm_prev_period': True}), review_id=review_id))
         workbook(paths['bhyt'], [])
         workbook(paths['noi'], [])
         workbook(paths['khu'], [[None, 'NEW1', 'Thuoc mau 50mg', 'Viên', 2, None, 10]])

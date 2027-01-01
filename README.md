@@ -1,4 +1,4 @@
-# PharmaDesk gốc V4.4.1
+# PharmaDesk gốc V4.5.0
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -77,7 +77,16 @@ PharmaDesk tự dọn kết quả từ các ngày trước khi khởi động v�
 
 Nếu các phiếu cùng một khoa nhận, phần mềm lập phiếu lĩnh khoa và in ba chữ số cuối của số PL. Khi có từ hai khoa nhận, phần mềm lập phiếu bồi hoàn tủ trực và in ba chữ số cuối của số PX. Các số hiển thị trùng nhau chỉ in một lần, theo thứ tự đọc phiếu. Nếu còn phiếu thiếu khoa nhận và chưa xác định được loại tổng hợp, phần mềm báo tên tệp cần kiểm tra.
 
-Khi lập báo cáo ABC/VEN từ bốn tệp, xem bảng đối chiếu nếu có mã thuốc cần rà soát. Bạn có thể sửa tệp nguồn rồi nhập lại, hoặc xác nhận các gợi ý và các dòng tạm tính VEN E trước khi xuất.
+### Báo cáo ABC/VEN
+
+1. Chọn kỳ và nhập Excel đã tổng hợp hoặc ba tệp xuất thuốc kèm danh mục dược. Đối chiếu số dòng, tiền và cảnh báo của từng nguồn. Mã ngắn và mã toàn số được giữ lại. Phần mềm tách các hàm lượng, đơn vị và hoạt chất khác nhau. Các dòng âm, bằng 0 hoặc thiếu dữ liệu cần rà soát riêng. VEN thiếu hoặc không hợp lệ được ghi rõ số tiền tạm xếp E.
+2. Chọn dữ liệu kỳ trước trong lịch sử hoặc tải tệp thay thế. Tệp sai kỳ sẽ bị chặn. Xác nhận tháng nếu tệp cũ không ghi kỳ. Có thể nhập thêm [bảng kinh phí](HUONG_DAN_IMPORT_KINH_PHI.txt) và cấu hình hoạt chất theo dõi.
+3. Chọn **Xem trước báo cáo**. Chọn một trong 9 ô ABC/VEN để xem danh sách, tra theo mã, tên hoặc hoạt chất. Kiểm tra AN, AV và các khoản tăng, giảm lớn. Mục tiêu lũy kế A và A+B được xét cùng tiêu chí chi phí và số mặt hàng đã thống nhất.
+4. Rà từng nhận xét và thêm kiến nghị chuyên môn nếu cần. **Duyệt và tạo Word** cập nhật báo cáo của kỳ hiện tại, lưu dữ liệu, số kinh phí và nội dung đã duyệt trên máy. Dữ liệu kỳ trước dùng để tham chiếu được giữ riêng. Tải lại Word trong **Lịch sử**. Khi xem theo quý hoặc năm, mỗi mặt hàng được tính riêng cho từng tháng có sử dụng.
+
+Có thể xuất [Excel tháng](HUONG_DAN_XUAT_ABC_VEN_EXCEL.txt) và [Excel so sánh](HUONG_DAN_SO_SANH_ABC_VEN.txt) riêng. Trong bảng so sánh, tổng ảnh hưởng do số lượng, do đơn giá và phần chưa tách bằng chênh lệch kinh phí hai tháng.
+
+### Tạo bộ cài
 
 Để tạo bản EXE, chạy `Build_exe.bat`. Khi chuyển sang máy khác, sao chép cả thư mục `dist\PharmaDesk`.
 

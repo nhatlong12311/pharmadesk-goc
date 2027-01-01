@@ -1,12 +1,9 @@
-SO SÁNH ABC/VEN THÁNG HIỆN TẠI VỚI THÁNG TRƯỚC
+SO SÁNH HAI THÁNG TRONG PHARMADESK 4.5.0
 
-1. Mở mục ABC/VEN, chọn tháng và năm của tháng hiện tại.
-2. Nhập đủ 4 file tháng hiện tại: Ngoại trú khu C, Ngoại trú BHYT, Nội trú, Danh mục dược.
-3. Tại ô "5. File Excel ABC/VEN tháng trước", chọn file Du_lieu_ABC_VEN_thang_...xlsx do chính PharmaDesk đã xuất kỳ trước.
-4. Nhấn "So sánh với tháng trước (.xlsx)".
-5. Xem tổng chênh lệch, thuốc mới, thuốc không còn sử dụng, thuốc chuyển nhóm ABC; tải file So_sanh_ABC_VEN_thang_...xlsx.
-6. Nút "Tạo báo cáo ABC/VEN (.docx)" cũng sẽ dùng file tháng trước đã chọn để so sánh trong Word.
-
-Cách đối chiếu: Tên thuốc + Hàm lượng (chuẩn hoá chữ hoa/thường và dấu tiếng Việt), không chỉ dựa vào Mã dược. Không tự ghép thuốc tên gần giống.
-File Excel so sánh có 2 sheet: Tong_hop_so_sanh và So_sanh_hai_thang.
-Nếu không chọn file tháng trước vẫn có thể xuất dữ liệu tháng hiện tại và tạo báo cáo Word như cũ.
+1. Chọn kỳ và nhập dữ liệu tháng hiện tại từ một tệp ABC/VEN hoặc ba tệp xuất thuốc cùng danh mục dược.
+2. Kiểm tra bảng đối soát nguồn và các dòng được cảnh báo. Bấm vào số cảnh báo để xem mã, dòng gốc, số tiền và lý do. Nếu có sai sót, sửa nguồn và nạp lại.
+3. Khi có lịch sử, phần mềm dùng dữ liệu tham chiếu đã lưu của báo cáo này hoặc kỳ trước trong lịch sử. Có thể chọn lịch sử kỳ trước mới nhất, hoặc chọn một tệp Excel tháng trước để thay thế nguồn tham chiếu. Ví dụ, tháng 1/2027 cần đối chiếu với tháng 12/2026.
+4. Nếu tệp không có thông tin kỳ, kiểm tra và xác nhận thủ công. Tệp ghi sai kỳ bị chặn. Dùng tệp để đối chiếu không ghi đè lịch sử tháng trước.
+5. Mục 4 cho phép xuất Excel so sánh hoặc xem trước để lọc thuốc tăng, giảm, đổi ABC/VEN và các dòng chưa đối chiếu. Kiểm tra các dòng thiếu quy cách ở cả hai kỳ trước khi kết luận thuốc mới hoặc ngừng dùng.
+6. Ảnh hưởng do lượng bằng chênh lệch số lượng nhân đơn giá kỳ trước. Ảnh hưởng do giá bằng chênh lệch đơn giá nhân số lượng kỳ này. Các thuốc mới, thuốc ngừng dùng và dòng chưa đủ thông tin được tính vào phần khác. Tổng ba phần bằng chênh lệch chi phí.
+7. Chọn Duyệt và tạo Word để lưu báo cáo và dữ liệu tham chiếu của kỳ hiện tại. Lịch sử theo quý và năm chỉ cộng các tháng đã có dữ liệu. Một mặt hàng xuất hiện ba tháng được tính ba lượt mặt hàng.

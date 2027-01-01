@@ -1,2 +1,12 @@
-Vào Báo cáo ABC/VEN -> chọn tháng/năm, nhập 4 file -> mục 4 bấm Xuất dữ liệu ABC/VEN tháng (.xlsx) -> Tải Excel.
-File gồm Du_lieu_ABC_VEN, Tong_hop, Canh_bao_can_kiem_tra. Nút này độc lập với tạo báo cáo Word.
+XUẤT EXCEL THÁNG TRONG PHARMADESK 4.5.0
+
+Chọn tháng và năm báo cáo, nhập tệp nguồn và kiểm tra cảnh báo. Tại mục 4 bấm Xuất dữ liệu tháng (.xlsx), sau đó tải Excel.
+
+- Du_lieu_ABC_VEN có cột Tổ hợp để lọc theo AV, AE, AN, BV, BE, BN, CV, CE, CN và cột Tiền tạm VEN E để rà soát.
+- Tong_hop ghi kỳ báo cáo ở B1 và tổng tiền ở B3.
+- Ma_tran_ABC_VEN ghi số mặt hàng, giá trị và tỷ trọng cho từng ô.
+- Phan_tich_AN_AV liệt kê các mặt hàng AN, AV và tỷ trọng trong hạng A, trong tổng chi phí.
+- Doi_soat_nguon cho biết số dòng đã tính, bị loại, tiền đã biết và số dòng chưa xác định được tiền.
+- Canh_bao_can_kiem_tra ghi chi tiết từng cảnh báo và lý do.
+
+Có thể xuất riêng Excel. Muốn lưu báo cáo vào lịch sử, chọn Xem trước báo cáo, duyệt nhận xét rồi tạo Word.
