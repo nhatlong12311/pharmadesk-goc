@@ -119,7 +119,8 @@ internal static partial class MissingNoticeTest
         {
             Func<bool> running = () => Member<bool>(macro, "running");
             var log = Member<RichTextBox>(macro, "logBox");
-            hospital.StartChain(chain.Empty ? 1 : 7, keys => chain.Key(hospital, keys));
+            // Start at the single-row SIM-5 lookup, skipping the multi-department fixture.
+            hospital.StartChain(chain.Empty ? 1 : 8, keys => chain.Key(hospital, keys));
             hospital.Show();
             hospital.Activate();
             hospital.Field.Focus();
@@ -146,7 +147,7 @@ internal static partial class MissingNoticeTest
                         hospital.Saves.Count >= (chain.AfterSave ? 2 : 1))) break;
                     await Task.Delay(40);
                 }
-                var expected = chain.Empty ? new string[0] : (chain.AfterSave ? new[]{"SIM-4", "SIM-5"} : new[]{"SIM-4"});
+                var expected = chain.Empty ? new string[0] : (chain.AfterSave ? new[]{"SIM-5", "SIM-6"} : new[]{"SIM-5"});
                 Require(chain.Complete && chain.NextNew == 1 && chain.EarlyKeys == 0 && chain.ExtraEnter == 0 &&
                     hospital.Saves.SequenceEqual(expected) && (!chain.Empty || hospital.OpenRequests >= 3),
                     "Incomplete chain or incorrect resume");
