@@ -297,7 +297,8 @@ class WorkspaceUI(unittest.TestCase):
         expect(self.find('#slipStatus')).to_contain_text('Bỏ chọn')
         expect(self.find('#slipRun')).to_be_disabled()
         self.find('#only').uncheck()
-        self.find('#slipRun').click()
+        with self.page.expect_response('**/api/open?*'):
+            self.find('#slipRun').click()
         expect(self.find('#slipOpen')).to_be_enabled()
         expect(self.find('#legacyPreview[open]')).to_be_visible()
         expect(self.find('#reportExpiry')).to_be_hidden()
@@ -325,7 +326,9 @@ class WorkspaceUI(unittest.TestCase):
             return route.fulfill(status=409, json={'msg': 'Phiếu đã thay đổi.'})
 
         self.page.route('**/api/download?*', download)
-        self.find('#slipRun').click()
+        # displayReport enables the button before the automatic open request arrives.
+        with self.page.expect_response('**/api/open?*'):
+            self.find('#slipRun').click()
         expect(self.find('#slipOpen')).to_be_enabled()
         self.assertEqual(self.opens, [{'revision': 'khoa-2'}])
         expect(self.find('#reportFilename')).to_have_text(filename)
