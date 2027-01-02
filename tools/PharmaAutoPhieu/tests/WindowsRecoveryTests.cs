@@ -215,6 +215,110 @@ internal static class WindowsRecoveryTests
         }
     }
 
+    private static int RunChildChain()
+    {
+        var targets = new[] { 1, 2, 3, 1 };
+        var inputs = new List<string>();
+        using (var context = new ApplicationContext())
+        using (var timeout = new System.Windows.Forms.Timer { Interval = 20000 })
+        {
+            Action showNext = null;
+            showNext = delegate {
+                var popup = new UnexpectedWindow { Text = ChildTitle, CloseAfter = targets[inputs.Count] };
+                popup.Dismiss = delegate {
+                    IntPtr handle = popup.Handle;
+                    popup.Close();
+                    if (IsWindowVisible(handle)) { context.ExitThread(); return; }
+                    inputs.Add(popup.Steps);
+                    // The next form does not exist until the preceding form has closed.
+                    if (inputs.Count == targets.Length) context.ExitThread();
+                    else showNext();
+                };
+                popup.Show();
+                popup.Activate();
+            };
+            timeout.Tick += delegate { context.ExitThread(); };
+            timeout.Start();
+            showNext();
+            Application.Run(context);
+        }
+        Console.WriteLine(String.Join("|", inputs));
+        return inputs.Count == targets.Length ? 0 : 1;
+    }
+
+    private static async Task CheckChildChain(MainScreen main)
+    {
+        // Keep this pending save and its voucher history separate from the other recovery cases.
+        var settings = new MacroSettings { Lookup = new MacroPoint { Captured = true }, ExportRpt = false };
+        var driver = new WindowsMacroDriver(settings, Console.WriteLine);
+        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
+            (IntPtr)Field("main").GetValue(driver) == main.Handle, "Cannot bind main for the window chain");
+        using (var field = new TextBox { Text = "CHAIN-01", Location = new Point(15, 15), Width = 150 })
+        {
+            int saves = 0, commands = 0;
+            main.Controls.Add(field);
+            field.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.KeyData != (Keys.Control | Keys.S)) return;
+                saves++;
+                field.Text = "NEW-DRAFT";
+                e.SuppressKeyPress = true;
+            };
+            field.Focus();
+            Field("selectedValue").SetValue(driver, field.Text);
+            Field("valuePoint").SetValue(driver, new MacroPoint { X = 22, Y = 22, Captured = true,
+                Width = main.ClientSize.Width, Height = main.ClientSize.Height });
+            try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
+            catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
+            Require(saves == 1 && commands == 1, "Missing initial Ctrl+S for CHAIN-01");
+
+            int before = main.KeyCount;
+            var start = new ProcessStartInfo(Application.ExecutablePath, "--window-chain")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            using (var child = Process.Start(start))
+            {
+                try
+                {
+                    await ChildForeground(child);
+                    var elapsed = Stopwatch.StartNew();
+                    RecoveryOutcome outcome = RecoveryOutcome.Wait;
+                    while (!child.HasExited && outcome == RecoveryOutcome.Wait)
+                    {
+                        Require(elapsed.ElapsedMilliseconds < 12000, "Timed out during the window chain");
+                        IntPtr active = GetForegroundWindow();
+                        uint activePid;
+                        Require(active == main.Handle || (GetWindowThreadProcessId(active, out activePid) != 0 &&
+                            activePid == child.Id), "Window chain lost foreground to an unrelated process");
+                        outcome = await Probe(driver, RecoveryPhase.SavePending);
+                        Require((IntPtr)Field("main").GetValue(driver) == main.Handle, "Window chain replaced the target");
+                        if (outcome == RecoveryOutcome.Wait) await Task.Delay(MacroEngine.RetryDelayMilliseconds);
+                    }
+                    Require(await Task.Run(() => child.WaitForExit(3000)), "Recovery resumed before the chain closed");
+                    string input = child.StandardOutput.ReadToEnd().Trim();
+                    Require(child.ExitCode == 0 && input == "Enter|EnterEnter|EnterEnterEnter|Enter",
+                        "Unexpected child window sequence: " + input);
+                    var counts = new List<int>();
+                    foreach (string steps in input.Split('|')) counts.Add(steps.Length / "Enter".Length);
+
+                    await FocusForm(main);
+                    if (outcome == RecoveryOutcome.Wait) outcome = await Probe(driver, RecoveryPhase.SavePending);
+                    Require(outcome == RecoveryOutcome.SkipVoucher && !(bool)Field("saveConfirmed").GetValue(driver),
+                        "Window chain confirmed or restarted the pending save");
+                    await Task.Delay(550);
+                    Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
+                        (IntPtr)Field("main").GetValue(driver) == main.Handle && GetForegroundWindow() == main.Handle,
+                        "Did not resume on the original target after the final window");
+                    Require(main.KeyCount == before && saves == 1 && commands == 1, "Stray key or repeated Ctrl+S on main");
+                    Console.WriteLine("PASS external window chain, Enter counts [{0}], main extra keys={1}, Ctrl+S={2}, resumed on main.",
+                        String.Join(", ", counts), main.KeyCount - before, saves);
+                }
+                finally
+                {
+                    if (!child.HasExited) child.Kill();
+                }
+            }
+        }
+    }
+
     private sealed class CustomNotice : Form
     {
         internal string Steps = "";
@@ -433,6 +537,7 @@ internal static class WindowsRecoveryTests
         main.Text = "Tiêu đề thay đổi trong phiên";
         await CheckRepeatedWindow(main, driver);
         await CheckNestedAndMinimized(main, driver);
+        await CheckChildChain(main);
         await Task.Run(() => CheckBlockedReader(false));
         await Task.Run(() => CheckBlockedReader(true));
         Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready,
@@ -675,6 +780,7 @@ internal static class WindowsRecoveryTests
         }
         int result = 1;
         Application.EnableVisualStyles();
+        if (args.Length == 1 && args[0] == "--window-chain") return RunChildChain();
         if (args.Length == 1 && (args[0] == "--test-window" || args[0] == "--interruption"))
         {
             using (var other = new UnexpectedWindow { Text = ChildTitle, CloseAfter = args[0] == "--interruption" ? 3 : 0 })
@@ -690,7 +796,7 @@ internal static class WindowsRecoveryTests
         }
         using (var context = new ApplicationContext())
         using (var main = new MainScreen { Text = MainTitle })
-        using (var guard = new System.Windows.Forms.Timer { Interval = 90000 })
+        using (var guard = new System.Windows.Forms.Timer { Interval = 110000 })
         {
             guard.Tick += delegate { Console.Error.WriteLine("Synthetic window test timed out"); context.ExitThread(); };
             main.Shown += async delegate {

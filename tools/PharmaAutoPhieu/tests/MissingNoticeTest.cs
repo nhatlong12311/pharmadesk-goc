@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using PharmaAutoPhieu;
 
-internal static class MissingNoticeTest
+internal static partial class MissingNoticeTest
 {
     private const string HospitalTitle = "Bàn làm việc";
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -130,6 +130,16 @@ internal static class MissingNoticeTest
         private int lookups;
         private bool empty;
 
+        // Start a separate popup-chain test at a known point in this synthetic dataset.
+        private Func<Keys, bool> beforeCommand;
+
+        internal void StartChain(int previousLookups, Func<Keys, bool> onKey)
+        {
+            OpenRequests = 1;
+            lookups = previousLookups;
+            beforeCommand = onKey;
+        }
+
         internal Hospital()
         {
             Text = HospitalTitle;
@@ -219,6 +229,7 @@ internal static class MissingNoticeTest
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if (beforeCommand != null && beforeCommand(keys)) return true;
             if (empty)
             {
                 if (keys == Keys.Escape) EmptySteps.Add("Esc");

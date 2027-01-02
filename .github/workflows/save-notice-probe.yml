@@ -38,3 +38,22 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\test-output\MissingNoticeTest.exe
           exit $LASTEXITCODE
+
+  chains:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    defaults:
+      run:
+        working-directory: tools/PharmaAutoPhieu
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify macro EXE and DLL
+        shell: bash
+        run: sed 's/\r$//' SHA256.txt | sha256sum --check -
+      - name: Exercise sequential popups using F10 on a disposable desktop
+        shell: powershell
+        run: |
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /codepage:65001 /target:exe /main:PopupChainTest /out:PopupChainTest.exe /r:PharmaAutoPhieu_Macro.exe,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll tests\MissingNoticeTest.cs tests\PopupChainTest.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\PopupChainTest.exe
+          exit $LASTEXITCODE
