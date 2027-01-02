@@ -16,6 +16,7 @@ internal static class WindowsRecoveryTests
     private const string ChildTitle = "PharmaAutoPhieu synthetic child window";
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     private static readonly CancellationToken None = CancellationToken.None;
@@ -77,13 +78,14 @@ internal static class WindowsRecoveryTests
         }
     }
 
-    private static Form Popup(Form owner, string message, Action<Form> onClick)
+    private static Form Popup(Form owner, string message, Action<Form> onClick, bool acceptOnEnter = false)
     {
         var popup = new Form { Text = "Synthetic FPT notice", ClientSize = new Size(280, 100) };
         popup.Controls.Add(new Label { Text = message, AutoSize = true });
         var button = new Button { Text = "OK", Top = 40 };
         button.Click += delegate { onClick(popup); };
         popup.Controls.Add(button);
+        if (acceptOnEnter) popup.AcceptButton = button;
         popup.Show(owner);
         popup.Activate();
         return popup;
@@ -91,10 +93,11 @@ internal static class WindowsRecoveryTests
 
     private sealed class MainScreen : Form
     {
-        internal int Escapes;
+        internal int Escapes, KeyCount;
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            KeyCount++;
             if (keys != Keys.Escape) return base.ProcessCmdKey(ref msg, keys);
             Escapes++;
             return true;
@@ -104,33 +107,67 @@ internal static class WindowsRecoveryTests
     private sealed class UnexpectedWindow : Form
     {
         internal string Steps = "";
+        internal int CloseAfter;
+        internal Action Dismiss;
+        private int enters;
+        private readonly Stopwatch interval = new Stopwatch();
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
-            // Keep the window open so repeated recovery attempts cannot hide extra keys.
-            Steps += keys == Keys.Enter ? "Enter" : "[" + keys + "]";
+            if (keys != Keys.Enter)
+            {
+                Steps += keys == Keys.Escape ? "Esc" : "[" + keys + "]";
+                return true;
+            }
+            // Measure delivery in the receiving process, independently of the probe cadence.
+            long gap = interval.ElapsedMilliseconds;
+            if (interval.IsRunning && gap < 500) Steps += "[only " + gap + " ms]";
+            interval.Restart();
+            Steps += "Enter";
+            if (++enters == CloseAfter)
+            {
+                enters = 0;
+                interval.Reset();
+                if (Dismiss != null) Dismiss();
+                else Close();
+            }
             return true;
         }
     }
 
-    private static async Task CheckInterruption(WindowsMacroDriver driver, RecoveryPhase phase, IntPtr window)
+    private static async Task CheckInterruption(MainScreen main, WindowsMacroDriver driver, IntPtr window,
+        RecoveryPhase phase = RecoveryPhase.BeforeSave)
     {
-        IntPtr original = (IntPtr)Field("main").GetValue(driver);
-        for (int i = 0; i < 2; i++)
+        int before = main.KeyCount;
+        var timeout = Stopwatch.StartNew();
+        RecoveryOutcome outcome = RecoveryOutcome.Wait;
+        Require(IsWindowVisible(window), "Expected an open interruption");
+        while (IsWindowVisible(window))
         {
+            Require(timeout.ElapsedMilliseconds < 6000, "Enter retries did not dismiss the interruption");
             Require(GetForegroundWindow() == window, "Synthetic interruption lost focus");
-            Require(await Probe(driver, phase) == RecoveryOutcome.Wait, "Resumed while the interruption was open");
+            outcome = await Probe(driver, phase);
+            Require((IntPtr)Field("main").GetValue(driver) == main.Handle, "Recovery replaced the live target");
+            if (!IsWindowVisible(window)) break;
+            Require(outcome == RecoveryOutcome.Wait, "Resumed while the interruption was open");
             await Task.Delay(MacroEngine.RetryDelayMilliseconds);
-            Require((IntPtr)Field("main").GetValue(driver) == original && GetForegroundWindow() == window,
-                "Recovery replaced the live target or stole focus from the interruption");
         }
+        await FocusForm(main);
+        // Keep pumping messages past the retry interval to catch a late key on the main form.
+        await Task.Delay(550);
+        if (outcome == RecoveryOutcome.Wait) outcome = await Probe(driver, phase);
+        Require(outcome == (phase == RecoveryPhase.SavePending ? RecoveryOutcome.SkipVoucher : RecoveryOutcome.Ready),
+            "Did not resume after the interruption: " + outcome);
+        Require(main.KeyCount == before && GetForegroundWindow() == main.Handle &&
+            (IntPtr)Field("main").GetValue(driver) == main.Handle, "Unexpected key or target change after dismissal");
     }
 
     private static async Task CheckRepeatedWindow(MainScreen main, WindowsMacroDriver driver)
     {
-        using (var popup = new UnexpectedWindow())
+        using (var popup = new UnexpectedWindow { CloseAfter = 2 })
         {
             // Hide and reopen the same untitled form, including the same HWND.
+            popup.Dismiss = delegate { popup.Hide(); main.Activate(); };
             IntPtr window = IntPtr.Zero;
             for (int i = 0; i < 2; i++)
             {
@@ -139,12 +176,8 @@ internal static class WindowsRecoveryTests
                 await FocusForm(popup);
                 if (i == 0) window = popup.Handle;
                 Require(popup.Handle == window, "Test must reuse the same window handle");
-                await CheckInterruption(driver, RecoveryPhase.BeforeSave, window);
-                Require(popup.Steps == "Enter", "Expected just one plain Enter, got " + popup.Steps);
-                popup.Hide();
-                await FocusForm(main);
-                Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready && main.Escapes == 0,
-                    "Did not resume on the original target after the popup disappeared");
+                await CheckInterruption(main, driver, window);
+                Require(popup.Steps == "EnterEnter", "Expected two spaced Enter keys, got " + popup.Steps);
             }
         }
     }
@@ -152,34 +185,34 @@ internal static class WindowsRecoveryTests
     private static async Task CheckNestedAndMinimized(MainScreen main, WindowsMacroDriver driver)
     {
         using (var owner = new UnexpectedWindow { Text = "Cửa sổ trung gian" })
-        using (var nested = new UnexpectedWindow())
+        using (var nested = new UnexpectedWindow { CloseAfter = 3 })
         {
+            nested.Dismiss = delegate { nested.Close(); owner.Close(); main.Activate(); };
             owner.Show(main);
             nested.Show(owner);
             await FocusForm(nested);
-            await CheckInterruption(driver, RecoveryPhase.BeforeSave, nested.Handle);
-            Require(nested.Steps == "Enter" && owner.Steps == "",
-                "Expected one Enter on the nested window only, got " + nested.Steps + " / " + owner.Steps);
+            await CheckInterruption(main, driver, nested.Handle);
+            Require(nested.Steps == "EnterEnterEnter" && owner.Steps == "",
+                "Expected three Enter keys on the nested window only, got " + nested.Steps + " / " + owner.Steps);
         }
-        await FocusForm(main);
-        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready,
-            "Did not resume after the nested window closed");
 
-        using (var other = new UnexpectedWindow { Text = "Ứng dụng khác" })
+        using (var other = new UnexpectedWindow { Text = "Ứng dụng khác", CloseAfter = 2 })
         {
+            bool stayedMinimized = false;
+            other.Dismiss = delegate {
+                stayedMinimized = main.WindowState == FormWindowState.Minimized;
+                other.Close();
+                main.WindowState = FormWindowState.Normal;
+                main.Activate();
+            };
             main.WindowState = FormWindowState.Minimized;
             other.Show();
             await FocusForm(other);
             Require(main.WindowState == FormWindowState.Minimized, "Test target did not minimize");
-            await CheckInterruption(driver, RecoveryPhase.BeforeSave, other.Handle);
-            Require(other.Steps == "Enter" && main.WindowState == FormWindowState.Minimized,
-                "Expected one Enter while the target stayed minimized, got " + other.Steps);
+            await CheckInterruption(main, driver, other.Handle);
+            Require(other.Steps == "EnterEnter" && stayedMinimized,
+                "Expected two Enter keys while the target stayed minimized, got " + other.Steps);
         }
-        main.WindowState = FormWindowState.Normal;
-        await FocusForm(main);
-        Require(await Probe(driver, RecoveryPhase.BeforeSave) == RecoveryOutcome.Ready &&
-            (IntPtr)Field("main").GetValue(driver) == main.Handle && main.Escapes == 0,
-            "Did not resume on the restored target");
     }
 
     private sealed class CustomNotice : Form
@@ -412,6 +445,15 @@ internal static class WindowsRecoveryTests
                 notice.Steps == "EnterEsc" && main.Escapes == 0 && GetForegroundWindow() == main.Handle,
                 "A persistent FPT notice should receive Enter followed by Escape exactly once: " + notice.Steps);
         }
+        using (var stubborn = new UnexpectedWindow { Text = "Thông báo", CloseAfter = 3 })
+        {
+            stubborn.Dismiss = delegate { stubborn.Close(); main.Activate(); };
+            stubborn.Show(main);
+            await FocusForm(stubborn);
+            await CheckInterruption(main, driver, stubborn.Handle);
+            Require(stubborn.Steps == "EnterEscEnterEnter",
+                "Expected Enter and Esc once, then Enter until dismissed, got " + stubborn.Steps);
+        }
         using (var prompt = new CustomNotice(true))
         {
             prompt.Show(main);
@@ -452,12 +494,14 @@ internal static class WindowsRecoveryTests
         catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
         Require(commands == 1 && keys == 1, "Save must be dispatched exactly once");
 
-        await CheckChildWindow(driver, replacement: false);
-        await FocusForm(main);
-        Require(commands == 1 && keys == 1 && !(bool)Field("saveConfirmed").GetValue(driver),
-            "External Enter retried or confirmed a save");
-        using (var unknown = Popup(main, "Mất kết nối. Xóa phiếu?", f => { throw new Exception("Clicked unknown OK"); }))
+        int deletions = 0;
+        using (var unknown = Popup(main, "Mất kết nối. Xóa phiếu?", f => { deletions++; }, acceptOnEnter: true))
+        {
             Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait, "Unknown dialog accepted");
+            await Task.Delay(550);
+            Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.Wait && deletions == 0,
+                "A retry accepted a destructive prompt");
+        }
         int clicks = 0;
         using (var network = Popup(main, "Lỗi kết nối.", f => { clicks++; f.Close(); main.Activate(); }))
             Require(await Probe(driver, RecoveryPhase.SavePending) == RecoveryOutcome.SkipVoucher && clicks == 1,
@@ -532,6 +576,19 @@ internal static class WindowsRecoveryTests
         }
         Require(commands == 3 && keys == 3, "Recovery repeated a save command");
 
+        // Let the external window close itself on Enter #3 during a separate pending save.
+        settings.RequireSaveNotice = false;
+        field.Text = "TEST-04";
+        await FocusForm(main);
+        field.Focus();
+        Field("selectedValue").SetValue(driver, field.Text);
+        try { await Task.Run(() => driver.SaveOnce(None, () => commands++)); throw new Exception("Expected changed voucher"); }
+        catch (WorkflowException e) { Require(e.Message.Contains("đổi sau Ctrl+S"), e.Message); }
+        Require(commands == 4 && keys == 4, "The fourth save was not dispatched exactly once");
+        await CheckChildWindow(driver, main);
+        Require(commands == 4 && keys == 4 && !(bool)Field("saveConfirmed").GetValue(driver),
+            "External Enter retried or confirmed a save");
+
         using (var replacement = new UnexpectedWindow { Text = "Another target" })
         {
             IntPtr original = main.Handle;
@@ -553,7 +610,7 @@ internal static class WindowsRecoveryTests
         {
             launcher.Show();
             launcher.Activate();
-            await CheckChildWindow(driver, replacement: true);
+            await CheckChildWindow(driver, interrupted: null);
         }
     }
 
@@ -574,9 +631,10 @@ internal static class WindowsRecoveryTests
         throw new Exception("Synthetic child form did not reach foreground");
     }
 
-    private static async Task CheckChildWindow(WindowsMacroDriver driver, bool replacement)
+    private static async Task CheckChildWindow(WindowsMacroDriver driver, MainScreen interrupted)
     {
-        var start = new ProcessStartInfo(Application.ExecutablePath, "--test-window")
+        bool replacement = interrupted == null;
+        var start = new ProcessStartInfo(Application.ExecutablePath, replacement ? "--test-window" : "--interruption")
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         using (var child = Process.Start(start))
         {
@@ -589,15 +647,15 @@ internal static class WindowsRecoveryTests
                         (IntPtr)Field("main").GetValue(driver) == window &&
                         (uint)Field("pid").GetValue(driver) == child.Id, "No-RPT did not bind the replacement process");
                     var history = (HashSet<string>)Field("sentVouchers").GetValue(driver);
-                    Require(history.SetEquals(new[] { "TEST-01", "TEST-02", "TEST-03" }), "Reconnect lost voucher history");
+                    Require(history.SetEquals(new[] { "TEST-01", "TEST-02", "TEST-03", "TEST-04" }), "Reconnect lost voucher history");
+                    Require(child.CloseMainWindow(), "Replacement window did not accept close");
                 }
-                else await CheckInterruption(driver, RecoveryPhase.SavePending, window);
+                else await CheckInterruption(interrupted, driver, window, RecoveryPhase.SavePending);
 
                 // Let WinForms process activation messages as the foreground child closes.
-                Require(child.CloseMainWindow() && await Task.Run(() => child.WaitForExit(3000)),
-                    "External test window did not close");
+                Require(await Task.Run(() => child.WaitForExit(3000)), "External test window did not close");
                 string steps = child.StandardOutput.ReadToEnd().Trim();
-                Require(child.ExitCode == 0 && steps == (replacement ? "" : "Enter"),
+                Require(child.ExitCode == 0 && steps == (replacement ? "" : "EnterEnterEnter"),
                     "Unexpected child input: " + steps + ", replacement=" + replacement);
             }
             finally
@@ -617,9 +675,9 @@ internal static class WindowsRecoveryTests
         }
         int result = 1;
         Application.EnableVisualStyles();
-        if (args.Length == 1 && args[0] == "--test-window")
+        if (args.Length == 1 && (args[0] == "--test-window" || args[0] == "--interruption"))
         {
-            using (var other = new UnexpectedWindow { Text = ChildTitle })
+            using (var other = new UnexpectedWindow { Text = ChildTitle, CloseAfter = args[0] == "--interruption" ? 3 : 0 })
             using (var timeout = new System.Windows.Forms.Timer { Interval = 15000 })
             {
                 timeout.Tick += delegate { other.Close(); };
@@ -632,7 +690,7 @@ internal static class WindowsRecoveryTests
         }
         using (var context = new ApplicationContext())
         using (var main = new MainScreen { Text = MainTitle })
-        using (var guard = new System.Windows.Forms.Timer { Interval = 75000 })
+        using (var guard = new System.Windows.Forms.Timer { Interval = 90000 })
         {
             guard.Tick += delegate { Console.Error.WriteLine("Synthetic window test timed out"); context.ExitThread(); };
             main.Shown += async delegate {

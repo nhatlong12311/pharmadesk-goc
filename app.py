@@ -76,7 +76,7 @@ logging.getLogger("werkzeug").setLevel(logging.ERROR)  # bớt ghi log từng re
 LOCK = threading.Lock()
 PACKAGED_WINDOWS = IS_WIN and getattr(sys, "frozen", False)
 INSTALLED_VERSION = windows_updates.installed_version(ROOT) if PACKAGED_WINDOWS else ""
-VERSION = "V" + (INSTALLED_VERSION or "4.5.1")
+VERSION = "V" + (INSTALLED_VERSION or "4.5.2")
 _activity_lock = threading.Lock()
 _active_posts = 0
 _updating = False

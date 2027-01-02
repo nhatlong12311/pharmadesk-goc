@@ -42,8 +42,15 @@ namespace PharmaAutoPhieu
         private IntPtr main, dialog;
         private uint pid, lookupPid;
         private readonly IntPtr macroWindow;
-        // A stationary window must not receive Enter on every 250 ms recovery probe.
-        private readonly HashSet<IntPtr> enteredWindows = new HashSet<IntPtr>();
+        // The poll loops and recovery probes share the same per-window cooldown.
+        private const int EnterRetryMs = 500;
+        private sealed class EnterRetry
+        {
+            internal readonly uint Pid;
+            internal readonly Stopwatch SincePress = Stopwatch.StartNew();
+            internal EnterRetry(uint pid) { Pid = pid; }
+        }
+        private readonly Dictionary<IntPtr, EnterRetry> enteredWindows = new Dictionary<IntPtr, EnterRetry>();
         private CancellationToken token;
         private HashSet<IntPtr> reportsBeforeSave;
         private IntPtr openedReport;
@@ -92,20 +99,37 @@ namespace PharmaAutoPhieu
                 (window != macroWindow && Native.GetAncestor(window, 3) != macroWindow));
         }
 
-        // The foreground handle, not the configured application name, determines the target.
-        // Enter alone can cross the boundary of the selected window. Never mark a save
-        // successful, send a shortcut or type voucher data as a result of this fallback.
+        private bool WasEntered(IntPtr window)
+        {
+            EnterRetry previous;
+            return enteredWindows.TryGetValue(window, out previous) && previous.Pid == Native.Pid(window);
+        }
+
+        private void EnterNotice(IntPtr window)
+        {
+            Press(window, 13, false);
+            enteredWindows[window] = new EnterRetry(pid);
+        }
+
+        private bool IsInterruption(IntPtr window)
+        {
+            if (window == IntPtr.Zero || window == main || window == dialog ||
+                (awaitingLookup && IsLookupWindow(window))) return false;
+            // Owned prompts are eligible only after the normal workflow actually
+            // pressed Enter. Never promote an Esc, a button click or a save to Enter.
+            return IsOutsideWorkflow(window) || (WasEntered(window) && IsWorkflowNotice(window));
+        }
+
+        // Send at most one plain Enter per call. A new foreground window must
+        // qualify on its own, and a retry cannot confirm or dispatch a save.
         private bool EnterInterruption(IntPtr window, Action check)
         {
-            if (window == main || window == dialog)
-            {
-                if (window != IntPtr.Zero) enteredWindows.Clear();
-                return false;
-            }
-            if (!IsMainCandidate(window) || !Native.IsWindowEnabled(window) || HasPendingWork() ||
-                enteredWindows.Contains(window)) return false;
+            if (!IsMainCandidate(window) || !Native.IsWindowEnabled(window) || HasPendingWork()) return false;
             uint targetPid = Native.Pid(window);
             if (targetPid == 0 || Native.Root(Native.GetForegroundWindow()) != window) return false;
+            EnterRetry previous;
+            bool retry = enteredWindows.TryGetValue(window, out previous) && previous.Pid == targetPid;
+            if (retry && previous.SincePress.ElapsedMilliseconds < EnterRetryMs) return false;
             // Ignore a transient foreground change while a native dialog is being created.
             for (int i = 0; i < 4; i++)
             {
@@ -113,13 +137,17 @@ namespace PharmaAutoPhieu
                 Thread.Sleep(25);
                 if (Native.Root(Native.GetForegroundWindow()) != window) return false;
             }
+            // Do not build up a backlog of keystrokes if this window stops responding.
+            UIntPtr answer;
+            if (retry && Native.SendMessageTimeout(window, 0, UIntPtr.Zero, IntPtr.Zero, 2, 100, out answer) == IntPtr.Zero)
+                return false;
             check();
-            if (HasPendingWork() || !IsMainCandidate(window) || !Native.IsWindowEnabled(window) ||
+            if (HasPendingWork() || !IsMainCandidate(window) || !Native.IsWindowEnabled(window) || !IsInterruption(window) ||
                 Native.Pid(window) != targetPid || Native.Root(Native.GetForegroundWindow()) != window) return false;
             Native.Press(13, false);
-            enteredWindows.Add(window);
+            enteredWindows[window] = new EnterRetry(targetPid);
             if (closingVoucher) interruptedDuringClose = true;
-            Note("Đã gửi Enter một lần cho cửa sổ đang hiện.");
+            Note(retry ? "Cửa sổ vẫn mở, đã nhấn lại Enter." : "Đã gửi Enter cho cửa sổ đang hiện.");
             return true;
         }
 
@@ -138,7 +166,7 @@ namespace PharmaAutoPhieu
         private IntPtr ObserveForeground()
         {
             IntPtr active = Native.Root(Native.GetForegroundWindow());
-            if (IsOutsideWorkflow(active) && !(awaitingLookup && IsLookupWindow(active)))
+            if (IsInterruption(active))
                 EnterInterruption(active, CheckCancel);
             else if (active != IntPtr.Zero && (active == main || active == dialog))
                 enteredWindows.Clear();
@@ -331,12 +359,11 @@ namespace PharmaAutoPhieu
             if (closeDispatched) return false;
             if (useDefaultClose)
             {
-                // Empty or unreadable lookup: use Enter once, without inspecting
-                // the prompt's text or buttons.
+                // Let the shared retry timer handle a prompt that stays open.
                 check();
                 if (!IsDefaultClosePrompt(window)) return false;
                 closeDispatched = true;
-                Press(window, 13, false);
+                EnterNotice(window);
                 detail = "Đã gửi Enter sau Ctrl+W để bắt đầu lượt mới.";
                 return true;
             }
@@ -349,7 +376,7 @@ namespace PharmaAutoPhieu
             {
                 check();
                 if (!IsWorkflowNotice(window)) return false;
-                Press(window, 13, false);
+                EnterNotice(window);
                 detail = "Đã gửi Enter sau Ctrl+W.";
                 // Some custom prompts consume Enter but stay open until Esc.
                 WaitAfterEnter(window, check);
@@ -394,7 +421,7 @@ namespace PharmaAutoPhieu
             escapedNotice = window;
             if (enter)
             {
-                Press(window, 13, false);
+                EnterNotice(window);
                 WaitAfterEnter(window, check);
             }
             IntPtr active = Native.Root(Native.GetForegroundWindow());
@@ -426,7 +453,7 @@ namespace PharmaAutoPhieu
                 }
                 else if (active != IntPtr.Zero && active != main)
                 {
-                    if (IsOutsideWorkflow(active)) EnterInterruption(active, CheckCancel);
+                    if (IsInterruption(active)) EnterInterruption(active, CheckCancel);
                     else if (useDefaultClose ? IsDefaultClosePrompt(active) : OwnedByMain(active) && Native.IsWindowEnabled(active))
                     {
                         Guard(active);
@@ -1006,6 +1033,13 @@ namespace PharmaAutoPhieu
                 if (lost)
                 {
                     IntPtr candidate = Native.Root(Native.GetForegroundWindow());
+                    // The selected application can exit behind a persistent popup.
+                    // Do not redirect Ctrl+W or Ctrl+N to that popup on the next cycle.
+                    if (WasEntered(candidate) && IsInterruption(candidate))
+                    {
+                        EnterInterruption(candidate, check);
+                        return RecoveryOutcome.Wait;
+                    }
                     if (!SaveRecovery.CanRebind(phase, settings.ExportRpt, HasPendingWork()) ||
                         !settings.Ready || !IsMainCandidate(candidate) || !Native.IsWindowEnabled(candidate))
                     {
@@ -1032,7 +1066,7 @@ namespace PharmaAutoPhieu
                     IntPtr active = Native.Root(Native.GetForegroundWindow());
                     bool lookupActive = (active == dialog || (awaitingLookup && phase == RecoveryPhase.BeforeSave)) &&
                         IsLookupWindow(active);
-                    if (!lookupActive && IsOutsideWorkflow(active))
+                    if (!lookupActive && IsInterruption(active))
                     {
                         readySince = -1;
                         if (EnterInterruption(active, check))
@@ -1040,12 +1074,12 @@ namespace PharmaAutoPhieu
                             Thread.Sleep(100);
                             continue;
                         }
-                        detail = "Đang chờ cửa sổ vừa hiện đóng. F12 để dừng.";
+                        detail = "Cửa sổ vẫn mở. Macro sẽ thử lại Enter. F12 để dừng.";
                         return RecoveryOutcome.Wait;
                     }
                     if (phase == RecoveryPhase.BeforeSave && closingVoucher && useDefaultClose && active != main)
                     {
-                        // Never reclassify this prompt or send Enter a second time during recovery.
+                        // Previously entered prompts are handled by the retry path above.
                         if (!TryConfirmClose(active, check, out detail)) return RecoveryOutcome.Wait;
                         Note(detail);
                         WaitForMain(active, "đóng phiếu để bắt đầu lượt mới");
@@ -1324,7 +1358,7 @@ namespace PharmaAutoPhieu
                 CheckCancel(); IntPtr active = ObserveForeground();
                 if (active == main && Native.IsWindowEnabled(main))
                 { Guard(main); WaitResponsive(Math.Max(100, settings.DelayMs), main); return; }
-                if (!waitThroughTransition && active != IntPtr.Zero && active != leaving && active != main && !enteredWindows.Contains(active))
+                if (!waitThroughTransition && active != IntPtr.Zero && active != leaving && active != main && !WasEntered(active))
                     throw new WorkflowException("Có cửa sổ khác khi " + action + ". Chưa tiếp tục thao tác.");
                 if (watch.ElapsedMilliseconds >= 8000)
                     throw new WorkflowException("Ứng dụng chưa trở về màn hình xuất sau khi " + action + ". Chưa tiếp tục thao tác.");

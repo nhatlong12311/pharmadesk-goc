@@ -1,4 +1,4 @@
-# PharmaDesk gốc V4.5.1
+# PharmaDesk gốc V4.5.2
 
 Ứng dụng tiếng Việt chạy trên máy cá nhân để tổng hợp phiếu lĩnh khoa, bồi hoàn tủ trực và so sánh số lượng giữa hai phiếu. Các phân hệ đi kèm gồm báo cáo ABC/VEN, tương tác thuốc, TDM và ADR.
 
@@ -22,9 +22,9 @@ Bấm **Lịch công tác** cạnh tên PharmaDesk để mở lịch Khoa Dượ
 
 ### Ngủ xuất phiếu
 
-Macro **2.6.24** dùng cửa sổ bạn đưa ra trước. Tất cả tác vụ, kể cả hiệu chỉnh, chạy thử và chạy liên tục, đều không yêu cầu tên FPT trong tiêu đề cửa sổ hay tên tiến trình. Cửa sổ được chọn vẫn cần có đúng ô nhập, điểm bấm và phím tắt của quy trình xuất phiếu.
+Macro **2.6.25** dùng cửa sổ bạn đưa ra trước. Tất cả tác vụ, kể cả hiệu chỉnh, chạy thử và chạy liên tục, đều không yêu cầu tên FPT trong tiêu đề cửa sổ hay tên tiến trình. Cửa sổ được chọn vẫn cần có đúng ô nhập, điểm bấm và phím tắt của quy trình xuất phiếu.
 
-> **Nhấn F12 và đợi macro dừng trước khi chuyển sang ứng dụng khác.** Khi cửa sổ khác chen ngang, macro gửi **Enter một lần**. Phím này có thể xác nhận lựa chọn mặc định của ứng dụng đó. Nếu cửa sổ vẫn ở phía trước, macro chờ.
+> **Nhấn F12 và đợi macro dừng trước khi chuyển sang ứng dụng khác.** Khi cửa sổ khác chen ngang, macro nhấn **Enter** và tiếp tục nhấn nếu cửa sổ đó vẫn ở phía trước. Mỗi lần nhấn cách nhau ít nhất **0,5 giây** và có thể xác nhận lựa chọn mặc định của ứng dụng đó. Khi cửa sổ đóng, macro tiếp tục xuất phiếu.
 
 1. Trên Windows, chọn **Z z z** (Ngủ xuất phiếu) cạnh **Tổng hợp phiếu**, rồi bấm **Mở cửa sổ macro**.
 2. Trong **Hiệu chỉnh điểm bấm**, chọn vị trí cần ghi. Đưa cửa sổ làm việc ra trước, trỏ vào đúng vị trí rồi nhấn **Ctrl+Alt+F10**. Nếu cần lọc, bật **Lọc theo khoa** và nhập tên khoa như trên màn hình.

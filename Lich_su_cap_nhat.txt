@@ -1,3 +1,8 @@
+=== V4.5.2 - NGỦ XUẤT PHIẾU · MACRO 2.6.25 ===
+- Khi cửa sổ chen ngang vẫn ở phía trước, macro tự nhấn Enter lại. Hai lần nhấn cách nhau ít nhất 0,5 giây. Khi cửa sổ đóng, macro tiếp tục xuất phiếu.
+- Enter có thể xác nhận lựa chọn mặc định của ứng dụng khác. Nhấn F12 và đợi macro dừng trước khi chuyển ứng dụng.
+- Vẫn đối chiếu mã phiếu, tránh lưu trùng trong phiên và kiểm tra tệp RPT sau khi xuất.
+
 === V4.5.1 - NGỦ XUẤT PHIẾU · MACRO 2.6.24 ===
 - Tất cả tác vụ dùng cửa sổ đã chọn, không yêu cầu tên FPT trong tiêu đề hay tên tiến trình.
 - Ctrl+Alt+F10 ghi vị trí trên cửa sổ đang ở phía trước. F10 chọn cửa sổ ngay khi nhấn. Nút Chạy và Thử chọn cửa sổ sau 3 giây.

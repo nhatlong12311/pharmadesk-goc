@@ -1,4 +1,4 @@
-﻿PHARMADESK 4.5.1 — PHARMAAUTOPHIẾU MACRO 2.6.24
+﻿PHARMADESK 4.5.2 — PHARMAAUTOPHIẾU MACRO 2.6.25
 
 CHỌN ĐÚNG CỬA SỔ
 Tất cả tác vụ, từ hiệu chỉnh, chạy thử đến chạy liên tục, đều dùng cửa sổ
@@ -6,9 +6,10 @@ bạn chọn. Macro không yêu cầu tên FPT trong tiêu đề cửa sổ hay 
 Hãy kiểm tra cửa sổ có đúng ô nhập, điểm bấm và phím tắt của quy trình xuất phiếu.
 
 Nhấn F12 và đợi macro dừng trước khi chuyển sang ứng dụng khác.
-Nếu một cửa sổ của ứng dụng khác chen ngang, macro gửi Enter một lần cho
-cửa sổ đó. Enter có thể xác nhận lựa chọn mặc định. Nếu cửa sổ vẫn ở phía
-trước, macro chờ. Muốn tự xử lý cửa sổ này, hãy nhấn F12 trước.
+Khi một cửa sổ khác chen ngang, macro nhấn Enter. Nếu cửa sổ đó vẫn ở phía
+trước, macro tự nhấn lại cho đến khi cửa sổ đóng rồi tiếp tục xuất phiếu.
+Hai lần nhấn cách nhau ít nhất 0,5 giây. Mỗi lần nhấn Enter có thể xác nhận
+lựa chọn mặc định của ứng dụng đó. Muốn tự xử lý, hãy nhấn F12 trước.
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
@@ -29,7 +30,8 @@ Khi đang chạy liên tục, macro thử phục hồi ngay sau mỗi lần bị
 kể cả khi đang chọn phiếu, chờ kết quả lưu hay xuất RPT. Không có đếm ngược.
 Nếu ứng dụng chưa sẵn sàng, macro nghỉ 250 ms giữa các lần kiểm tra tiếp theo.
 Nếu hộp Số phiếu lĩnh mở muộn, macro đóng hộp đó rồi bắt đầu vòng mới.
-Khi ứng dụng khác chen ngang, macro chỉ gửi Enter một lần rồi chờ.
+Nếu cửa sổ chen ngang vẫn ở phía trước, macro tiếp tục nhấn Enter cách nhau
+ít nhất 0,5 giây. Khi cửa sổ đóng, macro tiếp tục quy trình xuất phiếu.
 Dòng trạng thái cho biết bước đang xử lý, lý do và số lần thử.
 DỪNG và F12 kết thúc hẳn phiên chạy. Nhấn F10 khi đang chạy không tạo thêm phiên.
 Khi tắt Xuất RPT và kết quả Ctrl+S chưa rõ, macro giữ mã đã thử lưu,
@@ -51,7 +53,8 @@ rồi Esc để tiếp tục. Nếu Enter đã đóng thông báo, Esc được 
 Xuất dược nội bộ. Hộp lưu của Crystal có quy trình kiểm tra riêng.
 Khi tắt Xuất RPT và Chờ xác nhận lưu, macro xử lý ngay thông báo sau
 Ctrl+S và ghi lại mã để đối chiếu, không gửi lại lệnh lưu. Nếu hộp vẫn
-mở sau Enter → Esc, hãy xử lý trong ứng dụng. F12/Dừng vẫn dùng được.
+mở sau Enter → Esc, macro tiếp tục nhấn Enter cách nhau ít nhất 0,5 giây.
+Nhấn F12 trước khi xử lý thủ công.
 Chế độ THỬ 1 VÒNG vẫn chỉ chạy một lượt, dừng trước Ctrl+S và báo lỗi ngay.
 
 TRÌNH TỰ MỖI VÒNG

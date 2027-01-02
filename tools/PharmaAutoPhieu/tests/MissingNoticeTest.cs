@@ -120,7 +120,9 @@ internal static class MissingNoticeTest
         internal readonly Button Open = new Button { Text = "...", Location = new Point(185, 40) };
         internal readonly Lookup List = new Lookup();
         internal readonly List<string> Saves = new List<string>();
-        internal int OpenRequests, LateLookupEscapes, ExternalEnters;
+        internal int OpenRequests, LateLookupEscapes;
+        internal readonly List<long> ExternalEnters = new List<long>();
+        internal Form PersistentPopup;
         internal readonly List<string> EmptySteps = new List<string>();
         internal readonly List<string> DepartmentSteps = new List<string>();
         internal readonly List<string> SavedSteps = new List<string>();
@@ -137,15 +139,19 @@ internal static class MissingNoticeTest
             Controls.Add(Field);
             Controls.Add(Open);
             Open.Click += delegate {
-                if (++OpenRequests == 1)
+                if (++OpenRequests == 1 || PersistentPopup != null)
                 {
-                    // A non-modal, unowned popup can interrupt the wait for the chooser.
-                    // It must close on one plain Enter. The late chooser opens in recovery.
-                    var popup = new Form { Text = "", ClientSize = new Size(180, 80), KeyPreview = true };
+                    // The first unowned popup closes on the third Enter. The final one stays open for F12.
+                    var popup = PersistentPopup ?? new Form();
+                    popup.ClientSize = new Size(180, 80);
+                    popup.KeyPreview = true;
+                    ExternalEnters.Clear();
+                    var elapsed = Stopwatch.StartNew();
                     popup.KeyDown += delegate(object sender, KeyEventArgs e) {
                         if (e.KeyData != Keys.Enter) throw new Exception("Unexpected key " + e.KeyData);
                         e.SuppressKeyPress = true;
-                        ExternalEnters++;
+                        ExternalEnters.Add(elapsed.ElapsedMilliseconds);
+                        if (PersistentPopup != null || ExternalEnters.Count < 3) return;
                         popup.Close();
                         Activate();
                         Field.Focus();
@@ -392,7 +398,10 @@ internal static class MissingNoticeTest
                 await awaitRecovery(1, "Số phiếu lĩnh");
                 await WaitFor(() => hospital.OpenRequests == 2, 12000, "Late lookup blocked the next cycle", running);
                 long lookupWaitMs = clock.ElapsedMilliseconds - recoveryStarted;
-                Require(hospital.ExternalEnters == 1, "Expected one Enter before the late chooser");
+                var enters = hospital.ExternalEnters;
+                Require(enters.Count == 3 && enters[1] - enters[0] >= 450 && enters[2] - enters[1] >= 450,
+                    "Expected three spaced Enters before the late chooser, got (ms): " + String.Join(", ", enters));
+                Console.WriteLine("Unowned popup closed after Enter at (ms): " + String.Join(", ", enters));
                 Require(lookupWaitMs < 12000 && hospital.LateLookupEscapes == 1 &&
                     hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
                 Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);
@@ -433,6 +442,23 @@ internal static class MissingNoticeTest
                 Require(!sawCountdown && recoveries.Count == 4 && hospital.Saves.SequenceEqual(new[] { "SIM-1", "SIM-2", "SIM-3", "SIM-4", "SIM-5", "SIM-6", "SIM-7" }),
                     "Unexpected retry or save sequence: " + String.Join(", ", hospital.Saves));
                 Console.WriteLine("PASS no-RPT GUI recovery and cancellation after a missing save notice.");
+
+                using (var popup = new Form())
+                {
+                    hospital.PersistentPopup = popup;
+                    int requests = hospital.OpenRequests;
+                    await start(false);
+                    await WaitFor(() => popup.Visible && hospital.ExternalEnters.Count >= 3, 10000,
+                        "The persistent popup did not receive repeated Enter", running);
+                    int beforeStop = hospital.ExternalEnters.Count;
+                    PressKey(popup, Keys.F12);
+                    await awaitStop();
+                    await Task.Delay(1400);
+                    Require(popup.Visible && GetForegroundWindow() == popup.Handle &&
+                        hospital.ExternalEnters.Count == beforeStop && hospital.OpenRequests == requests + 1 &&
+                        hospital.Saves.Count == 7, "F12 did not stop repeated Enter or allowed another cycle");
+                    Console.WriteLine("PASS F12 stopped repeated Enter with the unowned popup still open.");
+                }
             }
             finally { Console.WriteLine(log.Text); }
         }

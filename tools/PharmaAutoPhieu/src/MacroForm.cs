@@ -71,7 +71,7 @@ namespace PharmaAutoPhieu
                 else ShowReadiness();
                 ReportHotkeyProblems();
                 Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
-                Log("F10 chọn cửa sổ đang ở phía trước. Macro có thể gửi Enter cho cả ứng dụng khác khi bị gián đoạn.");
+                Log("F10 chọn cửa sổ đang ở phía trước. Nếu cửa sổ khác chen ngang, macro nhấn lại Enter cách nhau ít nhất 0,5 giây cho đến khi cửa sổ đó đóng.");
             };
         }
 
@@ -212,7 +212,7 @@ namespace PharmaAutoPhieu
             };
             updateFlow();
 
-            var warning = Label("Cẩn thận! Macro có thể gửi Enter cho bất kỳ cửa sổ nào chen ngang. Nhấn F12 để dừng.", 9F, FontStyle.Bold);
+            var warning = Label("Macro nhấn lặp Enter cả ở ứng dụng khác. Nhấn F12 để dừng trước khi chuyển cửa sổ.", 9F, FontStyle.Bold);
             warning.Padding = new Padding(10, 0, 8, 0);
             warning.ForeColor = Palette(Color.FromArgb(102, 63, 14), SystemColors.InfoText);
             warning.BackColor = Palette(Color.FromArgb(245, 234, 212), SystemColors.Info);
