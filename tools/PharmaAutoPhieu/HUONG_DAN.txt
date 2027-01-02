@@ -1,27 +1,41 @@
-﻿PHARMAAUTOPHIẾU — MACRO 2.6.23
+﻿PHARMADESK 4.5.1 — PHARMAAUTOPHIẾU MACRO 2.6.24
+
+CHỌN ĐÚNG CỬA SỔ
+Tất cả tác vụ, từ hiệu chỉnh, chạy thử đến chạy liên tục, đều dùng cửa sổ
+bạn chọn. Macro không yêu cầu tên FPT trong tiêu đề cửa sổ hay tên tiến trình.
+Hãy kiểm tra cửa sổ có đúng ô nhập, điểm bấm và phím tắt của quy trình xuất phiếu.
+
+Nhấn F12 và đợi macro dừng trước khi chuyển sang ứng dụng khác.
+Nếu một cửa sổ của ứng dụng khác chen ngang, macro gửi Enter một lần cho
+cửa sổ đó. Enter có thể xác nhận lựa chọn mặc định. Nếu cửa sổ vẫn ở phía
+trước, macro chờ. Muốn tự xử lý cửa sổ này, hãy nhấn F12 trước.
 
 CÁCH CHẠY
 1. Trong PharmaDesk, chọn Ngủ xuất phiếu cạnh Tổng hợp phiếu, sau đó chọn Mở cửa sổ macro.
    Đóng bản macro cũ và tiện ích XuatPhieuRPT nếu đang chạy. Để chạy độc lập,
    mở PharmaAutoPhieu_Macro.exe với OpenMcdf.dll đặt cùng thư mục.
-2. Đưa màn hình Xuất dược nội bộ của FPT ra trước và nhấn F10.
-   Cũng có thể bấm CHẠY, rồi chuyển sang FPT trong 3 giây.
-3. Nhấn F12 hoặc nút DỪNG để kết thúc phiên chạy liên tục, kể cả khi đang chờ thử lại.
-   Nếu Chạy và Thử đang khóa, đọc hướng dẫn ngay dưới hai nút. Khi tắt Lọc theo khoa,
-   phiên chạy áp dụng cho tất cả khoa. Có thể chọn và sao chép đường dẫn Thư mục RPT.
+2. Trong Hiệu chỉnh điểm bấm, chọn nút tương ứng với vị trí cần ghi.
+   Khi macro thu nhỏ, đưa cửa sổ làm việc ra trước, trỏ đúng vị trí rồi nhấn
+   Ctrl+Alt+F10. Chọn lại điểm nếu kích thước, bố cục hoặc tỷ lệ hiển thị thay đổi.
+3. Đưa màn hình Xuất dược nội bộ ra trước rồi nhấn F10. Macro chọn cửa sổ
+   ngay khi bạn nhấn phím. Nếu bấm Chạy liên tục hoặc Thử 1 vòng, bạn có
+   3 giây để đưa cửa sổ cần chạy ra trước. Macro chọn cửa sổ sau khi thu nhỏ.
+4. Dùng F12 hoặc nút Dừng để kết thúc phiên, kể cả khi đang chờ thử lại.
+   Nếu Chạy và Thử đang khóa, đọc hướng dẫn dưới hai nút. Khi tắt Lọc theo khoa,
+   phiên chạy áp dụng cho tất cả khoa. Có thể sao chép đường dẫn Thư mục RPT.
 
 TỰ PHỤC HỒI NGAY
 Khi đang chạy liên tục, macro thử phục hồi ngay sau mỗi lần bị gián đoạn,
 kể cả khi đang chọn phiếu, chờ kết quả lưu hay xuất RPT. Không có đếm ngược.
-Nếu FPT chưa sẵn sàng, macro nghỉ 250 ms giữa các lần kiểm tra tiếp theo.
+Nếu ứng dụng chưa sẵn sàng, macro nghỉ 250 ms giữa các lần kiểm tra tiếp theo.
 Nếu hộp Số phiếu lĩnh mở muộn, macro đóng hộp đó rồi bắt đầu vòng mới.
-Nếu cửa sổ khác ở trước, hãy đưa màn hình Xuất dược nội bộ trở lại.
+Khi ứng dụng khác chen ngang, macro chỉ gửi Enter một lần rồi chờ.
 Dòng trạng thái cho biết bước đang xử lý, lý do và số lần thử.
 DỪNG và F12 kết thúc hẳn phiên chạy. Nhấn F10 khi đang chạy không tạo thêm phiên.
 Khi tắt Xuất RPT và kết quả Ctrl+S chưa rõ, macro giữ mã đã thử lưu,
-kiểm tra đúng màn hình Xuất dược nội bộ đang ở trước, FPT phản hồi
+kiểm tra đúng màn hình Xuất dược nội bộ đang ở trước, ứng dụng phản hồi
 ổn định và thao tác cũ đã kết thúc. Khi đủ điều kiện, macro ghi mã phiếu cần
-đối chiếu vào nhật ký rồi sang lượt mới. Nếu FPT đã khởi động lại, đưa đúng
+đối chiếu vào nhật ký rồi sang lượt mới. Nếu ứng dụng đã khởi động lại, đưa đúng
 màn hình xuất ra trước. Macro giữ lịch sử mã trong suốt phiên chạy.
 Khi một mã từng được gửi hoặc thử gửi Ctrl+S xuất hiện lại ở đầu danh sách,
 macro đợi rồi kiểm tra mã của dòng đang chọn sau F5. Với bảng đọc được cột
@@ -29,36 +43,35 @@ Số chứng từ hoặc Số phiếu lĩnh, macro đi xuống qua các mã đã
 mã mới với ô Số phiếu lĩnh trước khi lưu. Nếu không đọc được mã hoặc mã bị
 rút gọn, macro bỏ qua lượt đó và bắt đầu vòng mới. Nếu đã ở dòng cuối,
 macro kiểm tra lại khi danh sách sẵn sàng.
-Macro chỉ thao tác trên hộp thoại thuộc đúng cửa sổ FPT đang ở trước. Macro
-có thể bấm Hủy/Đóng, hoặc OK duy nhất trên thông báo lưu thành công, xuất
-xong, lỗi mạng, lỗi lưu hay lỗi hệ thống đã nhận diện.
-Với câu hỏi Yes/No có Yes mặc định, macro nhấn Enter. Khi gặp thông báo
-lạ của FPT, macro nhấn Enter → Esc rồi tiếp tục vòng lặp. Nếu Enter đã
-đóng thông báo, phím Esc được gửi về màn hình Xuất dược nội bộ. Macro
-không gửi phím sang ứng dụng khác hay tự xác nhận hộp lưu của Crystal.
+Với hộp thoại thuộc cửa sổ xuất phiếu, macro có thể bấm Hủy, Đóng hoặc
+nút OK duy nhất trên thông báo lưu thành công, xuất xong, lỗi mạng, lỗi lưu
+hay lỗi hệ thống đã nhận diện. Với câu hỏi Yes/No có Yes mặc định, macro
+nhấn Enter. Khi gặp thông báo lạ trong quy trình, macro có thể nhấn Enter
+rồi Esc để tiếp tục. Nếu Enter đã đóng thông báo, Esc được gửi về màn hình
+Xuất dược nội bộ. Hộp lưu của Crystal có quy trình kiểm tra riêng.
 Khi tắt Xuất RPT và Chờ xác nhận lưu, macro xử lý ngay thông báo sau
 Ctrl+S và ghi lại mã để đối chiếu, không gửi lại lệnh lưu. Nếu hộp vẫn
-mở sau Enter → Esc, hãy xử lý trên FPT. F12/Dừng vẫn dùng được.
+mở sau Enter → Esc, hãy xử lý trong ứng dụng. F12/Dừng vẫn dùng được.
 Chế độ THỬ 1 VÒNG vẫn chỉ chạy một lượt, dừng trước Ctrl+S và báo lỗi ngay.
 
 TRÌNH TỰ MỖI VÒNG
 Esc → Ctrl+W → Enter → Ctrl+N → bấm ... cạnh Số phiếu lĩnh
-→ F6 Tổng hợp → F8 1 → Enter. Macro dùng dấu = mặc định của FPT.
+→ F6 Tổng hợp → F8 1 → Enter. Macro dùng dấu = mặc định của ứng dụng.
 Nếu bật Lọc theo khoa, macro điền tên đã nhập rồi nhấn Alt+3 để lọc tiếp.
 Tắt Xuất RPT, macro bấm Nơi lĩnh một lần → F5 → chọn dòng → Enter → Ctrl+S.
-Bật Xuất RPT: F5 → Enter → Ctrl+S → xuất báo cáo.
+Bật Xuất RPT, macro thực hiện F5 → Enter → Ctrl+S → xuất báo cáo.
 Sau khi lưu và hoàn tất các bước của chế độ đang dùng, vòng mới bắt đầu bằng
 Esc → Ctrl+W → Enter → Ctrl+N. Thử 1 vòng dừng trước Ctrl+S.
 
 ƯU TIÊN PHIẾU CÙNG KHOA
 Tắt cả Lọc theo khoa và Xuất RPT. Giữ nguyên vị trí cột Nơi lĩnh đã chọn.
-Sau F5, macro ưu tiên phiếu chưa thử lưu của khoa đang làm, kể cả khi FPT
+Sau F5, macro ưu tiên phiếu chưa thử lưu của khoa đang làm, kể cả khi ứng dụng
 đảo thứ tự hoặc tô sáng khoa khác. Macro có thể dùng Ctrl+Home, Ctrl+End
 và phím mũi tên để di chuyển. Trước khi đổi khoa, macro kiểm tra lại danh sách.
 Nếu tên khoa bị trống, bị rút gọn hoặc không có cột Nơi lĩnh (Tên khoa),
 macro tiếp tục theo mã phiếu. Các khoa có thể xen kẽ trong lúc này. Khi đọc
 được tên khoa trở lại, macro tiếp tục ưu tiên khoa đã nhớ.
-Nếu FPT không cho đọc bảng, macro nhấn Enter rồi đọc mã ở ô Số phiếu lĩnh.
+Nếu ứng dụng không cho đọc bảng, macro nhấn Enter rồi đọc mã ở ô Số phiếu lĩnh.
 Nếu mở lại mã đã thử lưu, macro bỏ lượt. Vòng sau, macro quay về đầu bảng
 và lần lượt thử từng dòng cho đến khi gặp mã mới.
 Mã trên phiếu phải khớp với mã đã đọc trong bảng nếu có. Macro kiểm tra lại
@@ -67,10 +80,10 @@ phiên đều không được gửi Ctrl+S. Xem lý do trong nhật ký.
 F12 kết thúc phiên. Lần chạy mới bắt đầu lại từ đầu danh sách đang hiển thị.
 
 CHỌN VỊ TRÍ CỘT NƠI LĨNH
-Khi tắt Xuất RPT, bấm Chọn tiêu đề cột Nơi lĩnh trong phần Hiệu chỉnh FPT.
+Khi tắt Xuất RPT, bấm Chọn tiêu đề cột Nơi lĩnh trong phần Hiệu chỉnh điểm bấm.
 Mở hộp Số phiếu lĩnh, trỏ chuột vào tiêu đề cột Nơi lĩnh rồi nhấn Ctrl+Alt+F10.
 Macro dùng lại điểm này cho mỗi vòng. Nếu đổi kích thước, tỷ lệ hiển thị hoặc
-vị trí cột trong bảng FPT, hãy chọn lại tiêu đề. Khi bật Xuất RPT, nút hiệu
+vị trí cột trong bảng, hãy chọn lại tiêu đề. Khi bật Xuất RPT, nút hiệu
 chỉnh này chuyển thành Chọn nút Export và dùng vị trí đã lưu riêng cho Export.
 
 TÙY CHỌN XUẤT RPT
@@ -78,12 +91,12 @@ Tích Xuất RPT để sau Ctrl+S, macro nhấn Ctrl+M mở Xem trước BCDP_02
 xuất Crystal Reports cùng dữ liệu phiếu. Khi có hộp Export Report hiện
 “Export completed.”, macro gửi Enter cho nút OK. Macro xác nhận file
 RPT ghi xong và hộp thông báo đã đóng trước khi gửi Alt+F4 đóng Xem trước.
-Nếu FPT mở sẵn Xem trước ngay sau Ctrl+S, macro dùng cửa sổ đó.
+Nếu ứng dụng mở sẵn Xem trước ngay sau Ctrl+S, macro dùng cửa sổ đó.
 Khi đã kiểm tra file RPT, đóng Xem trước và thấy màn hình Xuất dược nội bộ,
 macro mới chạy vòng tiếp theo. Nếu có lỗi, macro kiểm tra ngay
 bước còn dở trên phiếu hiện tại. Không gửi lại Ctrl+S
 cho phiếu đã nhận lệnh lưu. Bạn có thể nhấn Dừng/F12 để kiểm tra phiếu.
-Sau Ctrl+S, macro chờ ít nhất 1,5 giây và đợi màn hình FPT ổn định
+Sau Ctrl+S, macro chờ ít nhất 1,5 giây và đợi màn hình xuất phiếu ổn định
 trước khi gửi Ctrl+M. Màn hình phải phản hồi liên tục tối thiểu 350 ms.
 Nếu Chờ mỗi bước cao hơn, phần chờ sau Ctrl+S có thể dài hơn.
 Nhật ký ghi riêng Ctrl+M, nhận diện Xem trước, Export, Save, Enter,
@@ -99,13 +112,13 @@ Khi chạy EXE macro độc lập, tệp RPT mới được lưu tại
 C:\Users\C025\Downloads\GỘP KHÔNG CẦN CHIA KHOA\RPT
 Macro tạo thư mục và thử ghi trước khi bắt đầu và trước mỗi Ctrl+S có xuất RPT.
 Dung lượng có thể thay đổi sau bước này. Nếu xuất lỗi, xem trạng thái gửi Ctrl+S và đường dẫn file trong nhật ký.
-Hộp lưu và hộp tiến độ nhận diện được được đưa ra khỏi vùng hiển thị
+Hộp lưu và hộp tiến độ nhận diện được đưa ra khỏi vùng hiển thị
 trong lúc xuất. Chúng có thể lóe lên tùy phiên bản Windows hoặc Crystal Reports.
-Macro dùng quyền hiện có và hoạt động trong phiên Windows đang mở eHospital.
+Macro dùng quyền hiện có trong phiên Windows đang mở ứng dụng xuất phiếu.
 
 CHỌN VỊ TRÍ NÚT EXPORT ĐỂ XUẤT NHANH
 1. Bật Xuất RPT rồi bấm Chọn nút Export trong macro.
-2. Trong FPT, mở Xem trước BCDP_021 bằng Ctrl+M. Rê chuột vào giữa
+2. Trên màn hình xuất phiếu, mở Xem trước BCDP_021 bằng Ctrl+M. Rê chuột vào giữa
    biểu tượng Export đầu tiên ở góc trên bên trái và nhấn Ctrl+Alt+F10.
 3. Khi macro báo đã lưu điểm, đóng bản Xem trước vừa mở rồi chạy F10
    trên màn hình Xuất dược nội bộ với tùy chọn Xuất RPT đã bật.
@@ -119,7 +132,7 @@ macro chờ nó kết thúc trước khi bắt đầu lượt xuất mới, kể
 File xuất hiện muộn được kiểm tra lại tại cùng đường dẫn trước khi xuất tiếp.
 
 LỌC THEO KHOA
-Bật Lọc theo khoa và nhập tên khoa như hiển thị trong FPT. Có thể nhập cả tên
+Bật Lọc theo khoa và nhập tên khoa như hiển thị trên màn hình xuất phiếu. Có thể nhập cả tên
 khoa mới. Mỗi vòng, sau Tổng hợp = 1, macro thực hiện F6 Nơi lĩnh → F8,
 điền tên vừa nhập rồi nhấn Enter → Alt+3. Macro giữ nguyên chữ và dấu,
 chỉ bỏ khoảng trắng ở hai đầu. Khi tắt lọc, macro áp dụng cho tất cả khoa.
@@ -127,15 +140,15 @@ Bản nâng cấp để trống ô nhập nếu trước đây bạn chỉ chọ
 Sau khi chạy, ô này nhớ tên bạn đã gõ cho lần mở tiếp theo.
 
 SAU KHI CHỌN PHIẾU
-Nếu hộp chọn còn mở sau F5 → Enter, chương trình chờ FPT tối đa
+Nếu hộp chọn còn mở sau F5 → Enter, chương trình chờ ứng dụng tối đa
 10 giây rồi sang vòng kế tiếp. Esc đầu vòng đóng hộp chọn còn mở.
 Trước khi mở danh sách, macro ghi nhận giá trị ô Số phiếu lĩnh trên phiếu mới.
 Sau F5 → Enter, macro đợi ô đó nhận giá trị khác và kiểm tra lại ngay trước Ctrl+S.
-Nếu bố cục FPT không cho tự nhận ô cạnh nút ..., bấm Ô SỐ PHIẾU LĨNH,
-trỏ vào chính ô chứa mã phiếu trong FPT rồi nhấn Ctrl+Alt+F10 một lần.
+Nếu bố cục cửa sổ không cho tự nhận ô cạnh nút ..., bấm Chọn ô Số phiếu lĩnh,
+trỏ vào chính ô chứa mã phiếu trên màn hình xuất phiếu rồi nhấn Ctrl+Alt+F10 một lần.
 Trong chế độ chạy liên tục, nếu không đọc được mã trước khi lưu, macro
 bỏ qua lượt đó, ghi nhật ký và tự bắt đầu vòng mới. Macro không nhấn Ctrl+S,
-không xuất RPT và không đánh dấu mã đã lưu. Nếu FPT vẫn đưa cùng dòng lên
+không xuất RPT và không đánh dấu mã đã lưu. Nếu ứng dụng vẫn đưa cùng dòng lên
 đầu danh sách, macro có thể gặp lại phiếu này. Khi lỗi lặp lại, nhấn F12
 và chọn lại vị trí ô Số phiếu lĩnh.
 Nếu Windows không trả kết quả đọc mã trong 3,5 giây, macro dừng riêng lượt
@@ -144,42 +157,42 @@ gửi lại lệnh lưu dù lần đọc sau bị lỗi.
 
 KHI HẾT PHIẾU
 Esc → Ctrl+W → Enter → Ctrl+N. Macro nhấn Enter đúng một lần sau Ctrl+W
-ngay cả khi FPT không hiện hộp thoại. Nếu FPT hỏi, Enter chọn phương án
-mặc định của FPT. Macro không đọc câu hỏi hay chọn nút theo nhãn.
+ngay cả khi ứng dụng không hiện hộp thoại. Nếu ứng dụng hỏi, Enter chọn phương án
+mặc định. Macro không đọc câu hỏi hay chọn nút theo nhãn.
 Macro chờ màn hình Xuất dược nội bộ trở lại trước khi gửi Ctrl+N.
-Nếu chuyển sang ứng dụng khác, macro không gửi phím vào ứng dụng đó.
-Khi tắt Xuất RPT, nếu FPT tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
+Trước khi chuyển sang ứng dụng khác, nhấn F12 và đợi macro dừng.
+Khi tắt Xuất RPT, nếu ứng dụng tự mở Xem trước của phiếu, macro đóng đúng cửa sổ rồi lặp tiếp.
 
 CHỌN NÚT ... CẠNH SỐ PHIẾU LĨNH
-Bản 2.6.23 dùng lại điểm bấm nút ... đã lưu. Nếu cần chọn lại, bấm
-CHỌN NÚT ..., trỏ đúng nút trong FPT rồi nhấn Ctrl+Alt+F10.
-Chọn lại điểm nếu đổi kích thước, tỷ lệ hiển thị hoặc bố cục FPT.
+Macro dùng lại vị trí đã lưu. Nếu cần chọn lại, bấm Chọn nút … cạnh Số phiếu lĩnh,
+đưa màn hình xuất phiếu ra trước, trỏ đúng nút rồi nhấn Ctrl+Alt+F10.
+Chọn lại điểm nếu thay kích thước, tỷ lệ hiển thị hoặc bố cục cửa sổ.
 
 CHẠY THỬ VÀ TỐC ĐỘ
-THỬ 1 — CHƯA LƯU chạy một vòng với chế độ lọc đã chọn và dừng
-trước Ctrl+S. Sau lượt thử, kiểm tra màn hình FPT và xử lý
-phiếu đang mở trước khi chạy tiếp.
-Tùy chọn Nhanh 100 ms đặt thời gian chờ mỗi bước là 100 ms. Nếu FPT
-phản hồi chậm, tăng Chờ mỗi bước lên 200 hoặc 300 ms. Các khoảng chờ FPT phản hồi
+Thử 1 vòng · Chưa lưu chạy một vòng với chế độ lọc đã chọn và dừng trước
+Ctrl+S. Sau lượt thử, kiểm tra màn hình xuất và xử lý phiếu đang mở trước
+khi chạy tiếp.
+Tùy chọn Nhanh 100 ms đặt thời gian chờ mỗi bước là 100 ms. Nếu ứng dụng
+phản hồi chậm, tăng Chờ mỗi bước lên 200 hoặc 300 ms. Các khoảng chờ phản hồi
 và ghi xong RPT vẫn áp dụng để tránh lặp thao tác trên cùng phiếu.
 
 Dòng “Đã gửi Ctrl+S N lượt” đếm lệnh ngay lúc Windows nhận phím.
-Có thể bật Chờ xác nhận lưu nếu FPT của bạn hiện thông báo “Lưu thành công”.
+Có thể bật Chờ xác nhận lưu nếu ứng dụng hiện thông báo “Lưu thành công”.
 Khi bật, macro chờ dòng xác nhận mới của lượt hiện tại hoặc thông báo thành
-công có duy nhất nút OK thuộc đúng FPT. Macro chỉ ghi nhận thông báo đó sau
+công có duy nhất nút OK thuộc đúng cửa sổ xuất phiếu. Macro chỉ ghi nhận thông báo đó sau
 khi đã đóng. Nếu hết 15 giây hoặc Xem trước mở trước khi thấy xác nhận, macro
 thử phục hồi ngay. Khi tắt Xuất RPT, lượt chưa xác minh được ghi rõ để
 đối chiếu. Khi bật Xuất RPT, macro tiếp tục kiểm tra lượt lưu và tệp đang xử lý.
-Chờ xác nhận lưu mặc định tắt để hỗ trợ máy FPT lưu ngầm. Nhật ký đếm riêng
-các lệnh Ctrl+S và các phiếu mà macro đã thấy FPT xác nhận. Đối chiếu trên
-FPT đối với các lượt chỉ có thông tin đã gửi phím.
+Chờ xác nhận lưu mặc định tắt để hỗ trợ ứng dụng lưu ngầm. Nhật ký đếm riêng
+lệnh Ctrl+S và phiếu có xác nhận lưu. Đối chiếu lại các lượt chỉ ghi nhận
+đã gửi phím trên màn hình xuất phiếu.
 Dừng/F12 hủy cả thời gian chờ thử lại và dừng gửi phím. Nếu Crystal đã nhận
 Save, nó có thể tiếp tục ghi file. Khi còn chạy, macro giữ và kiểm tra file
-đang chờ trước khi xuất tiếp; không ghi đè hoặc xuất thêm bản trùng chỉ vì hết giờ chờ.
+đang chờ trước khi xuất tiếp. Macro không ghi đè hoặc xuất thêm bản trùng chỉ vì hết giờ chờ.
 Nhật ký phân biệt file đã xác minh, file còn chờ và đường dẫn cần kiểm tra.
 Trước khi đóng Xem trước, macro chờ hộp tiến độ kết thúc và file ổn định,
 kiểm tra cấu trúc và dữ liệu bên trong RPT. Nếu tìm thấy thư viện Crystal .NET tương thích,
-macro còn mở lại file bằng Crystal. Ở máy chỉ có bộ xem trước riêng của FPT,
+macro còn mở lại file bằng Crystal. Ở máy chỉ có bộ xem trước riêng của ứng dụng,
 nhật ký chỉ ghi kết quả kiểm tra cấu trúc. Giữ OpenMcdf.dll cạnh EXE khi chạy.
 
 Yêu cầu Windows có .NET Framework 4.8.

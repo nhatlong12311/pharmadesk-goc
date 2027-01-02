@@ -1,3 +1,9 @@
+=== V4.5.1 - NGỦ XUẤT PHIẾU · MACRO 2.6.24 ===
+- Tất cả tác vụ dùng cửa sổ đã chọn, không yêu cầu tên FPT trong tiêu đề hay tên tiến trình.
+- Ctrl+Alt+F10 ghi vị trí trên cửa sổ đang ở phía trước. F10 chọn cửa sổ ngay khi nhấn. Nút Chạy và Thử chọn cửa sổ sau 3 giây.
+- Khi cửa sổ ứng dụng khác chen ngang, macro gửi Enter một lần rồi chờ nếu cửa sổ vẫn ở phía trước. Nhấn F12 và đợi macro dừng trước khi chuyển ứng dụng.
+- Giữ bước đối chiếu mã phiếu, tránh gửi lại Ctrl+S cho mã đã thử lưu trong phiên và kiểm tra tệp RPT sau khi xuất.
+
 === V4.5.0 - BÁO CÁO ABC/VEN ===
 - Đối soát từng nguồn, giữ mã số và mã ngắn, cảnh báo các khoản bị loại và VEN tạm tính.
 - Bảo vệ dữ liệu tháng trước, kiểm tra tháng và năm, tách đóng góp do số lượng và đơn giá.

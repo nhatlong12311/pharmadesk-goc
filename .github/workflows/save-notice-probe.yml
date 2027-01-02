@@ -7,7 +7,7 @@ on:
       - 'tools/PharmaAutoPhieu/**'
       - '.github/workflows/save-notice-probe.yml'
   push:
-    branches: [main]
+    branches: [main, 'verify/macro-*']
     paths:
       - 'tools/PharmaAutoPhieu/**'
       - '.github/workflows/save-notice-probe.yml'
@@ -31,7 +31,7 @@ jobs:
       - name: Run macro, RPT and Windows Forms tests
         shell: cmd
         run: call KIEM_TRA_LOGIC.cmd < nul
-      - name: Test the packaged EXE when FPT gives no save confirmation
+      - name: Test F10 and save recovery on an unrelated Windows form
         shell: powershell
         run: |
           & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /langversion:5 /codepage:65001 /target:exe /out:test-output\MissingNoticeTest.exe /r:PharmaAutoPhieu_Macro.exe,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll tests\MissingNoticeTest.cs

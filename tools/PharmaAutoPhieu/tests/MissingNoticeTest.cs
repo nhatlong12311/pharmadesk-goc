@@ -12,7 +12,7 @@ using PharmaAutoPhieu;
 
 internal static class MissingNoticeTest
 {
-    private const string HospitalTitle = "Synthetic FPT.eHospital";
+    private const string HospitalTitle = "Bàn làm việc";
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;
 
     private sealed class Lookup : Form
@@ -29,7 +29,7 @@ internal static class MissingNoticeTest
 
         internal Lookup()
         {
-            Text = "List of Values";
+            Text = "Danh sách phiếu";
             ClientSize = new Size(380, 180);
             Controls.Add(filter);
             Grid.Columns.Add("department", "Nơi lĩnh");
@@ -66,11 +66,11 @@ internal static class MissingNoticeTest
     }
 
     // Record the key itself, so clicking Yes instead of sending Enter also fails.
-    private sealed class FptClosePrompt : Form
+    private sealed class ClosePrompt : Form
     {
         internal int Enters;
 
-        internal FptClosePrompt(string title, bool standardButtons = false)
+        internal ClosePrompt(string title, bool standardButtons = false)
         {
             Text = title;
             ClientSize = new Size(300, 100);
@@ -120,7 +120,7 @@ internal static class MissingNoticeTest
         internal readonly Button Open = new Button { Text = "...", Location = new Point(185, 40) };
         internal readonly Lookup List = new Lookup();
         internal readonly List<string> Saves = new List<string>();
-        internal int OpenRequests, LateLookupEscapes;
+        internal int OpenRequests, LateLookupEscapes, ExternalEnters;
         internal readonly List<string> EmptySteps = new List<string>();
         internal readonly List<string> DepartmentSteps = new List<string>();
         internal readonly List<string> SavedSteps = new List<string>();
@@ -130,14 +130,30 @@ internal static class MissingNoticeTest
 
         internal Hospital()
         {
-            Text = HospitalTitle + " - Xuất dược nội bộ";
+            Text = HospitalTitle;
             ClientSize = new Size(420, 220);
             StartPosition = FormStartPosition.Manual;
             Location = new Point(50, 50);
             Controls.Add(Field);
             Controls.Add(Open);
             Open.Click += delegate {
-                if (++OpenRequests == 1) return; // Simulate the lookup appearing just as recovery begins.
+                if (++OpenRequests == 1)
+                {
+                    // A non-modal, unowned popup can interrupt the wait for the chooser.
+                    // It must close on one plain Enter. The late chooser opens in recovery.
+                    var popup = new Form { Text = "", ClientSize = new Size(180, 80), KeyPreview = true };
+                    popup.KeyDown += delegate(object sender, KeyEventArgs e) {
+                        if (e.KeyData != Keys.Enter) throw new Exception("Unexpected key " + e.KeyData);
+                        e.SuppressKeyPress = true;
+                        ExternalEnters++;
+                        popup.Close();
+                        Activate();
+                        Field.Focus();
+                    };
+                    popup.Show();
+                    popup.Activate();
+                    return;
+                }
                 List.Grid.Rows.Clear();
                 if (lookups == 5)
                 {
@@ -206,7 +222,7 @@ internal static class MissingNoticeTest
                     EmptySteps.Add("Ctrl+W");
                     if (lookups == 1 || lookups == 3)
                     {
-                        using (var prompt = new FptClosePrompt("FPT · Phiếu trống", lookups == 1))
+                        using (var prompt = new ClosePrompt("Phiếu trống", lookups == 1))
                         {
                             var choice = prompt.ShowDialog(this);
                             EmptySteps.Add("Enter x" + prompt.Enters);
@@ -234,7 +250,7 @@ internal static class MissingNoticeTest
                 if (keys == (Keys.Control | Keys.W))
                 {
                     SavedSteps.Add("Ctrl+W");
-                    using (var prompt = new FptClosePrompt("FPT · Kết thúc lượt xuất"))
+                    using (var prompt = new ClosePrompt("Kết thúc lượt xuất"))
                     {
                         var choice = prompt.ShowDialog(this);
                         SavedSteps.Add("Enter x" + prompt.Enters);
@@ -250,7 +266,7 @@ internal static class MissingNoticeTest
                 Console.WriteLine("Received Ctrl+S for " + Field.Text);
                 if (Field.Text == "SIM-1")
                 {
-                    using (var popup = new SavePopup { Text = "FPT · Thông báo mới" })
+                    using (var popup = new SavePopup { Text = "Thông báo mới" })
                     {
                         popup.ShowDialog(this);
                         SavedSteps.Add(popup.Steps);
@@ -282,7 +298,7 @@ internal static class MissingNoticeTest
 
     private static void PressKey(Form target, Keys key)
     {
-        Require(GetForegroundWindow() == target.Handle, "The synthetic FPT window must have focus");
+        Require(GetForegroundWindow() == target.Handle, "The test window must have focus");
         keybd_event((byte)key, 0, 0, UIntPtr.Zero);
         keybd_event((byte)key, 0, 2, UIntPtr.Zero);
     }
@@ -300,10 +316,15 @@ internal static class MissingNoticeTest
     private static async Task Exercise(Form macro, Hospital hospital)
     {
         var settings = Member<MacroSettings>(macro, "settings");
-        settings.ProcessName = Process.GetCurrentProcess().ProcessName;
-        settings.MainTitle = HospitalTitle;
+        // Neither the target nor the chooser matches any legacy FPT settings.
+        settings.ProcessName = "";
+        settings.MainTitle = "FPT.eHospital";
         settings.ScreenTitle = "Xuất dược nội bộ";
-        settings.Lookup = PointFor(hospital, hospital.Open);
+        hospital.Activate();
+        await Task.Delay(150);
+        Cursor.Position = hospital.Open.PointToScreen(new Point(6, 6));
+        settings.Lookup = MacroCalibration.Capture(settings);
+        Require(settings.Ready && settings.Lookup.Captured, "Calibration required the legacy window");
         settings.VoucherField = PointFor(hospital, hospital.Field);
         settings.Department = PointFor(hospital.List, hospital.List.Grid);
         settings.Department.X += hospital.List.Grid.RowHeadersWidth + 50;
@@ -371,6 +392,7 @@ internal static class MissingNoticeTest
                 await awaitRecovery(1, "Số phiếu lĩnh");
                 await WaitFor(() => hospital.OpenRequests == 2, 12000, "Late lookup blocked the next cycle", running);
                 long lookupWaitMs = clock.ElapsedMilliseconds - recoveryStarted;
+                Require(hospital.ExternalEnters == 1, "Expected one Enter before the late chooser");
                 Require(lookupWaitMs < 12000 && hospital.LateLookupEscapes == 1 &&
                     hospital.Saves.Count == 0, "Invalid lookup recovery: " + lookupWaitMs + " ms");
                 Console.WriteLine("Restarted the cycle after the late lookup in {0} ms", lookupWaitMs);

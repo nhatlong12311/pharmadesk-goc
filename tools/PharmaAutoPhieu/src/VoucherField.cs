@@ -15,7 +15,7 @@ namespace PharmaAutoPhieu
             Native.RECT bounds;
             if (button == main || Native.Root(button) != main || !Native.GetWindowRect(button, out bounds) ||
                 bounds.R - bounds.L > 60 * Math.Max(96, lookup.Dpi) / 96) throw Missing();
-            // The value control in the FPT lookup is immediately left of its ellipsis button.
+            // The value control in the lookup is immediately left of its ellipsis button.
             var point = new Native.POINT(bounds.L - Math.Max(4, 8 * lookup.Dpi / 96), screen.Y);
             if (!Native.ScreenToClient(main, ref point)) throw Missing();
             return new MacroPoint { Captured = true, X = point.X, Y = point.Y, Width = lookup.Width,
@@ -53,7 +53,7 @@ namespace PharmaAutoPhieu
 
         private static WorkflowException Missing()
         {
-            return new WorkflowException("Chưa đọc được ô Số phiếu lĩnh. Bấm Ô SỐ PHIẾU LĨNH rồi chọn chính ô chứa giá trị trong FPT.");
+            return new WorkflowException("Chưa đọc được ô Số phiếu lĩnh. Bấm Ô SỐ PHIẾU LĨNH rồi chọn chính ô chứa giá trị trong ứng dụng.");
         }
     }
 }

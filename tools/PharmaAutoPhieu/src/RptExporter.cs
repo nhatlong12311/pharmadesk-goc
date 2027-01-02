@@ -319,7 +319,7 @@ namespace PharmaAutoPhieu
         {
             IntPtr active = Native.Root(Native.GetForegroundWindow());
             if (IsNewSaveDialog(active, pid, existing) && !IsOwnedBy(active, report))
-                throw new WorkflowException("Hộp lưu thuộc màn hình FPT khác. Chưa điền đường dẫn.");
+                throw new WorkflowException("Hộp lưu thuộc cửa sổ khác. Chưa điền đường dẫn.");
             var owned = Windows(SaveDialogTitle.IsMatch, pid)
                 .Where(handle => !existing.Contains(handle) && IsOwnedBy(handle, report)).ToArray();
             if (owned.Length > 1) throw new WorkflowException("Có nhiều hộp lưu thuộc Xem trước.");

@@ -35,7 +35,7 @@ namespace PharmaAutoPhieu
         private readonly System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer();
         private CancellationTokenSource cancellation;
         private bool running, closeAfterStop, captureHotkeyAvailable, runHotkeyAvailable;
-        private bool keepFptFocus;
+        private bool keepTargetFocus;
         private CaptureTarget? pendingCapture;
         private int countdown;
         private MacroOptions nextOptions;
@@ -71,7 +71,7 @@ namespace PharmaAutoPhieu
                 else ShowReadiness();
                 ReportHotkeyProblems();
                 Log("Macro " + MacroVersion + " · F10 chạy liên tục · F12 dừng.");
-                Log("Khi bị gián đoạn, macro tự phục hồi ngay. Thông báo lạ của FPT dùng Enter → Esc. Dừng/F12 để kết thúc.");
+                Log("F10 chọn cửa sổ đang ở phía trước. Macro có thể gửi Enter cho cả ứng dụng khác khi bị gián đoạn.");
             };
         }
 
@@ -81,7 +81,7 @@ namespace PharmaAutoPhieu
             var root = Grid(1);
             root.Padding = new Padding(18, 12, 18, 12);
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            foreach (int height in new[] { 239, 68, 50, 52, 26 }) root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            foreach (int height in new[] { 239, 68, 36, 50, 52, 26 }) root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowCount = root.RowStyles.Count;
             viewport.Controls.Add(root);
@@ -100,7 +100,7 @@ namespace PharmaAutoPhieu
             header.RowCount = 2;
             header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var brand = Label("PharmaDesk   /   FPT.eHospital", 9F, FontStyle.Bold);
+            var brand = Label("PharmaDesk   /   Macro", 9F, FontStyle.Bold);
             brand.AutoSize = true;
             brand.ForeColor = Muted;
             var title = Label("Ngủ xuất phiếu", 19F, FontStyle.Bold);
@@ -117,7 +117,7 @@ namespace PharmaAutoPhieu
 
             var columns = Row(55, 45);
             var filters = Card("Thiết lập phiên", 29, 31, 37, 34, 38, 33);
-            var points = Card("Hiệu chỉnh FPT", 29, 35, 35, 35, 33, 35);
+            var points = Card("Hiệu chỉnh điểm bấm", 29, 35, 35, 35, 33, 35);
             filters.Margin = new Padding(0, 1, 6, 6);
             points.Margin = new Padding(6, 1, 0, 6);
             columns.Controls.Add(filters, 0, 0);
@@ -130,7 +130,7 @@ namespace PharmaAutoPhieu
             departmentName.AccessibleName = "Tên khoa cần lọc";
             departmentName.Dock = DockStyle.Top;
             departmentName.HandleCreated += delegate {
-                MacroGuiNative.SetCueBanner(departmentName.Handle, 0x1501, new IntPtr(1), "Nhập tên khoa như trong FPT…");
+                MacroGuiNative.SetCueBanner(departmentName.Handle, 0x1501, new IntPtr(1), "Nhập tên khoa cần lọc…");
             };
             var departmentArea = new Panel { Dock = DockStyle.Fill, Margin = new Padding(3) };
             departmentArea.Controls.Add(departmentName);
@@ -169,7 +169,7 @@ namespace PharmaAutoPhieu
             tips.SetToolTip(folder, RptFile.OutputFolder);
             filters.Controls.Add(location, 0, 5);
             tips.SetToolTip(departmentName, "Macro điền tên bạn nhập vào F8 của điều kiện Nơi lĩnh.");
-            tips.SetToolTip(requireSaveNotice, "Chờ FPT báo lưu thành công. Khi tắt Xuất RPT, lượt chưa rõ kết quả được ghi để đối chiếu sau khi phục hồi.");
+            tips.SetToolTip(requireSaveNotice, "Chờ ứng dụng báo lưu thành công. Khi tắt Xuất RPT, lượt chưa rõ kết quả được ghi để đối chiếu sau khi phục hồi.");
 
             ButtonStyle(lookupButton, "Chọn nút … cạnh Số phiếu lĩnh", Surface, Ink);
             ButtonStyle(fieldButton, "Chọn ô Số phiếu lĩnh", Surface, Ink);
@@ -180,7 +180,7 @@ namespace PharmaAutoPhieu
             points.Controls.Add(lookupButton, 0, 1);
             points.Controls.Add(fieldButton, 0, 2);
             points.Controls.Add(modePointButton, 0, 3);
-            var captureHint = Label("Ghi vị trí bằng Ctrl+Alt+F10 trong FPT.", 8.5F, FontStyle.Regular);
+            var captureHint = Label("Trỏ vào vị trí cần ghi và nhấn Ctrl+Alt+F10.", 8.5F, FontStyle.Regular);
             captureHint.ForeColor = Muted;
             points.Controls.Add(captureHint, 0, 4);
             lookupStatus.Dock = DockStyle.Fill;
@@ -212,33 +212,39 @@ namespace PharmaAutoPhieu
             };
             updateFlow();
 
+            var warning = Label("Cẩn thận! Macro có thể gửi Enter cho bất kỳ cửa sổ nào chen ngang. Nhấn F12 để dừng.", 9F, FontStyle.Bold);
+            warning.Padding = new Padding(10, 0, 8, 0);
+            warning.ForeColor = Palette(Color.FromArgb(102, 63, 14), SystemColors.InfoText);
+            warning.BackColor = Palette(Color.FromArgb(245, 234, 212), SystemColors.Info);
+            root.Controls.Add(warning, 0, 3);
+
             var actions = Row(43, 35, 22);
             ActionButtonStyle(runButton, "Chạy liên tục · F10", Color.FromArgb(51, 115, 68),
                 Color.FromArgb(43, 98, 57), Color.FromArgb(33, 79, 45));
             ButtonStyle(previewButton, "Thử 1 vòng · Chưa lưu", CardColor, Ink);
             ActionButtonStyle(stopButton, "Dừng · F12", Color.Black, Color.FromArgb(35, 35, 35), Color.FromArgb(16, 16, 16));
-            runButton.Click += delegate { StartRun(false, false); };
-            previewButton.Click += delegate { StartRun(true, false); };
+            runButton.Click += delegate { StartRun(false, IntPtr.Zero); };
+            previewButton.Click += delegate { StartRun(true, IntPtr.Zero); };
             stopButton.Click += delegate { RequestStop(); };
-            tips.SetToolTip(runButton, "Chạy liên tục và tự phục hồi ngay khi bị gián đoạn. Dừng/F12 để kết thúc.");
+            tips.SetToolTip(runButton, "Nhấn F10 ở cửa sổ cần chạy hoặc bấm Chạy rồi đưa cửa sổ đó ra trước trong 3 giây. F12 để dừng.");
             tips.SetToolTip(stopButton, "Dừng phiên chạy, kể cả lúc đang chờ thử lại.");
             actions.Controls.Add(runButton, 0, 0);
             actions.Controls.Add(previewButton, 1, 0);
             actions.Controls.Add(stopButton, 2, 0);
-            root.Controls.Add(actions, 0, 3);
+            root.Controls.Add(actions, 0, 4);
             status.Dock = DockStyle.Fill;
             status.Padding = new Padding(10, 0, 10, 0);
             status.TextAlign = ContentAlignment.MiddleLeft;
             status.AutoEllipsis = true;
-            root.Controls.Add(status, 0, 4);
-            root.Controls.Add(Label("Nhật ký hoạt động", 10F, FontStyle.Bold), 0, 5);
+            root.Controls.Add(status, 0, 5);
+            root.Controls.Add(Label("Nhật ký hoạt động", 10F, FontStyle.Bold), 0, 6);
             logBox.Dock = DockStyle.Fill;
             logBox.ReadOnly = true;
             logBox.BorderStyle = BorderStyle.FixedSingle;
             logBox.BackColor = CardColor;
             logBox.ForeColor = Ink;
             logBox.Font = new Font("Consolas", 9F);
-            root.Controls.Add(logBox, 0, 6);
+            root.Controls.Add(logBox, 0, 7);
         }
 
         private static TableLayoutPanel Grid(params int[] weights)
@@ -360,7 +366,7 @@ namespace PharmaAutoPhieu
             try
             {
                 MacroSettingsStore.Save(settings);
-                SetStatus("Đã chọn Nhanh 100 ms. F10 để chạy tại FPT.", false);
+                SetStatus("Đã chọn Nhanh 100 ms. Nhấn F10 ở cửa sổ cần chạy.", false);
             }
             catch (Exception ex) { SetStatus("Đã chọn 100 ms, nhưng chưa lưu được tùy chọn: " + ex.Message, true); }
         }
@@ -406,9 +412,10 @@ namespace PharmaAutoPhieu
                 if (id == CaptureHotkey && pendingCapture.HasValue) CaptureSelection();
                 else if (id == RunHotkey && runHotkeyAvailable && !pendingCapture.HasValue)
                 {
-                    if (!settings.Ready) SetStatus("Chọn nút ... cạnh Số phiếu lĩnh trước khi dùng F10.", true);
-                    else if (IsFptForeground()) StartRun(false, true);
-                    else SetStatus("F10 chạy ngay khi màn hình Xuất dược nội bộ của FPT đang ở phía trước.", false);
+                    // Resolve the target before saving settings or preparing the output folder.
+                    IntPtr target = ForegroundTarget();
+                    if (target == IntPtr.Zero) SetStatus("Đưa cửa sổ cần chạy ra trước rồi nhấn F10.", true);
+                    else StartRun(false, target);
                 }
             }
             base.WndProc(ref m);
@@ -420,18 +427,13 @@ namespace PharmaAutoPhieu
             else if (!captureHotkeyAvailable)
                 SetStatus("Ctrl+Alt+F10 đang được ứng dụng khác sử dụng. Điểm đã lưu vẫn dùng được; mở lại công cụ sau khi giải phóng phím để chọn điểm mới.", true);
         }
-        private bool IsFptForeground()
+        private IntPtr ForegroundTarget()
         {
-            try
-            {
-                IntPtr hwnd = Native.Root(Native.GetForegroundWindow());
-                if (hwnd == IntPtr.Zero || !Native.IsWindowEnabled(hwnd) || Native.IsIconic(hwnd)) return false;
-                if (!String.Equals(Native.ProcessName(hwnd), settings.ProcessName, StringComparison.OrdinalIgnoreCase)) return false;
-                string title = Native.Title(hwnd);
-                return title.IndexOf(settings.MainTitle, StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    title.IndexOf(settings.ScreenTitle, StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-            catch { return false; }
+            IntPtr hwnd = Native.Root(Native.GetForegroundWindow());
+            if (hwnd == IntPtr.Zero || hwnd == Handle || Native.GetAncestor(hwnd, 3) == Handle || // GA_ROOTOWNER
+                !Native.IsWindowVisible(hwnd) || !Native.IsWindowEnabled(hwnd) || Native.IsIconic(hwnd))
+                return IntPtr.Zero;
+            return hwnd;
         }
         private void ArmCapture(CaptureTarget target)
         {
@@ -440,7 +442,7 @@ namespace PharmaAutoPhieu
             string instructions;
             switch (target)
             {
-                case CaptureTarget.Export: instructions = "Mở Xem trước BCDP_021, trỏ vào nút Export đầu tiên"; break;
+                case CaptureTarget.Export: instructions = "Mở bản xem trước, trỏ vào nút Export đầu tiên"; break;
                 case CaptureTarget.VoucherField: instructions = "Trỏ vào bên trong ô chứa giá trị Số phiếu lĩnh"; break;
                 case CaptureTarget.DepartmentHeader: instructions = "Mở hộp Số phiếu lĩnh, trỏ vào tiêu đề cột Nơi lĩnh"; break;
                 default: instructions = "Trỏ vào nút ... cạnh Số phiếu lĩnh"; break;
@@ -456,12 +458,17 @@ namespace PharmaAutoPhieu
             pendingCapture = null;
             try
             {
+                IntPtr window = ForegroundTarget();
+                if (window == IntPtr.Zero)
+                    throw new WorkflowException("Đưa cửa sổ cần hiệu chỉnh ra trước rồi nhấn Ctrl+Alt+F10.");
                 var point = MacroCalibration.Capture(settings, target);
+                if (ForegroundTarget() != window)
+                    throw new WorkflowException("Cửa sổ đã thay đổi. Hãy chọn lại điểm bấm.");
                 string message;
                 switch (target)
                 {
                     case CaptureTarget.VoucherField:
-                        VoucherField.Read(Native.Root(Native.GetForegroundWindow()), point, delegate { });
+                        VoucherField.Read(window, point, delegate { });
                         settings.VoucherField = point; message = "Đã chọn ô Số phiếu lĩnh."; break;
                     case CaptureTarget.Export:
                         settings.ExportButtonPoint = point; message = "Đã lưu vị trí nút Export."; break;
@@ -488,11 +495,10 @@ namespace PharmaAutoPhieu
             SetStatus("Đã hủy chọn điểm bấm.", false);
             return true;
         }
-        private void StartRun(bool preview, bool immediate)
+        private void StartRun(bool preview, IntPtr initialWindow)
         {
             if (running) return;
-            // Global F10 must never activate this form or redirect input from another app.
-            if (immediate && !IsFptForeground()) return;
+            bool immediate = initialWindow != IntPtr.Zero;
             string problem = StartProblem(preview);
             if (problem != null) { SetStatus(problem, true); return; }
             pendingCapture = null; settings.DelayMs = (int)delay.Value;
@@ -508,7 +514,7 @@ namespace PharmaAutoPhieu
             catch (Exception ex) { SetStatus("Chưa chuẩn bị được thiết lập hoặc thư mục xuất: " + ex.Message, true); return; }
             cancellation = new CancellationTokenSource();
             if (!InstallHook()) { cancellation.Dispose(); cancellation = null; SetStatus("Chưa tạo được phím dừng F12. Đóng và mở lại công cụ.", true); return; }
-            running = true; keepFptFocus = immediate; countdown = 3;
+            running = true; keepTargetFocus = immediate; countdown = 3;
             nextOptions = new MacroOptions
             {
                 PreviewOnly = preview, ExportRpt = settings.ExportRpt,
@@ -517,12 +523,12 @@ namespace PharmaAutoPhieu
             UpdateControls();
             if (immediate)
             {
-                SetStatus("Đang chạy liên tục trong FPT. F12 để dừng.", false);
-                BeginWorker(false);
+                SetStatus("Đang chạy liên tục. Nhấn F12 để dừng.", false);
+                BeginWorker(initialWindow);
             }
             else
             {
-                SetStatus("Bắt đầu sau 3 giây. Đưa màn hình Xuất dược nội bộ của FPT ra trước.", false);
+                SetStatus("Bắt đầu sau 3 giây. Đưa cửa sổ cần chạy ra trước.", false);
                 countdownTimer.Start();
             }
         }
@@ -531,14 +537,21 @@ namespace PharmaAutoPhieu
             if (!running) { countdownTimer.Stop(); return; }
             if (cancellation.IsCancellationRequested) { countdownTimer.Stop(); CompleteRun(null, new OperationCanceledException()); return; }
             countdown--;
-            if (countdown > 0) { SetStatus("Bắt đầu sau " + countdown + " giây. Đưa FPT ra trước.", false); return; }
-            countdownTimer.Stop(); BeginWorker(true);
+            if (countdown > 0) { SetStatus("Bắt đầu sau " + countdown + " giây. Đưa cửa sổ cần chạy ra trước.", false); return; }
+            countdownTimer.Stop();
+            WindowState = FormWindowState.Minimized;
+            BeginWorker(ForegroundTarget());
         }
-        private void BeginWorker(bool minimize)
+        private void BeginWorker(IntPtr initialWindow)
         {
             if (!running || cancellation == null) return;
             if (cancellation.IsCancellationRequested) { CompleteRun(null, new OperationCanceledException()); return; }
-            if (minimize) WindowState = FormWindowState.Minimized;
+            if (initialWindow == IntPtr.Zero)
+            {
+                CompleteRun(null, new WorkflowException("Chưa chọn được cửa sổ. Đưa cửa sổ cần chạy ra trước rồi nhấn F10."));
+                return;
+            }
+            IntPtr macroWindow = Handle;
             MacroOptions options = nextOptions; CancellationTokenSource session = cancellation;
             CancellationToken token = session.Token;
             Thread worker = new Thread(delegate()
@@ -546,7 +559,7 @@ namespace PharmaAutoPhieu
                 MacroResult result = null; Exception error = null;
                 try
                 {
-                    result = new MacroEngine(new WindowsMacroDriver(settings, Log), Log,
+                    result = new MacroEngine(new WindowsMacroDriver(settings, Log, initialWindow, macroWindow), Log,
                         delegate(string message) { PostRunStatus(session, message); }).Run(options, token);
                 }
                 catch (Exception ex) { error = ex; }
@@ -601,8 +614,8 @@ namespace PharmaAutoPhieu
                 Log(result.Message);
             }
             if (closeAfterStop) { Close(); return; }
-            // F10 runs finish silently in this window; FPT keeps focus throughout.
-            if (!keepFptFocus) { WindowState = FormWindowState.Normal; Show(); Activate(); }
+            // Do not bring the macro to the foreground after a hotkey run.
+            if (!keepTargetFocus) RestoreWindow();
         }
         private bool InstallHook()
         {

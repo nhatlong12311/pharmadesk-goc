@@ -96,7 +96,7 @@ namespace PharmaAutoPhieu
 
         private static WorkflowException Unreadable()
         {
-            return new WorkflowException("Không đọc được mã phiếu và khoa từ bảng chọn phiếu FPT.");
+            return new WorkflowException("Không đọc được mã phiếu và khoa từ bảng chọn phiếu.");
         }
     }
 }

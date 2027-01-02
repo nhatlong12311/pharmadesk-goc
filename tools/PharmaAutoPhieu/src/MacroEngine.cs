@@ -95,7 +95,7 @@ namespace PharmaAutoPhieu
     public sealed class MacroEngine
     {
         // The first recovery probe is immediate. Only repeated probes yield
-        // briefly if FPT is still busy, so a missing window cannot spin the CPU.
+        // briefly if the application is still busy, so a missing window cannot spin the CPU.
         public const int RetryDelayMilliseconds = 250;
         private readonly IMacroDriver driver;
         private readonly Action<string> log;
@@ -169,7 +169,7 @@ namespace PharmaAutoPhieu
                             if (outcome != RecoveryOutcome.Ready)
                             {
                                 recoveryReason = String.IsNullOrWhiteSpace(detail)
-                                    ? "FPT chưa sẵn sàng để tiếp tục." : detail;
+                                    ? "Ứng dụng chưa sẵn sàng để tiếp tục." : detail;
                                 continue;
                             }
                             recovering = false;
@@ -234,7 +234,7 @@ namespace PharmaAutoPhieu
                             if (options.PreviewOnly)
                             {
                                 result.Message = selected
-                                    ? "Đã chạy thử 1 vòng. Phiếu đang mở trong FPT và chưa gửi Ctrl+S."
+                                    ? "Đã chạy thử 1 vòng. Phiếu đang mở trong ứng dụng và chưa gửi Ctrl+S."
                                     : "Đã chạy thử 1 vòng. Chưa chọn được phiếu sau F5 → Enter.";
                                 return result;
                             }
@@ -313,7 +313,7 @@ namespace PharmaAutoPhieu
                 }
                 bool saveUncertain = sendingSave || phase == RecoveryPhase.SavePending;
                 if (saveUncertain)
-                    message += " Ctrl+S đã hoặc có thể đã được gửi nhưng chưa xác nhận kết quả của phiếu hiện tại. Kiểm tra phiếu trong FPT.";
+                    message += " Ctrl+S đã hoặc có thể đã được gửi nhưng chưa xác nhận kết quả của phiếu hiện tại. Kiểm tra phiếu trong ứng dụng.";
                 Note(message); Report(message);
                 throw new MacroRunException(message, error, result.Prepared, result.SaveCommands, saveUncertain, canceled);
             }

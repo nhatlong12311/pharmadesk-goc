@@ -38,10 +38,10 @@ namespace PharmaAutoPhieu
                     {
                         check();
                         if (elapsed.ElapsedMilliseconds >= timeoutMs)
-                            throw new TimeoutException("FPT chưa trả mã phiếu trong thời gian chờ.");
+                            throw new TimeoutException("Ứng dụng chưa trả mã phiếu trong thời gian chờ.");
                     }
                     check();
-                    if (reader.ExitCode != 0) throw new WorkflowException("Không đọc được mã phiếu trong FPT.");
+                    if (reader.ExitCode != 0) throw new WorkflowException("Không đọc được mã phiếu trong ứng dụng.");
                     string reply = output.GetAwaiter().GetResult();
                     if (!reply.StartsWith("OK:", StringComparison.Ordinal))
                         throw new WorkflowException("Thiếu kết quả đọc mã phiếu.");

@@ -16,9 +16,10 @@ namespace PharmaAutoPhieu
 
     public sealed class MacroSettings
     {
+        // Retain legacy profile fields for XML compatibility. They do not select the target.
         public string ProcessName = "";
-        public string MainTitle = "FPT.eHospital";
-        public string ScreenTitle = "Xuất dược nội bộ";
+        public string MainTitle = "";
+        public string ScreenTitle = "";
         public string LookupTitle = "List of Values";
         public int DelayMs = 100;
         public bool FilterByDepartment;
@@ -31,7 +32,7 @@ namespace PharmaAutoPhieu
         public MacroPoint ExportButtonPoint = new MacroPoint();
         [XmlIgnore] public bool ImportedLegacy;
         [XmlIgnore] public bool HasDepartmentPoint { get { return Department != null && Department.Captured; } }
-        [XmlIgnore] public bool Ready { get { return Lookup != null && Lookup.Captured && !String.IsNullOrEmpty(ProcessName); } }
+        [XmlIgnore] public bool Ready { get { return Lookup != null && Lookup.Captured; } }
     }
 
     public static class MacroSettingsStore

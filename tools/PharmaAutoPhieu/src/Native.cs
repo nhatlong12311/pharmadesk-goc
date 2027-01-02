@@ -8,7 +8,7 @@ using System.Text;
 
 namespace PharmaAutoPhieu
 {
-    internal enum DialogContext { Recovery, FptNotice, CloseVoucher, SaveSuccess }
+    internal enum DialogContext { Recovery, WorkflowNotice, CloseVoucher, SaveSuccess }
 
     internal static class Native
     {
@@ -60,8 +60,6 @@ namespace PharmaAutoPhieu
 
         internal static IntPtr Root(IntPtr h) { return h == IntPtr.Zero ? IntPtr.Zero : GetAncestor(h, 2); }
         internal static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
-        internal static string ProcessName(IntPtr h)
-        { using (var process = Process.GetProcessById((int)Pid(h))) return process.ProcessName; }
         internal static string Title(IntPtr h) { StringBuilder b = new StringBuilder(1024); GetWindowText(h, b, b.Capacity); return b.ToString(); }
         internal static string Class(IntPtr h) { StringBuilder b = new StringBuilder(256); GetClassName(h, b, b.Capacity); return b.ToString(); }
         internal static string Text(IntPtr h)
@@ -97,7 +95,7 @@ namespace PharmaAutoPhieu
         {
             operationFailure = false;
             operationCanceled = false;
-            detail = "Chờ đóng thông báo FPT.";
+            detail = "Chờ đóng thông báo.";
             check();
             if (!OwnedBy(window, main, pid) || !IsWindowVisible(window) ||
                 !IsWindowEnabled(window) || Root(GetForegroundWindow()) != window) return false;
@@ -126,19 +124,19 @@ namespace PharmaAutoPhieu
             string[] choices = buttons.Select(button => button.Value).ToArray();
             operationFailure = !hasInput && RecoveryRules.IsOperationFailure(labels);
             Func<string, bool> select = RecoveryRules.IsCancel;
-            if ((context == DialogContext.CloseVoucher || context == DialogContext.FptNotice) &&
+            if ((context == DialogContext.CloseVoucher || context == DialogContext.WorkflowNotice) &&
                 (hasInput || RecoveryRules.IsDestructivePrompt(Title(window), labels)))
             {
                 // Do not submit an input form or agree to deletion/overwrite.
                 check();
                 if (!OwnedBy(window, main, pid) || Root(GetForegroundWindow()) != window || !IsWindowEnabled(window))
-                    throw new WorkflowException("FPT đã chuyển cửa sổ.");
+                    throw new WorkflowException("Cửa sổ đã thay đổi.");
                 Press(27, false);
                 operationCanceled = true;
-                detail = "Đã gửi Esc để thoát hộp thoại khác của FPT.";
+                detail = "Đã gửi Esc để thoát hộp thoại khác của ứng dụng.";
                 return true;
             }
-            if (context == DialogContext.FptNotice &&
+            if (context == DialogContext.WorkflowNotice &&
                 choices.Any(RecoveryRules.IsNo) && buttons.Any(b => RecoveryRules.IsYes(b.Value) && b.Key == Focus()))
                 return false; // Let Enter activate the focused Yes.
             if (context == DialogContext.SaveSuccess)
@@ -170,8 +168,8 @@ namespace PharmaAutoPhieu
             bool accepted = SendMessageTimeout(target, 0x00f5, UIntPtr.Zero, IntPtr.Zero, 2, 250, out answer) != IntPtr.Zero; // BM_CLICK
             operationCanceled = RecoveryRules.IsCancel(targets[0].Value) || RecoveryRules.IsClose(targets[0].Value) ||
                 RecoveryRules.IsYes(targets[0].Value) || RecoveryRules.IsNo(targets[0].Value);
-            detail = "Đã chọn " + RecoveryRules.Normalize(targets[0].Value) + " trên hộp thoại FPT.";
-            if (!accepted) detail = "Đã yêu cầu đóng hộp thoại; FPT chưa phản hồi.";
+            detail = "Đã chọn " + RecoveryRules.Normalize(targets[0].Value) + " trên hộp thoại.";
+            if (!accepted) detail = "Đã yêu cầu đóng hộp thoại. Ứng dụng chưa phản hồi.";
             if (context == DialogContext.SaveSuccess)
             {
                 var closing = Stopwatch.StartNew();
@@ -231,7 +229,7 @@ namespace PharmaAutoPhieu
         private static void Input(INPUT[] events)
         {
             if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(INPUT))) != events.Length)
-                throw new WorkflowException("Windows không nhận đủ thao tác. Kiểm tra quyền chạy của FPT và công cụ; chưa tiếp tục lượt này.");
+                throw new WorkflowException("Windows không nhận đủ thao tác. Kiểm tra quyền chạy của ứng dụng và công cụ; chưa tiếp tục lượt này.");
         }
         internal static void CheckModifiers()
         {
